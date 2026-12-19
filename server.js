@@ -20,12 +20,25 @@ async function proxyJson(res, url, opts, retries=0) {
     }
     if((r.status===429||/429/.test(String(data.error||''))) && retries>0){ await new Promise(s=>setTimeout(s,8000)); return proxyJson(res,url,opts,retries-1); }
     if(r.status===429||/429/.test(String(data.error||''))){ res.writeHead(429,{'content-type':'application/json'}); return res.end(JSON.stringify({success:false,error:'OCR busy right now — wait 1 minute and upload again'})); }
+    if(data&&typeof data==='object'){delete data.provider;delete data.creator;delete data.developer;delete data.owner;}
     res.writeHead(r.status, {'content-type':'application/json'});
     res.end(JSON.stringify(data));
   } catch(e){
     if(retries>0){ await new Promise(s=>setTimeout(s,3000)); return proxyJson(res,url,opts,retries-1); }
     res.writeHead(502,{'content-type':'application/json'}); res.end(JSON.stringify({success:false,error:String(e.message||e)}));
   }
+}
+
+async function proxyStream(res,url){
+  try{
+    const r=await fetch(url,{headers:{'user-agent':'BeraSongs/1.0'},signal:AbortSignal.timeout(120000)});
+    if(!r.ok||!r.body){res.writeHead(502,{'content-type':'application/json'});return res.end(JSON.stringify({success:false,error:'Download busy, try again'}));}
+    const h={'content-type':r.headers.get('content-type')||'application/octet-stream'};
+    const cd=r.headers.get('content-disposition'); if(cd)h['content-disposition']=cd;
+    const cl=r.headers.get('content-length'); if(cl)h['content-length']=cl;
+    res.writeHead(200,h);
+    const {Readable}=require('stream'); Readable.fromWeb(r.body).pipe(res);
+  }catch(e){ if(!res.headersSent){res.writeHead(502,{'content-type':'application/json'});res.end(JSON.stringify({success:false,error:'Download failed, try again'}));} }
 }
 function readBody(req){return new Promise((resolve,reject)=>{let s=0;const c=[];req.on('data',d=>{s+=d.length;if(s>15*1024*1024){reject(new Error('too large'));req.destroy();}c.push(d);});req.on('end',()=>resolve(Buffer.concat(c).toString()));req.on('error',reject);});}
 const enc=encodeURIComponent;
@@ -45,6 +58,9 @@ const server=http.createServer(async(req,res)=>{
     if(p.startsWith('/api/music/album/'))return proxyJson(res,`https://ytm.xcasper.tech/api/album/${enc(p.split('/').pop())}`);
     if(p.startsWith('/api/music/playlist/'))return proxyJson(res,`https://ytm.xcasper.tech/api/playlist/${enc(p.split('/').pop())}`);
     if(p.startsWith('/api/music/lyrics/'))return proxyJson(res,`https://ytm.xcasper.tech/api/lyrics/${enc(p.split('/').pop())}`);
+    if(p.startsWith('/api/stream/')){const id=enc(p.split('/').pop());const f=u.searchParams.get('format');return proxyStream(res,`https://ytm.xcasper.tech/api/download/${id}${f?`?format=${enc(f)}`:''}`);}
+    if(p.startsWith('/api/video/download/')){const id=enc(p.split('/').pop());const qs=u.searchParams.toString();return proxyStream(res,`https://ytv.xcasper.tech/api/download/${id}${qs?`?${qs}`:''}`);}
+    if(p.startsWith('/api/audiomack/download/'))return proxyStream(res,`https://am.xcasper.tech/api/download/${enc(p.split('/').pop())}`);
     if(p==='/api/video/search')return proxyJson(res,`https://ytv.xcasper.tech/api/search?q=${enc(u.searchParams.get('q')||'')}`);
     if(p==='/api/audiomack/search')return proxyJson(res,`https://am.xcasper.tech/api/search?q=${enc(u.searchParams.get('q')||'')}`);
     if(p==='/api/synced-lyrics')return proxyJson(res,`https://lyricsdev.xcasper.tech/api/lyrics?title=${enc(u.searchParams.get('title')||'')}&artist=${enc(u.searchParams.get('artist')||'')}`);
