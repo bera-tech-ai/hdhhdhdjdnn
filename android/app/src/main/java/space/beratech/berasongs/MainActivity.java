@@ -1,0 +1,143 @@
+package space.beratech.berasongs;
+
+import android.app.*;
+import android.content.*;
+import android.net.Uri;
+import android.os.*;
+import android.view.*;
+import android.webkit.*;
+import android.widget.*;
+
+public class MainActivity extends Activity {
+    public static MainActivity instance;
+    private WebView web;
+    private ValueCallback<Uri[]> fileCb;
+    private static final int FILE_REQ = 42;
+    public static final String DEFAULT_URL = "https://observed-tribunal-antibodies-daisy.trycloudflare.com";
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        instance = this;
+        if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(0xFF000000);
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(true);
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
+        s.setUserAgentString(s.getUserAgentString() + " BeraSongs/1.0");
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+
+        final ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onProgressChanged(WebView v, int p) {
+                bar.setProgress(p);
+                bar.setVisibility(p >= 100 ? View.GONE : View.VISIBLE);
+            }
+            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (fileCb != null) fileCb.onReceiveValue(null);
+                fileCb = cb;
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                i.setType("image/*");
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                try { startActivityForResult(Intent.createChooser(i, "Choose song-list image"), FILE_REQ); }
+                catch (Exception e) { fileCb = null; return false; }
+                return true;
+            }
+        });
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                String url = r.getUrl().toString();
+                String server = serverUrl();
+                if (url.startsWith(server) || url.contains("/api/stream/") || url.contains("/api/video/download/") || url.contains("/api/audiomack/download/")) return false;
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) {}
+                return true;
+            }
+            @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                if (r.isForMainFrame()) showServerDialog("Could not reach Bera Songs server. Check the server address:");
+            }
+        });
+        web.setDownloadListener((url, ua, cd, mime, len) -> {
+            try {
+                DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+                req.setMimeType(mime);
+                String name = URLUtil.guessFileName(url, cd, mime);
+                req.setTitle(name);
+                req.setDescription("Bera Songs download");
+                req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+                ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(req);
+                Toast.makeText(this, "Downloading " + name, Toast.LENGTH_SHORT).show();
+            } catch (Exception e) {
+                Toast.makeText(this, "Download failed", Toast.LENGTH_SHORT).show();
+            }
+        });
+        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-1, 6);
+        bp.gravity = Gravity.TOP;
+        root.addView(bar, bp);
+        setContentView(root);
+        if (b != null) web.restoreState(b); else web.loadUrl(serverUrl());
+        try { startService(new Intent(this, PlaybackService.class)); } catch (Exception ignored) {}
+    }
+
+    String serverUrl() {
+        return getSharedPreferences("bera", MODE_PRIVATE).getString("server", DEFAULT_URL);
+    }
+
+    void showServerDialog(String msg) {
+        final EditText input = new EditText(this);
+        input.setText(serverUrl());
+        input.setHint("https://your-server");
+        new AlertDialog.Builder(this)
+            .setTitle("Bera Songs server")
+            .setMessage(msg)
+            .setView(input)
+            .setPositiveButton("Save & reload", (d, w) -> {
+                String u = input.getText().toString().trim().replaceAll("/+$", "");
+                if (!u.startsWith("http")) u = "https://" + u;
+                getSharedPreferences("bera", MODE_PRIVATE).edit().putString("server", u).apply();
+                web.loadUrl(u);
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    public void togglePlay() {
+        runOnUiThread(() -> web.evaluateJavascript(
+            "(function(){var a=document.querySelector('audio');if(a){a.paused?a.play():a.pause();}})()", null));
+    }
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == FILE_REQ && fileCb != null) {
+            Uri[] result = null;
+            if (res == RESULT_OK && data != null && data.getData() != null) result = new Uri[]{data.getData()};
+            fileCb.onReceiveValue(result);
+            fileCb = null;
+        }
+    }
+
+    @Override public boolean onCreateOptionsMenu(Menu m) {
+        m.add(0, 1, 0, "Server address");
+        m.add(0, 2, 0, "Reload");
+        return true;
+    }
+    @Override public boolean onOptionsItemSelected(MenuItem i) {
+        if (i.getItemId() == 1) showServerDialog("Bera Songs server address:");
+        else if (i.getItemId() == 2) web.reload();
+        return true;
+    }
+    @Override public void onBackPressed() {
+        if (web.canGoBack()) web.goBack(); else moveTaskToBack(true);
+    }
+    @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); web.saveState(out); }
+    // Do not pause WebView in background: keeps music playing like Spotify.
+    @Override protected void onDestroy() { if (instance == this) instance = null; super.onDestroy(); }
+}
