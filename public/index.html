@@ -1,0 +1,160 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bera Songs — Search, Image List & Download</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#050505;color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{position:sticky;top:0;background:#050505ee;backdrop-filter:blur(8px);padding:14px 16px;border-bottom:1px solid #222;z-index:5}
+.logo{font-size:24px;font-weight:900}.logo span{color:#ff151b}.tag{color:#aaa;font-size:13px}
+main{max-width:760px;margin:auto;padding:16px 14px 90px}
+.tabs{display:flex;gap:8px;overflow:auto;margin:14px 0}.tab{flex:1;padding:11px;border-radius:12px;border:1px solid #333;background:#151515;color:#fff;font-weight:700;cursor:pointer;white-space:nowrap}
+.tab.on{background:#ff151b;border-color:#ff151b}
+.card{background:#151515;border:1px solid #262626;border-radius:16px;padding:14px;margin:12px 0}
+input,select{width:100%;padding:13px;border-radius:12px;border:1px solid #333;background:#0d0d0d;color:#fff;font-size:16px;margin:6px 0}
+button.act{background:#ff151b;color:#fff;border:0;padding:13px 18px;border-radius:12px;font-weight:800;cursor:pointer;width:100%}
+button.ghost{background:#222;color:#fff;border:1px solid #333;padding:10px 14px;border-radius:10px;font-weight:700;cursor:pointer}
+.row{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #222}.row:last-child{border:0}
+.row img{width:56px;height:56px;border-radius:10px;object-fit:cover;background:#222}
+.grow{flex:1;min-width:0}.title{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sub{color:#aaa;font-size:13px}
+.dl{display:flex;gap:6px}.dl a{background:#ff151b;color:#fff;text-decoration:none;padding:9px 11px;border-radius:9px;font-weight:800;font-size:13px}
+.dl a.alt{background:#2a2a2a}.muted{color:#aaa}.err{color:#ff6b6b}.ok{color:#4ade80}
+.drop{border:2px dashed #444;border-radius:16px;padding:28px;text-align:center;cursor:pointer}.drop:hover{border-color:#ff151b}
+progress{width:100%;height:10px}.hidden{display:none}pre{white-space:pre-wrap;word-break:break-word;color:#ddd}
+.sugg{padding:9px;border-bottom:1px solid #222;cursor:pointer}
+</style></head><body>
+<header><div class="logo">BERA <span>SONGS</span></div><div class="tag">Search • Image song list • Download music & videos — by Bera Tech</div></header>
+<main>
+<div class="tabs">
+<button class="tab on" data-t="music">🎵 Music</button><button class="tab" data-t="video">🎬 Videos</button>
+<button class="tab" data-t="image">🖼️ Image List</button><button class="tab" data-t="tools">🧰 Tools</button><button class="tab" data-t="downloads">⬇ Downloads</button>
+</div>
+
+<section id="tab-music">
+ <div class="card"><input id="mq" placeholder="Search music… e.g. Juice WRLD Lucid Dreams"><div id="sugg"></div>
+ <button class="act" onclick="searchMusic()">Search Music</button>
+ <div style="display:flex;gap:8px;margin-top:8px"><button class="ghost" style="flex:1" onclick="loadCharts()">🔥 Charts</button>
+ <button class="ghost" style="flex:1" onclick="searchAudiomack()">Audiomack</button></div></div>
+ <div id="mout"></div>
+</section>
+
+<section id="tab-video" class="hidden">
+ <div class="card"><input id="vq" placeholder="Search videos…">
+ <label class="muted">MP4 quality</label><select id="quality"><option>360</option><option>144</option><option>240</option><option>480</option><option selected>720</option><option>1080</option><option>1440</option><option>2160</option></select>
+ <button class="act" onclick="searchVideo()">Search Videos</button></div><div id="vout"></div>
+</section>
+
+<section id="tab-image" class="hidden">
+ <div class="card"><div class="drop" id="drop">🖼️<br><b>Upload a song-list image</b><br><span class="muted">AI reads it, matches every song, download all</span>
+ <input type="file" id="file" accept="image/*" class="hidden"></div>
+ <div id="istatus" class="muted" style="margin-top:10px"></div><progress id="iprog" class="hidden" max="100" value="0"></progress>
+ <button class="act hidden" id="dlall" style="margin-top:10px" onclick="downloadAll()">⬇ Download All (queued)</button></div>
+ <div id="iout"></div>
+</section>
+
+<section id="tab-tools" class="hidden">
+ <div class="card"><h3>🔗 TikTok / Instagram / Facebook link</h3><input id="link" placeholder="Paste link…"><button class="act" onclick="resolveLink()">Get Download</button><div id="lout"></div></div>
+ <div class="card"><h3>🎧 Shazam — identify song from audio/video link</h3><input id="shaz" placeholder="Paste audio/video/YouTube link…"><button class="act" onclick="shazam()">Identify</button><div id="sout"></div></div>
+ <div class="card"><h3>📝 Transcribe audio link</h3><input id="tr" placeholder="Audio URL…"><button class="act" onclick="toolPost('/api/transcribe',{url:val('tr')},'trout')">Transcribe</button><div id="trout"></div></div>
+ <div class="card"><h3>🎤 Vocal split (karaoke / instrumental)</h3><input id="vc" placeholder="Song audio URL…"><button class="act" onclick="toolPost('/api/vocal',{audioUrl:val('vc')},'vcout')">Split Vocals</button><div id="vcout"></div></div>
+ <div class="card"><h3>🎼 Synced lyrics</h3><input id="lt" placeholder="Song title"><input id="la" placeholder="Artist"><button class="act" onclick="syncedLyrics()">Get Lyrics</button><div id="lyout"></div></div>
+</section>
+
+<section id="tab-downloads" class="hidden"><div class="card"><h3>Your downloads</h3><div id="dout"></div>
+<button class="ghost" onclick="localStorage.removeItem('beraDownloads');renderDownloads()">Clear history</button></div></section>
+<p class="muted" style="text-align:center">Bera Songs • Bera Tech • Powered by Casper APIs</p>
+</main>
+<script>
+const $=id=>document.getElementById(id), val=id=>$(id).value.trim();
+const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+['music','video','image','tools','downloads'].forEach(t=>$('tab-'+t).classList.toggle('hidden',t!==b.dataset.t)); if(b.dataset.t==='downloads')renderDownloads();});
+async function jget(u){const r=await fetch(u);const d=await r.json().catch(()=>({}));if(!r.ok||d.success===false)throw new Error(d.error||('HTTP '+r.status));return d;}
+function loading(el,m='Loading…'){el.innerHTML='<div class="card muted">⏳ '+esc(m)+'</div>';}
+function fail(el,e){el.innerHTML='<div class="card err">⚠️ '+esc(e.message||e)+'</div>';}
+function record(title,url){const a=JSON.parse(localStorage.getItem('beraDownloads')||'[]');a.unshift({title,url,at:new Date().toLocaleString()});localStorage.setItem('beraDownloads',JSON.stringify(a.slice(0,100)));}
+function renderDownloads(){const a=JSON.parse(localStorage.getItem('beraDownloads')||'[]');
+ $('dout').innerHTML=a.length?a.map(x=>`<div class="row"><div class="grow"><div class="title">${esc(x.title)}</div><div class="sub">${esc(x.at)}</div></div><div class="dl"><a href="${esc(x.url)}">⬇ Again</a></div></div>`).join(''):'<p class="muted">No downloads yet.</p>';}
+function songRow(s){const id=s.videoId||s.id;const title=s.title||'Song';const artist=(s.artists&&s.artists.map(a=>a.name||a).join(', '))||s.artist||s.channel||'';
+ const mp3=`https://ytm.xcasper.tech/api/download/${id}`, mp4=`https://ytm.xcasper.tech/api/download/${id}?format=mp4`;
+ return `<div class="row"><img src="${esc(s.thumbnail||'')}" onerror="this.style.display='none'"><div class="grow"><div class="title">${esc(title)}</div><div class="sub">${esc(artist)} ${esc(s.duration||'')}</div></div>
+ <div class="dl"><a href="${mp3}" onclick="record('${esc(title).replace(/'/g,'')}','${mp3}')">MP3</a><a class="alt" href="${mp4}">MP4</a>
+ <button class="ghost" onclick="lyrics('${id}')">Lyrics</button></div></div>`;}
+async function searchMusic(){const q=val('mq');if(!q)return;loading($('mout'),'Searching music…');
+ try{const d=await jget('/api/music/search?q='+encodeURIComponent(q));const r=d.result||d;
+  const items=[...(r.topResult?[r.topResult]:[]),...(r.results||[])].filter(x=>x.videoId||x.id);
+  $('mout').innerHTML='<div class="card">'+(items.length?items.map(songRow).join(''):'<p class="muted">No results.</p>')+'</div><div id="lyr"></div>';
+ }catch(e){fail($('mout'),e);}}
+async function lyrics(id){loading($('lyr'),'Loading lyrics…');try{const d=await jget('/api/music/lyrics/'+id);const r=d.result||d;
+ $('lyr').innerHTML='<div class="card"><h3>Lyrics</h3><pre>'+esc(r.lyrics||r.text||JSON.stringify(r,null,2))+'</pre></div>';}catch(e){fail($('lyr'),e);}}
+let suggT;$('mq').addEventListener('input',()=>{clearTimeout(suggT);const q=val('mq');if(q.length<2){$('sugg').innerHTML='';return;}
+ suggT=setTimeout(async()=>{try{const d=await jget('/api/music/suggestions?q='+encodeURIComponent(q));
+  $('sugg').innerHTML=(d.suggestions||[]).map(s=>`<div class="sugg" onclick="$('mq').value='${esc(s.text).replace(/'/g,'')}';$('sugg').innerHTML='';searchMusic()">${esc(s.text)}</div>`).join('');}catch(e){}},350);});
+$('mq').addEventListener('keydown',e=>{if(e.key==='Enter')searchMusic();});
+async function loadCharts(){loading($('mout'),'Loading charts…');try{const d=await jget('/api/music/charts');
+ $('mout').innerHTML=(d.shelves||[]).map(sh=>'<div class="card"><h3>'+esc(sh.title)+'</h3>'+(sh.items||[]).slice(0,10).map(i=>`<div class="row"><img src="${esc(i.thumbnail||'')}" onerror="this.style.display='none'"><div class="grow"><div class="title">${esc(i.title)}</div><div class="sub">${esc(i.subtitle||i.type||'')}</div></div><button class="ghost" onclick="$('mq').value='${esc(i.title).replace(/'/g,'')}';searchMusic()">Search</button></div>`).join('')+'</div>').join('');}catch(e){fail($('mout'),e);}}
+async function searchAudiomack(){const q=val('mq');if(!q)return alert('Type a search first');loading($('mout'),'Searching Audiomack…');
+ try{const d=await jget('/api/audiomack/search?q='+encodeURIComponent(q));
+  $('mout').innerHTML='<div class="card"><h3>Audiomack</h3>'+(d.results||[]).filter(x=>x.type==='song').map(s=>`<div class="row"><img src="${esc(s.cover||s.thumbnail||'')}" onerror="this.style.display='none'"><div class="grow"><div class="title">${esc(s.title)}</div><div class="sub">${esc(s.artist)} ${esc(s.duration||'')}</div></div><div class="dl"><a href="https://am.xcasper.tech/api/download/${s.id}">MP3</a></div></div>`).join('')+'</div>';}catch(e){fail($('mout'),e);}}
+async function searchVideo(){const q=val('vq');if(!q)return;loading($('vout'),'Searching videos…');
+ try{const d=await jget('/api/video/search?q='+encodeURIComponent(q));const quality=$('quality').value;
+  $('vout').innerHTML='<div class="card">'+(d.results||[]).filter(x=>x.id).map(v=>{const mp4=`https://ytv.xcasper.tech/api/download/${v.id}?format=mp4&quality=${quality}`;
+   const mp3=`https://ytv.xcasper.tech/api/download/${v.id}?format=mp3&bitrate=320`;
+   return `<div class="row"><img src="${esc(v.thumbnail||'')}" onerror="this.style.display='none'"><div class="grow"><div class="title">${esc(v.title)}</div><div class="sub">${esc(v.channel||'')} ${esc(v.duration||'')} ${esc(v.views||'')}</div></div><div class="dl"><a href="${mp4}" onclick="record('${esc(v.title).replace(/'/g,'')}','${mp4}')">MP4 ${quality}p</a><a class="alt" href="${mp3}">MP3</a></div></div>`;}).join('')+'</div>';}catch(e){fail($('vout'),e);}}
+$('vq').addEventListener('keydown',e=>{if(e.key==='Enter')searchVideo();});
+
+// Image list
+let matched=[];
+$('drop').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+ $('istatus').textContent='⏳ AI reading image…';$('iout').innerHTML='';$('dlall').classList.add('hidden');
+ const dataURI=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(f);});
+ try{
+  const resp=await fetch('/api/ocr',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({image:dataURI})});
+  const d=await resp.json(); if(!resp.ok||!(d.text))throw new Error(d.error||'OCR failed');
+  const {artist,songs}=parseList(d.text);
+  $('istatus').innerHTML=`✅ Found <b>${songs.length}</b> songs${artist?' by <b>'+esc(artist)+'</b>':''}. Matching…`;
+  matched=[];$('iprog').classList.remove('hidden');
+  for(let i=0;i<songs.length;i++){
+    $('iprog').value=Math.round((i+1)/songs.length*100);
+    try{const s=await jget('/api/music/search?q='+encodeURIComponent((artist?artist+' ':'')+songs[i]));
+      const r=s.result||s;const hit=r.topResult||(r.results||[])[0];
+      if(hit&&(hit.videoId||hit.id))matched.push({name:songs[i],hit});
+    }catch(err){}
+    $('iout').innerHTML='<div class="card">'+matched.map(m=>songRow(m.hit)).join('')+'</div>';
+  }
+  $('istatus').innerHTML=`✅ Matched <b>${matched.length}/${songs.length}</b> songs.`;
+  if(matched.length)$('dlall').classList.remove('hidden');
+ }catch(err){$('istatus').innerHTML='<span class="err">⚠️ '+esc(err.message)+'</span>';}
+};
+function parseList(text){
+  const clean=text.replace(/&amp;/g,'&').replace(/&#0?39;/g,"'").replace(/&quot;/g,'"').replace(/&apos;/g,"'");
+  let artist='';const m=clean.match(/([A-Z][A-Za-z0-9 .&'-]{1,40}?)\s+Songs?\b/);if(m)artist=m[1].trim();
+  const parts=clean.split(/(?:^|\s)(\d{1,3})[.)]\s*/).filter(Boolean);
+  const songs=[];
+  for(let i=0;i<parts.length;i++){ if(/^\d+$/.test(parts[i])&&parts[i+1]){let t=parts[i+1].replace(/\s+/g,' ').trim();
+    t=t.replace(/\s+\d{1,3}$/,''); if(t.length>1&&t.length<80)songs.push(t); i++;}}
+  return {artist,songs:[...new Set(songs)]};
+}
+async function downloadAll(){
+  if(!confirm(`Download ${matched.length} songs one by one? Keep this tab open.`))return;
+  for(let i=0;i<matched.length;i++){const id=matched[i].hit.videoId||matched[i].hit.id;
+    const url=`https://ytm.xcasper.tech/api/download/${id}`;record(matched[i].name,url);
+    $('istatus').textContent=`⬇ Downloading ${i+1}/${matched.length}: ${matched[i].name}`;
+    const a=document.createElement('a');a.href=url;a.download='';document.body.appendChild(a);a.click();a.remove();
+    await new Promise(r=>setTimeout(r,4000)); // paced queue
+  }
+  $('istatus').innerHTML='<span class="ok">✅ Download queue finished.</span>';
+}
+// Tools
+function findLinks(o,out=[]){if(!o||out.length>20)return out;if(typeof o==='string'){if(/^https?:\/\//.test(o))out.push(o);}else if(Array.isArray(o))o.forEach(x=>findLinks(x,out));else if(typeof o==='object')Object.values(o).forEach(x=>findLinks(x,out));return out;}
+function showLinks(el,d){const links=[...new Set(findLinks(d))].filter(u=>/\.(mp4|mp3|m4a|webm|jpg|jpeg|png)/i.test(u)||/download|media|video/i.test(u));
+ el.innerHTML='<div class="card">'+(links.length?links.slice(0,10).map(u=>`<div class="row"><div class="grow sub" style="word-break:break-all">${esc(u)}</div><div class="dl"><a href="${esc(u)}" target="_blank">⬇ Open</a></div></div>`).join(''):'<pre>'+esc(JSON.stringify(d,null,2).slice(0,2000))+'</pre>')+'</div>';}
+async function resolveLink(){loading($('lout'),'Resolving link…');try{showLinks($('lout'),await jget('/api/link?url='+encodeURIComponent(val('link'))));}catch(e){fail($('lout'),e);}}
+async function shazam(){loading($('sout'),'Identifying…');try{const d=await jget('/api/shazam?url='+encodeURIComponent(val('shaz')));
+ const r=d.result||d;const title=r.title||r.song||'';const artist=r.artist||'';
+ $('sout').innerHTML='<div class="card">'+(title?`<b>${esc(title)}</b> — ${esc(artist)}<br><br><button class="ghost" onclick="document.querySelector('[data-t=music]').click();$('mq').value='${esc(artist+' '+title).replace(/'/g,'')}';searchMusic()">Search & Download</button>`:'<pre>'+esc(JSON.stringify(r,null,2).slice(0,1500))+'</pre>')+'</div>';}catch(e){fail($('sout'),e);}}
+async function toolPost(path,body,out){loading($(out),'Working… (can take a minute)');try{
+ const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+ const d=await r.json();if(!r.ok)throw new Error(d.error||'HTTP '+r.status);showLinks($(out),d);}catch(e){fail($(out),e);}}
+async function syncedLyrics(){loading($('lyout'),'Loading…');try{const d=await jget(`/api/synced-lyrics?title=${encodeURIComponent(val('lt'))}&artist=${encodeURIComponent(val('la'))}`);
+ const lines=(d.result&&d.result.lines)||[];$('lyout').innerHTML='<div class="card"><pre>'+esc(lines.map(l=>l.text).join('\n')||JSON.stringify(d,null,2).slice(0,1500))+'</pre></div>';}catch(e){fail($('lyout'),e);}}
+loadCharts();
+</script></body></html>
