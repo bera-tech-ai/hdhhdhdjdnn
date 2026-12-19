@@ -7,13 +7,25 @@ const PORT = process.env.PORT || 8095;
 const PUB = path.join(__dirname, 'public');
 const MIME = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.png':'image/png', '.svg':'image/svg+xml', '.ico':'image/x-icon' };
 
-async function proxyJson(res, url, opts) {
+async function proxyJson(res, url, opts, retries=0) {
   try {
     const r = await fetch(url, { ...opts, signal: AbortSignal.timeout(90000), headers:{'user-agent':'BeraSongs/1.0', ...(opts&&opts.headers||{})} });
     const text = await r.text();
+    let data=null; try{ data=JSON.parse(text); }catch(e){}
+    // Upstream sometimes returns HTML error pages (429/502) — never pass HTML to frontend JSON parser
+    if(!data){
+      if(retries>0){ await new Promise(s=>setTimeout(s,3000)); return proxyJson(res,url,opts,retries-1); }
+      res.writeHead(502,{'content-type':'application/json'});
+      return res.end(JSON.stringify({success:false,error:'Service busy, try again in a minute (upstream '+r.status+')'}));
+    }
+    if(r.status===429 && retries>0){ await new Promise(s=>setTimeout(s,10000)); return proxyJson(res,url,opts,retries-1); }
+    if(r.status===429){ res.writeHead(429,{'content-type':'application/json'}); return res.end(JSON.stringify({success:false,error:'OCR busy right now — wait 1 minute and upload again'})); }
     res.writeHead(r.status, {'content-type':'application/json'});
-    res.end(text || JSON.stringify({success:false,error:'empty upstream'}));
-  } catch(e){ res.writeHead(502,{'content-type':'application/json'}); res.end(JSON.stringify({success:false,error:String(e.message||e)})); }
+    res.end(JSON.stringify(data));
+  } catch(e){
+    if(retries>0){ await new Promise(s=>setTimeout(s,3000)); return proxyJson(res,url,opts,retries-1); }
+    res.writeHead(502,{'content-type':'application/json'}); res.end(JSON.stringify({success:false,error:String(e.message||e)}));
+  }
 }
 function readBody(req){return new Promise((resolve,reject)=>{let s=0;const c=[];req.on('data',d=>{s+=d.length;if(s>15*1024*1024){reject(new Error('too large'));req.destroy();}c.push(d);});req.on('end',()=>resolve(Buffer.concat(c).toString()));req.on('error',reject);});}
 const enc=encodeURIComponent;
@@ -42,7 +54,7 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==='POST'&&['/api/ocr','/api/transcribe','/api/vocal'].includes(p)){
       const body=await readBody(req);
       const target=p==='/api/ocr'?'https://ais.xcasper.tech/api/ocr/extract':p==='/api/transcribe'?'https://ais.xcasper.tech/api/transcribe':'https://ais.xcasper.tech/api/vocal/split';
-      return proxyJson(res,target,{method:'POST',headers:{'content-type':'application/json'},body});
+      return proxyJson(res,target,{method:'POST',headers:{'content-type':'application/json'},body}, p==='/api/ocr'?2:0);
     }
     // static
     let file=p==='/'?'index.html':p.slice(1);

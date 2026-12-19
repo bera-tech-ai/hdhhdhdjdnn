@@ -108,7 +108,8 @@ $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;
  const dataURI=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(f);});
  try{
   const resp=await fetch('/api/ocr',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({image:dataURI})});
-  const d=await resp.json(); if(!resp.ok||!(d.text))throw new Error(d.error||'OCR failed');
+  const raw=await resp.text(); let d={}; try{d=JSON.parse(raw);}catch(e){throw new Error('Server busy or old link — reopen latest link and try again');}
+  if(!resp.ok||!(d.text))throw new Error(d.error||'OCR failed, try again');
   const {artist,songs}=parseList(d.text);
   $('istatus').innerHTML=`✅ Found <b>${songs.length}</b> songs${artist?' by <b>'+esc(artist)+'</b>':''}. Matching…`;
   matched=[];$('iprog').classList.remove('hidden');
@@ -153,7 +154,8 @@ async function shazam(){loading($('sout'),'Identifying…');try{const d=await jg
  $('sout').innerHTML='<div class="card">'+(title?`<b>${esc(title)}</b> — ${esc(artist)}<br><br><button class="ghost" onclick="document.querySelector('[data-t=music]').click();$('mq').value='${esc(artist+' '+title).replace(/'/g,'')}';searchMusic()">Search & Download</button>`:'<pre>'+esc(JSON.stringify(r,null,2).slice(0,1500))+'</pre>')+'</div>';}catch(e){fail($('sout'),e);}}
 async function toolPost(path,body,out){loading($(out),'Working… (can take a minute)');try{
  const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
- const d=await r.json();if(!r.ok)throw new Error(d.error||'HTTP '+r.status);showLinks($(out),d);}catch(e){fail($(out),e);}}
+ const raw=await r.text();let d={};try{d=JSON.parse(raw);}catch(e){throw new Error('Service busy, try again');}
+ if(!r.ok)throw new Error(d.error||'HTTP '+r.status);showLinks($(out),d);}catch(e){fail($(out),e);}}
 async function syncedLyrics(){loading($('lyout'),'Loading…');try{const d=await jget(`/api/synced-lyrics?title=${encodeURIComponent(val('lt'))}&artist=${encodeURIComponent(val('la'))}`);
  const lines=(d.result&&d.result.lines)||[];$('lyout').innerHTML='<div class="card"><pre>'+esc(lines.map(l=>l.text).join('\n')||JSON.stringify(d,null,2).slice(0,1500))+'</pre></div>';}catch(e){fail($('lyout'),e);}}
 loadCharts();
