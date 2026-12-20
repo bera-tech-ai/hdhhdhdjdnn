@@ -217,7 +217,8 @@ async function movieGate(req,res,u){
   // Persist test usage per IP in Blob so the 50/day count moves on every
   // request across serverless instances (in-memory alone resets per instance).
   const path='usage/test-'+today()+'-'+ipHash(ipOf(req))+'.json';
-  const cur=await blobGetJson(path);const used=((cur&&cur.used)||0)+1;
+  const cur=await blobGetJson(path);
+  const used=Math.max((cur&&cur.used)||0,peekUsage('test:'+ipHash(ipOf(req))))+1;
   try{await blobPutJson(path,{used,date:today()})}catch(e){}
   usage.set('test:'+ipHash(ipOf(req))+':'+today(),used);
   c={used,quota:TEST_PLAN.quotaPerDay,remaining:Math.max(0,TEST_PLAN.quotaPerDay-used),ok:used<=TEST_PLAN.quotaPerDay};
