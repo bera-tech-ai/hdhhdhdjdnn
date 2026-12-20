@@ -184,6 +184,35 @@ async function handler(req,res){
   const qur=p.match(/^\/api\/faith\/quran\/(\d{1,3})$/);
   if(qur){const d=await getJson(`https://api.alquran.cloud/v1/surah/${qur[1]}/en.asad`);return json(res,200,{number:d.data.number,name:d.data.englishName,translation:d.data.englishNameTranslation,ayahs:d.data.ayahs.map(a=>({number:a.numberInSurah,text:a.text}))})}
 
+  // Movies: MovieBox catalogue + TMDB catalogue (proxied, provider fields stripped)
+  const mb=async(path)=>{const d=await cached('mb:'+path,300000,()=>getJson('https://movieapi.xcasper.tech'+path,{timeout:45000}));const {provider,creator,code,...rest}=d;return rest};
+  const cine=async(path)=>{const d=await cached('cine:'+path,300000,()=>getJson('https://cine.xcasper.tech'+path,{timeout:45000}));return d.result??d};
+  if(p.startsWith('/api/movies/')){
+   const sub=p.slice(12),page=u.searchParams.get('page')||'1';
+   if(sub==='search'){const kw=u.searchParams.get('q')||u.searchParams.get('keyword')||'';if(!kw)return json(res,400,{error:'q required'});return json(res,200,{source:'moviebox',...(await mb(`/api/search?keyword=${enc(kw)}&page=${enc(page)}&perPage=24`))})}
+   if(sub==='suggest')return json(res,200,{source:'moviebox',...(await mb('/api/search/suggest?keyword='+enc(q)))});
+   if(sub==='trending')return json(res,200,{source:'moviebox',...(await mb(`/api/trending?page=0&perPage=18`))});
+   if(sub==='hot')return json(res,200,{source:'moviebox',...(await mb('/api/hot'))});
+   if(sub==='home')return json(res,200,{source:'moviebox',...(await mb('/api/homepage'))});
+   if(sub==='detail'){const id=u.searchParams.get('subjectId')||u.searchParams.get('id');if(!id)return json(res,400,{error:'subjectId required'});return json(res,200,{source:'moviebox',...(await mb('/api/detail?subjectId='+enc(id)))})}
+   if(sub==='stream'){const id=u.searchParams.get('subjectId')||u.searchParams.get('id');if(!id)return json(res,400,{error:'subjectId required'});return json(res,200,{source:'moviebox',...(await mb('/api/bff/stream?subjectId='+enc(id)))})}
+   if(sub==='download-links'){const id=u.searchParams.get('subjectId')||u.searchParams.get('id');if(!id)return json(res,400,{error:'subjectId required'});return json(res,200,{source:'moviebox',...(await mb('/api/download-links?subjectId='+enc(id)))})}
+   const dl=sub.match(/^download\/(\d+)$/);if(dl)return proxyBinary(res,`https://movieapi.xcasper.tech/api/cdn/download/${dl[1]}?quality=${enc(u.searchParams.get('quality')||'720')}`,'video/mp4',(u.searchParams.get('title')||'movie')+'.mp4');
+   const tab=sub.match(/^(movie|tv|anime|kids|nollywood)$/);if(tab)return json(res,200,{source:'moviebox',category:tab[1],...(await mb(`/api/app-tabs/${tab[1]}?pageNum=${enc(page)}&pageSize=20`))});
+   if(sub==='drama')return json(res,200,{source:'moviebox',...(await mb('/api/dramabox/homepage'))});
+   if(sub==='drama/search')return json(res,200,{source:'moviebox',...(await mb('/api/dramabox/search?keyword='+enc(q)))});
+   if(sub==='kdrama')return json(res,200,{source:'moviebox',...(await mb(`/api/kdrama?page=${enc(page)}&perPage=28`))});
+   if(sub==='sports')return json(res,200,{source:'moviebox',...(await mb('/api/live/mobile/matches?leagueId=0&sortStartTime=0&pageSize=20&getDirection=0'))});
+   if(sub==='sports/leagues')return json(res,200,{source:'moviebox',...(await mb('/api/live/leagues'))});
+   if(sub==='discover')return json(res,200,{source:'tmdb',result:await cine(`/api/discover?type=${enc(u.searchParams.get('type')||'movie')}&page=${enc(page)}`)});
+   if(sub==='tmdb/trending')return json(res,200,{source:'tmdb',result:await cine('/api/movies?kind=popular&page='+enc(page))});
+   if(sub==='tmdb/search')return json(res,200,{source:'tmdb',result:await cine('/api/search?q='+enc(q))});
+   if(sub==='genres')return json(res,200,{source:'tmdb',result:await cine('/api/genres?type='+enc(u.searchParams.get('type')||'movie'))});
+   if(sub==='providers')return json(res,200,{source:'tmdb',result:await cine('/api/providers?type='+enc(u.searchParams.get('type')||'movie'))});
+   const tm=sub.match(/^(movie|tv|person)\/(\d+)$/);if(tm)return json(res,200,{source:'tmdb',result:await cine(`/api/${tm[1]}/${tm[2]}`)});
+   const play=sub.match(/^play\/(\d+)$/);if(play)return proxyBinary(res,'https://cine.xcasper.tech/api/play/'+play[1],'video/mp4');
+  }
+
   return json(res,404,{error:'not found',docs:'/'});
  }catch(e){return json(res,502,{error:String(e.message||e)})}
 }
