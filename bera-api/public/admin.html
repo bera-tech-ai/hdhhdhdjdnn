@@ -1,0 +1,96 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BERA API Admin — Bera Tech</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#07131d;color:#e8eef4;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+a{color:#f5c518}header{position:sticky;top:0;background:#0b1e2e;border-bottom:1px solid #1d3a52;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;z-index:5}
+.logo{font-family:Georgia,serif;font-size:24px;font-weight:700}.logo b{color:#e50914}
+main{max-width:1100px;margin:0 auto;padding:18px}
+.card{background:#0b1e2e;border:1px solid #1d3a52;border-radius:14px;padding:18px;margin:14px 0}
+h2{font-family:Georgia,serif;margin:4px 0 12px}h3{margin:6px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stat{background:#10283d;border:1px solid #1d3a52;border-radius:12px;padding:14px}.stat .n{font-size:28px;font-weight:800}.stat .l{color:#9db4c6;font-size:13px}
+input,select,button{padding:11px 13px;border-radius:10px;border:1px solid #2a4d6d;background:#07131d;color:#e8eef4;font-size:15px}
+button{background:#e50914;border-color:#e50914;color:#fff;font-weight:700;cursor:pointer}button.ghost{background:transparent;color:#e8eef4}
+button.small{padding:6px 10px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid #1d3a52;vertical-align:top}
+.mono{font-family:ui-monospace,Menlo,monospace;color:#f5c518}.muted{color:#9db4c6}.err{color:#ff7b72}.ok{color:#3fb950}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:700}.active{background:#123d22;color:#3fb950}.expired{background:#3d3412;color:#f5c518}.revoked,.paid{background:#3d1216;color:#ff7b72}.paid{background:#123d22;color:#3fb950}.pending{background:#3d3412;color:#f5c518}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.scroll{overflow-x:auto}
+#login{max-width:420px;margin:8vh auto}
+canvas{width:100%;height:180px}
+@media(max-width:640px){.stat .n{font-size:22px}main{padding:12px}}
+</style></head><body>
+<header><div class="logo">BERA <b>API</b> Admin</div><div class="row"><a href="/">Docs</a><a href="/pricing">Pricing</a><button class="ghost small" id="logout" style="display:none">Log out</button></div></header>
+<main>
+<section id="login" class="card">
+<h2>Admin login</h2><p class="muted">Control keys, usage, payments and fraud for Bera API.</p>
+<div class="row"><input id="pw" type="password" placeholder="Admin password" autocomplete="current-password" style="flex:1"><button id="loginBtn">Log in</button></div>
+<p id="loginMsg" class="err"></p>
+<p class="muted" style="font-size:13px">Password is the <span class="mono">BERA_ADMIN_PASSWORD</span> set in Vercel env for project bera-api.</p>
+</section>
+<div id="dash" style="display:none">
+<section class="card"><div class="row" style="justify-content:space-between"><h2>Overview</h2><button class="ghost small" onclick="loadAll()">Refresh</button></div>
+<div class="grid" id="stats"></div><p class="muted" id="note"></p></section>
+<section class="card"><h2>Requests — last 14 days</h2><canvas id="chart" width="1000" height="360"></canvas><p class="muted" id="cats"></p></section>
+<section class="card"><h2>Issue a key</h2><div class="row">
+<select id="plan"><option value="starter">Starter — KES 300/mo, 100/day</option><option value="unlimited">Unlimited — KES 1000/year</option></select>
+<input id="phone" placeholder="Phone (optional)"><button id="issueBtn">Issue key</button></div>
+<p id="issueMsg"></p></section>
+<section class="card"><div class="row" style="justify-content:space-between"><h2>API keys</h2><input id="keySearch" placeholder="Search key / phone / plan"></div>
+<div class="scroll"><table><thead><tr><th>Key</th><th>Plan</th><th>Status</th><th>Phone</th><th>Used today</th><th>IPs</th><th>Expires</th><th></th></tr></thead><tbody id="keys"></tbody></table></div></section>
+<section class="card"><h2>Payments</h2><p id="paySummary" class="muted"></p>
+<div class="scroll"><table><thead><tr><th>Reference</th><th>Plan</th><th>Amount</th><th>Phone</th><th>Status</th><th>Key</th><th>Date</th></tr></thead><tbody id="payments"></tbody></table></div></section>
+<section class="card"><h2>Fraud watch</h2><ul class="muted" id="rules"></ul>
+<div class="scroll"><table><thead><tr><th>Type</th><th>Detail</th><th>IP</th><th>When</th></tr></thead><tbody id="fraud"></tbody></table></div></section>
+<section class="card"><h2>Recent requests</h2><p class="muted" id="reqNote"></p>
+<div class="scroll"><table><thead><tr><th>When</th><th>Path</th><th>Status</th><th>ms</th><th>Plan / Key</th><th>IP</th></tr></thead><tbody id="requests"></tbody></table></div></section>
+</div></main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path,opts){const r=await fetch(path,{headers:{'content-type':'application/json'},...opts});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d}
+let allKeys=[];
+function stat(n,l){return `<div class="stat"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`}
+function drawChart(series){const c=$('chart'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);
+ const max=Math.max(1,...series.map(s=>s.total)),w=c.width/series.length;
+ series.forEach((s,i)=>{const h=(s.total/max)*280;x.fillStyle='#e50914';x.fillRect(i*w+8,320-h,w-16,h);
+  x.fillStyle='#9db4c6';x.font='20px system-ui';x.textAlign='center';
+  x.fillText(s.total,i*w+w/2,312-h);x.fillText(s.date.slice(5),i*w+w/2,348)});}
+function renderKeys(){const q=$('keySearch').value.toLowerCase();
+ $('keys').innerHTML=allKeys.filter(k=>JSON.stringify(k).toLowerCase().includes(q)).map(k=>`<tr>
+ <td class="mono">${esc(k.key)}</td><td>${esc(k.plan)}</td><td><span class="pill ${esc(k.status)}">${esc(k.status)}</span></td>
+ <td>${esc(k.phone||'—')}</td><td>${esc(k.usedToday)}${k.quotaPerDay?' / '+esc(k.quotaPerDay):''}</td><td>${esc(k.ipsToday)}</td>
+ <td>${esc(String(k.expiresAt||'').slice(0,10))}</td>
+ <td>${k.status==='revoked'?`<button class="ghost small" onclick="keyAction('reactivate','${esc(k.key)}')">Reactivate</button>`:`<button class="small" onclick="keyAction('revoke','${esc(k.key)}')">Revoke</button>`}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">No keys yet</td></tr>'}
+async function keyAction(action,key){if(action==='revoke'&&!confirm('Revoke '+key+'? It stops working immediately.'))return;
+ await api('/api/admin/keys/'+action,{method:'POST',body:JSON.stringify({key})});loadAll()}
+async function loadAll(){
+ const o=await api('/api/admin/overview');
+ $('stats').innerHTML=[stat(o.today.total,'Requests today'),stat(o.today.uniqueIps,'Unique IPs today'),
+  stat(o.keys.active,'Active keys'),stat(o.keys.total,'Total keys'),stat('KES '+o.payments.revenueKES,'Revenue'),
+  stat(o.payments.paid,'Paid orders'),stat(o.payments.pending,'Pending payments'),stat(o.fraud.total,'Fraud events')].join('');
+ $('note').textContent=o.note+(o.payments.configured?'':' PayHero not configured yet — payments will show once credentials are set.');
+ $('cats').textContent='Today by category: '+Object.entries(o.today.byCategory).map(([k,v])=>k+' '+v).join(' · ')+
+  ' | by plan: '+Object.entries(o.today.byPlan).map(([k,v])=>k+' '+v).join(' · ');
+ drawChart(o.chart14d);
+ const k=await api('/api/admin/keys');allKeys=k.keys;renderKeys();
+ const p=await api('/api/admin/payments');
+ $('paySummary').textContent=p.count+' orders · revenue KES '+p.revenueKES+(p.configured?'':' · PayHero credentials not set in Vercel env yet');
+ $('payments').innerHTML=p.payments.map(x=>`<tr><td class="mono">${esc(x.ref)}</td><td>${esc(x.plan)}</td><td>KES ${esc(x.amount||0)}</td><td>${esc(x.phone||'—')}</td><td><span class="pill ${esc(x.status)}">${esc(x.status)}</span></td><td class="mono">${esc(x.key||'—')}</td><td>${esc(String(x.paidAt||x.createdAt||'').slice(0,16).replace('T',' '))}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">No payments yet</td></tr>';
+ const f=await api('/api/admin/fraud');
+ $('rules').innerHTML=f.rules.map(r=>'<li>'+esc(r)+'</li>').join('');
+ $('fraud').innerHTML=f.events.map(e=>`<tr><td class="mono">${esc(e.type)}</td><td>${esc(e.detail)}</td><td>${esc(e.ip)}</td><td>${esc(String(e.at).slice(0,16).replace('T',' '))}</td></tr>`).join('')||'<tr><td colspan="4" class="ok">No fraud events. Clean.</td></tr>';
+ const r=await api('/api/admin/requests');$('reqNote').textContent=r.note;
+ $('requests').innerHTML=r.requests.map(x=>`<tr><td>${esc(String(x.at).slice(11,19))}</td><td class="mono">${esc(x.path)}</td><td>${esc(x.status)}</td><td>${esc(x.ms)}</td><td>${esc(x.plan||'—')} ${x.key?'<span class="mono">'+esc(x.key)+'</span>':''}</td><td>${esc(x.ip)}</td></tr>`).join('')||'<tr><td colspan="6" class="muted">No requests on this instance yet</td></tr>';
+}
+async function showDash(){$('login').style.display='none';$('dash').style.display='block';$('logout').style.display='block';await loadAll()}
+$('loginBtn').onclick=async()=>{try{await api('/api/admin/login',{method:'POST',body:JSON.stringify({password:$('pw').value})});showDash()}
+ catch(e){$('loginMsg').textContent=e.message}};
+$('pw').addEventListener('keydown',e=>{if(e.key==='Enter')$('loginBtn').click()});
+$('logout').onclick=async()=>{await api('/api/admin/logout',{method:'POST'});location.reload()};
+$('issueBtn').onclick=async()=>{try{const d=await api('/api/admin/keys/issue',{method:'POST',body:JSON.stringify({plan:$('plan').value,phone:$('phone').value})});
+ $('issueMsg').innerHTML='New key: <span class="mono">'+esc(d.apiKey)+'</span> ('+esc(d.plan)+', expires '+esc(String(d.expiresAt).slice(0,10))+')';loadAll()}
+ catch(e){$('issueMsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}};
+$('keySearch').oninput=renderKeys;
+api('/api/admin/me').then(showDash).catch(()=>{});
+</script></body></html>

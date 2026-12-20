@@ -9,6 +9,10 @@
       "destination": "/pricing.html"
     },
     {
+      "source": "/admin",
+      "destination": "/admin.html"
+    },
+    {
       "source": "/movies",
       "destination": "/movies.html"
     },
