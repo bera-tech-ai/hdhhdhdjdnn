@@ -702,7 +702,7 @@ async function handler(req,res){
  logRequest(req,res,p,u);
  if(req.method==='OPTIONS'){res.writeHead(204);return res.end()}
  try{
-  if(p==='/'||p==='/index.html'||p==='/playground'){res.writeHead(200,{'content-type':'text/html'});return res.end(fs.readFileSync(path.join(__dirname,'public','index.html')))}
+  if(p==='/'||p==='/index.html'||p==='/playground'){const html=fs.readFileSync(path.join(__dirname,'public','index.html'));res.writeHead(200,{'content-type':'text/html','content-length':html.length});return res.end(html)}
   if(p==='/admin'||p==='/admin.html'){res.writeHead(200,{'content-type':'text/html','cache-control':'no-store'});return res.end(fs.readFileSync(path.join(__dirname,'public','admin.html')))}
   if(p==='/api/track')return trackRoute(req,res);
   if(p.startsWith('/api/admin/')){const r=await adminRoute(req,res,u,p);if(r!==null)return r}
