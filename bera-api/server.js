@@ -443,7 +443,7 @@ async function handler(req,res){
    return json(res,200,{mode:'test-key',plan:'test',label:'Test key · 50 requests/day',testKeyConfigured:!!process.env.BERA_TEST_KEY,limit:TEST_PLAN.quotaPerDay,usedToday:used,remainingToday:Math.max(0,TEST_PLAN.quotaPerDay-used),note:'Try-it uses the site Test key by default (50 requests/day per IP). Paste a Starter/Yearly key for unlimited.',pricing:'https://bera-api.vercel.app/pricing'})}
   if(p==='/api/tryit'){
    if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'GET only'});
-   const target=u.searchParams.get('path')||'';
+   const target=u.searchParams.get('target')||u.searchParams.get('path')||'';
    let tu;try{tu=new URL(target,'http://x')}catch(e){return json(res,400,{error:'bad path'})}
    if(!tu.pathname.startsWith('/api/movies/')||tu.pathname.includes('..'))return json(res,400,{error:'Try-it proxy only serves /api/movies/* paths'});
    const own=req.headers['x-api-key']||'';

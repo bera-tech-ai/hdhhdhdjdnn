@@ -354,7 +354,7 @@ const BERA_KEY_LS='beraApiKey';
 function savedKey(){try{return (localStorage.getItem(BERA_KEY_LS)||'').trim().toUpperCase()}catch(_){return ''}}
 function isMovieUrl(u){return String(u).includes('/api/movies/')}
 function keyHeaders(u){const k=savedKey();return k&&isMovieUrl(u)?{'x-api-key':k}:{}}
-function tryitUrl(u){try{const x=new URL(u,ORIGIN);return '/api/tryit?path='+encodeURIComponent(x.pathname+x.search)}catch(_){return u}}
+function tryitUrl(u){try{const x=new URL(u,ORIGIN);return '/api/tryit?target='+encodeURIComponent(x.pathname+x.search)}catch(_){return u}}
 function openWithKey(u){const k=savedKey();if(!isMovieUrl(u))return u;if(k)return /[?&]api_key=/.test(u)?u:u+(u.includes('?')?'&':'?')+'api_key='+encodeURIComponent(k);return ORIGIN+tryitUrl(u)}
 async function refreshKeyState(){
  const el=document.getElementById('keyState'),inp=document.getElementById('apiKeyInput');if(!el)return;
