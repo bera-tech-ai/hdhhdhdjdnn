@@ -261,6 +261,7 @@ async function viewHome(){
   let html='';
   if(charts.status==='fulfilled')html+=(charts.value.shelves||[]).slice(0,2).map(shelfHTML).join('');
   if(home.status==='fulfilled')html+=(home.value.shelves||[]).map(shelfHTML).join('');
+  try{const ids=[];[...(charts.status==='fulfilled'?charts.value.shelves||[]:[]),...(home.status==='fulfilled'?home.value.shelves||[]:[])].forEach(sh=>(sh.items||[]).forEach(i=>{if(i.id&&ids.length<3&&!ids.includes(i.id))ids.push(i.id);}));ids.forEach(id=>fetch('/api/prewarm/'+id).catch(()=>{}));}catch(e){}
   $('homebody').innerHTML=html||'<p class="muted">Could not load shelves — search still works.</p>';
  }catch(e){$('homebody').innerHTML='<p class="err">'+esc(e.message)+'</p>';}}
 async function homeSection(kind){loading('Loading…');

@@ -38,7 +38,7 @@ const CACHE=process.env.VERCEL?'/tmp/bera-cache':path.join(__dirname,'.cache'); 
 function safeName(n){return String(n||'song').replace(/[^\w \-().]/g,'').trim().slice(0,80)||'song';}
 function serveFile(req,res,file,type,downloadName){
   const size=fs.statSync(file).size; const range=req.headers.range;
-  const h={'content-type':type,'accept-ranges':'bytes','cache-control':'public, max-age=86400'};
+  const h={'content-type':type,'accept-ranges':'bytes','cache-control':'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400'};
   if(downloadName)h['content-disposition']=`attachment; filename="${safeName(downloadName)}"`;
   if(range){const m=/bytes=(\d*)-(\d*)/.exec(range);let a=m&&m[1]?+m[1]:0;let b=m&&m[2]?+m[2]:size-1;
     if(a>=size){res.writeHead(416,{'content-range':`bytes */${size}`});return res.end();}
@@ -56,7 +56,7 @@ async function raceFetch(urls){
   try{const {r,i}=await Promise.any(tries);ctrls.forEach((c,j)=>{if(j!==i)c.abort();});return r;}
   catch(e){throw new Error('all converters busy');}
 }
-function audioUrls(id){return [`https://ytv.xcasper.tech/api/download/${enc(id)}?format=mp3&bitrate=128`,`https://ytm.xcasper.tech/api/download/${enc(id)}`];}
+function audioUrls(id){return [`https://ytm.xcasper.tech/api/s4/${enc(id)}`,`https://ytv.xcasper.tech/api/s4/${enc(id)}`,`https://ytv.xcasper.tech/api/download/${enc(id)}?format=mp3&bitrate=128`];} // s4 measured 7.4s TTFB vs ytv128 11.2s, ytm 17.4s (2026-12-20)
 async function cachedStream(req,res,urls,cacheKey,type,downloadName){
   const file=path.join(CACHE,cacheKey.replace(/[^\w.-]/g,'_'));
   if(fs.existsSync(file)&&fs.statSync(file).size>10000)return serveFile(req,res,file,type,downloadName);
@@ -65,7 +65,7 @@ async function cachedStream(req,res,urls,cacheKey,type,downloadName){
   try{
     const r=await raceFetch(Array.isArray(urls)?urls:[urls]);
     if(!r.ok||!r.body)throw new Error('upstream '+r.status);
-    const h={'content-type':type,'accept-ranges':'bytes','cache-control':'public, max-age=86400'};
+    const h={'content-type':type,'accept-ranges':'bytes','cache-control':'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400'};
     if(downloadName)h['content-disposition']=`attachment; filename="${safeName(downloadName)}"`;
     const cl=r.headers.get('content-length'); if(cl)h['content-length']=cl;
     res.writeHead(200,h);
@@ -102,7 +102,7 @@ async function handler(req,res){
       const job=(async()=>{const r=await raceFetch(audioUrls(id));const tmp=file+'.part';const ws=fs.createWriteStream(tmp);
         const {Readable}=require('stream');await new Promise((ok,no)=>{Readable.fromWeb(r.body).pipe(ws);ws.on('finish',ok);ws.on('error',no);});
         if(fs.statSync(tmp).size>10000)fs.renameSync(tmp,file);else fs.unlinkSync(tmp);})();
-      inflight.set(key,job.catch(()=>{}).finally(()=>inflight.delete(key)));}
+      inflight.set(key,job.catch(()=>{}).finally(()=>inflight.delete(key)));await inflight.get(key);}
     res.writeHead(202,{'content-type':'application/json'});return res.end(JSON.stringify({success:true,prewarming:id}));}
   try{
     if(p==='/api/health')return proxyJson(res,'https://ytm.xcasper.tech/api/health');
