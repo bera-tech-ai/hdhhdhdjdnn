@@ -191,9 +191,9 @@ async function handler(req,res){
    const sub=p.slice(12),page=u.searchParams.get('page')||'1';
    if(sub==='search'){const kw=u.searchParams.get('q')||u.searchParams.get('keyword')||'';if(!kw)return json(res,400,{error:'q required'});return json(res,200,{source:'moviebox',...(await mb(`/api/search?keyword=${enc(kw)}&page=${enc(page)}&perPage=24`))})}
    if(sub==='suggest')return json(res,200,{source:'moviebox',...(await mb('/api/search/suggest?keyword='+enc(q)))});
-   if(sub==='trending')return json(res,200,{source:'moviebox',...(await mb(`/api/trending?page=0&perPage=18`))});
+   if(sub==='trending'){if(u.searchParams.get('source')==='tmdb')return json(res,200,{source:'tmdb',result:await cine('/api/trending')});return json(res,200,{source:'moviebox',...(await mb(`/api/trending?page=0&perPage=18`))})}
    if(sub==='hot')return json(res,200,{source:'moviebox',...(await mb('/api/hot'))});
-   if(sub==='home')return json(res,200,{source:'moviebox',...(await mb('/api/homepage'))});
+   if(sub==='home'){if(u.searchParams.get('source')==='tmdb')return json(res,200,{source:'tmdb',result:await cine('/api/home')});return json(res,200,{source:'moviebox',...(await mb('/api/homepage'))})}
    if(sub==='detail'){const id=u.searchParams.get('subjectId')||u.searchParams.get('id');if(!id)return json(res,400,{error:'subjectId required'});return json(res,200,{source:'moviebox',...(await mb('/api/detail?subjectId='+enc(id)))})}
    if(sub==='stream'){const id=u.searchParams.get('subjectId')||u.searchParams.get('id');if(!id)return json(res,400,{error:'subjectId required'});return json(res,200,{source:'moviebox',...(await mb('/api/bff/stream?subjectId='+enc(id)))})}
    if(sub==='download-links'){const id=u.searchParams.get('subjectId')||u.searchParams.get('id');if(!id)return json(res,400,{error:'subjectId required'});return json(res,200,{source:'moviebox',...(await mb('/api/download-links?subjectId='+enc(id)))})}
@@ -209,6 +209,19 @@ async function handler(req,res){
    if(sub==='tmdb/search')return json(res,200,{source:'tmdb',result:await cine('/api/search?q='+enc(q))});
    if(sub==='genres')return json(res,200,{source:'tmdb',result:await cine('/api/genres?type='+enc(u.searchParams.get('type')||'movie'))});
    if(sub==='providers')return json(res,200,{source:'tmdb',result:await cine('/api/providers?type='+enc(u.searchParams.get('type')||'movie'))});
+
+   if(sub==='status')return json(res,200,{source:'tmdb',result:await cine('/api/status')});
+   if(sub==='top10')return json(res,200,{source:'tmdb',result:await cine('/api/top10')});
+   if(sub==='bulletin')return json(res,200,{source:'tmdb',result:await cine('/api/bulletin')});
+   if(sub==='lists')return json(res,200,{source:'tmdb',result:await cine('/api/lists')});
+   const lst=sub.match(/^lists\/([\w-]+)$/);if(lst)return json(res,200,{source:'tmdb',result:await cine(`/api/lists/${lst[1]}?limit=${enc(u.searchParams.get('limit')||'25')}&offset=${enc(u.searchParams.get('offset')||'0')}`)});
+   if(sub==='series')return json(res,200,{source:'tmdb',result:await cine('/api/series?kind='+enc(u.searchParams.get('kind')||'popular')+'&page='+enc(page))});
+   if(sub==='list')return json(res,200,{source:'tmdb',result:await cine('/api/movies?kind='+enc(u.searchParams.get('kind')||'popular')+'&page='+enc(page))});
+   const season=sub.match(/^tv\/(\d+)\/season\/(\d+)$/);if(season)return json(res,200,{source:'tmdb',result:await cine(`/api/tv/${season[1]}/season/${season[2]}`)});
+   const ins=sub.match(/^insights\/(movie|tv)\/(\d+)$/);if(ins)return json(res,200,{source:'tmdb',result:await cine(`/api/insights/${ins[1]}/${ins[2]}`)});
+   const stm=sub.match(/^stream\/(movie|tv)\/(\d+)(?:\/(\d+)\/(\d+))?$/);if(stm)return json(res,200,{source:'tmdb',result:await cine('/api/stream/'+stm[1]+'/'+stm[2]+(stm[3]?`/${stm[3]}/${stm[4]}`:''))});
+   const playtv=sub.match(/^play\/tv\/(\d+)\/(\d+)\/(\d+)$/);if(playtv)return proxyBinary(res,`https://cine.xcasper.tech/api/play/tv/${playtv[1]}/${playtv[2]}/${playtv[3]}`,'video/mp4');
+   const dlm=sub.match(/^download\/(?:(movie|tv)\/)?(\d+)(?:\/(\d+)\/(\d+))?$/);if(dlm&&dlm[1])return proxyBinary(res,'https://cine.xcasper.tech/api/download/'+(dlm[1]==='tv'?`tv/${dlm[2]}/${dlm[3]}/${dlm[4]}`:dlm[2]),'video/mp4',(u.searchParams.get('title')||'movie')+'.mp4');
    const tm=sub.match(/^(movie|tv|person)\/(\d+)$/);if(tm)return json(res,200,{source:'tmdb',result:await cine(`/api/${tm[1]}/${tm[2]}`)});
    const play=sub.match(/^play\/(\d+)$/);if(play)return proxyBinary(res,'https://cine.xcasper.tech/api/play/'+play[1],'video/mp4');
   }
