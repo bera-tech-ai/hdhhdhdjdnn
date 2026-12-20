@@ -246,7 +246,8 @@ async function handler(req,res){
    if(!best)throw new Error('No MovieBox match for "'+meta.title+'"');
    return best;
   }
-  async function mbPlay(subject,se,ep){
+  const mbPlay=(subject,se,ep)=>cached(`mbplay:${subject.subjectId}:${se}:${ep}`,300000,()=>mbPlayRaw(subject,se,ep));
+  async function mbPlayRaw(subject,se,ep){
    const domain=String(await cached('mbdomain',300000,()=>mbReq('/media-player/get-domain'))||'https://netfilm.world').replace(/\/$/,'');
    const referer=`${domain}/spa/videoPlayPage/movies/${subject.detailPath}?id=${subject.subjectId}&type=/movie/detail&detailSe=${se}&detailEp=${ep}&lang=en`;
    const data=await mbReq(`/subject/play?subjectId=${enc(subject.subjectId)}&se=${se}&ep=${ep}&detailPath=${enc(subject.detailPath)}`,{headers:{referer}});
@@ -269,34 +270,38 @@ async function handler(req,res){
   const isVideoSeg=b=>b&&b.length>100&&(b[0]===0x47||b.subarray(4,8).toString()==='ftyp');
  async function vidrockSegments(r,quality){
    const apiUrl=r.type==='tv'?`https://vidrock.net/api/tv/${r.tmdbId}/${r.se}/${r.ep}`:`https://vidrock.net/api/movie/${r.tmdbId}`;
-   const api=await getJson(apiUrl,{timeout:20000});
+   const api=await getJson(apiUrl,{timeout:8000});
    const KEY=Buffer.from('7f3e9c2a8b5d1f4e6a9c3b7d2e5f8a1c4b6d9e2f5a8c1b4d7e9f2a5c8b1d4e7f','hex');
    const dec=x=>{const e=Buffer.from(x,'base64url');const d=crypto.createDecipheriv('aes-256-gcm',KEY,e.subarray(0,12));d.setAuthTag(e.subarray(e.length-16));return Buffer.concat([d.update(e.subarray(12,e.length-16)),d.final()]).toString('utf8')};
-   const order=(quality&&+quality<=480)?['Elara','Lyra','Atlas']:['Lyra','Elara','Atlas'];
-   const entries=Object.entries(api).filter(([,v])=>v&&v.url).sort((a,b)=>(order.indexOf(a[0])<0?99:order.indexOf(a[0]))-(order.indexOf(b[0])<0?99:order.indexOf(b[0])));
-   let lastErr=null;
-   for(const [name,v] of entries){
-    try{
-     const plUrl=dec(v.url);if(!plUrl.includes('.m3u8'))continue;
+   const order=(quality&&+quality<=480)?['Elara','Lyra','Nova','Astra','Atlas']:['Lyra','Elara','Nova','Astra','Atlas'];
+   const entries=Object.entries(api).filter(([,v])=>v&&v.url).sort((a,b)=>(order.indexOf(a[0])<0?99:order.indexOf(a[0]))-(order.indexOf(b[0])<0?99:order.indexOf(b[0]))).slice(0,6);
+   if(!entries.length)throw new Error('vidrock: no sources');
+   const tryServer=async([name,v])=>{
+     const plUrl=dec(v.url);if(!plUrl.includes('.m3u8'))throw new Error('not hls');
      const hdrs={'user-agent':UA,origin:'https://vidrock.net',referer:'https://vidrock.net/'};
-     let pl=await (await fetch(plUrl,{headers:hdrs,signal:AbortSignal.timeout(10000)})).text();
+     let pl=await (await fetch(plUrl,{headers:hdrs,signal:AbortSignal.timeout(6000)})).text();
      if(pl.includes('#EXT-X-STREAM-INF')){
       const lines=pl.split('\n');let best=null,bestH=0;
       for(let i=0;i<lines.length;i++){if(lines[i].startsWith('#EXT-X-STREAM-INF')){const hm=lines[i].match(/RESOLUTION=\d+x(\d+)/);const hh=hm?+hm[1]:0;const uri=(lines[i+1]||'').trim();const cap=quality?+quality:720;if(uri&&hh<=cap&&hh>=bestH){best=uri;bestH=hh}}}
-      if(!best)continue;
-      pl=await (await fetch(new URL(best,plUrl),{headers:hdrs,signal:AbortSignal.timeout(10000)})).text();
+      if(!best)throw new Error('no variant');
+      pl=await (await fetch(new URL(best,plUrl),{headers:hdrs,signal:AbortSignal.timeout(6000)})).text();
      }
      const segs=pl.split('\n').map(x=>x.trim()).filter(x=>x&&!x.startsWith('#')).map(x=>new URL(x,plUrl).href);
-     if(segs.length<5)continue;
-     const s0=await fetch(segs[0],{headers:hdrs,signal:AbortSignal.timeout(20000)});if(!s0.ok)continue;
-     const firstSeg=Buffer.from(await s0.arrayBuffer());if(!isVideoSeg(firstSeg))continue;
+     if(segs.length<5)throw new Error('empty playlist');
+     const s0=await fetch(segs[0],{headers:hdrs,signal:AbortSignal.timeout(8000)});if(!s0.ok)throw new Error('seg '+s0.status);
+     const firstSeg=Buffer.from(await s0.arrayBuffer());if(!isVideoSeg(firstSeg))throw new Error('seg not video');
      return{segs,embed:'https://vidrock.net/',server:name,headers:hdrs,firstSeg};
-    }catch(e){lastErr=e}
-   }
-   throw lastErr||new Error('vidrock: no usable source');
+   };
+   // Race servers: sequential tries let one hanging server eat the whole
+   // budget (Wednesday S2E2 download timed out at 25s this way).
+   return Promise.any(entries.map(tryServer));
   }
  async function hlsSegments(r,quality){
-   try{return await vidrockSegments(r,quality)}catch(e){}
+   const vr=vidrockSegments(r,quality);
+   const delayedVidem=new Promise((resolve,reject)=>{let done=false;vr.then(()=>{done=true},()=>{done=true});setTimeout(()=>{if(!done)videmSegments(r,quality).then(resolve,reject)},5000);vr.catch(()=>videmSegments(r,quality).then(resolve,reject))});
+   try{return await Promise.any([vr,delayedVidem])}catch(e){throw e.errors?.[0]||e}
+  }
+ async function videmSegments(r,quality){
    // Direct HLS provider (videm.buzz embed -> api.php play mint), same class of
    // source Casper remuxes. MovieBox CDN 429s datacenter IPs, this does not.
    const embed=r.type==='tv'?`https://videm.buzz/embed/tv/${r.tmdbId}/${r.se}/${r.ep}`:`https://videm.buzz/embed/movie/${r.tmdbId}`;
@@ -351,24 +356,32 @@ async function handler(req,res){
  async function serveMovie(res,r,quality,inline,range){
    // Proxy through Vercel, never redirect: signed MovieBox CDN URLs 429 on the
    // phone (IP/header sensitive) and a netfilm Referer triggers CDN 426.
-   const ordered=quality?[pickStream(r.streams,quality)]:[[...r.streams].sort((a,b)=>+a.quality-+b.quality)[0]].filter(Boolean);
-   let lastErr=null;
-   for(const s of ordered){
-    try{return await proxyBinary(res,s.url,'video/mp4',r.name,{inline,range,timeout:8000,headers:{accept:'*/*'}})}
-    catch(e){lastErr=e;if(res.headersSent)throw e}
-   }
-   if(r.tmdbId){try{return await serveHls(res,r,inline,range,quality)}catch(e){lastErr=e;if(res.headersSent)throw e}}
-   if(r.title){try{
+   // Pre-resolve HLS in parallel: the CDN probe used to waste 8s before the
+   // HLS fallback even started, timing out subjectId downloads (Wed S2E2).
+   const prepareHls=async()=>{
+     if(r.tmdbId)return{cid:r.tmdbId,resolved:await hlsSegments(r,quality)};
+     if(!r.title)throw new Error('no title for HLS lookup');
      const winKey=r.title+'|'+r.type+'|'+(r.se||0)+'|'+(r.ep||0);global.__hlsWin=global.__hlsWin||{};
      let cands=await tmdbCandidates(r.title,r.type);
      if(global.__hlsWin[winKey])cands=[global.__hlsWin[winKey],...cands.filter(x=>x!==global.__hlsWin[winKey])];
      const attempts=cands.slice(0,4).map(cid=>hlsSegments({...r,tmdbId:cid},quality).then(resolved=>({cid,resolved})));
      const winner=await Promise.any(attempts);global.__hlsWin[winKey]=winner.cid;
+     return winner;
+   };
+   const hlsPromise=prepareHls();hlsPromise.catch(()=>{});
+   const ordered=quality?[pickStream(r.streams,quality)]:[[...r.streams].sort((a,b)=>+a.quality-+b.quality)[0]].filter(Boolean);
+   let lastErr=null;
+   for(const s of ordered){
+    try{return await proxyBinary(res,s.url,'video/mp4',r.name,{inline,range,timeout:3000,headers:{accept:'*/*'}})}
+    catch(e){lastErr=e;if(res.headersSent)throw e}
+   }
+   try{
+     const winner=await hlsPromise;
      return await serveHls(res,{...r,tmdbId:winner.cid},inline,range,quality,winner.resolved);
-    }catch(e){lastErr=e;if(res.headersSent)throw e}}
+   }catch(e){lastErr=e;if(res.headersSent)throw e}
    return json(res,502,{error:'Movie proxy fetch failed ('+String(lastErr&&lastErr.message||lastErr)+'), retry',filename:r.name});
   }
-  async function resolveSubject(id,slug){
+ async function resolveSubject(id,slug){
    const det=await mbReq(slug?'/detail?detailPath='+enc(slug):'/detail?subjectId='+enc(id));
    const subj=det?.subject||det;
    if(!subj||!subj.subjectId)throw new Error('subject not found');
