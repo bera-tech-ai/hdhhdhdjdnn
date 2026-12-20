@@ -695,6 +695,16 @@ async function adminRoute(req,res,u,p){
  if(p==='/api/admin/requests')return ajson(res,200,{count:reqLog.length,requests:reqLog.slice(0,100),note:'Recent requests on this serverless instance; daily totals persist in overview.'});
  return ajson(res,404,{error:'unknown admin route'})}
 
+async function servePublic(req,res,file){
+ const candidates=[path.join(__dirname,'public',file),path.join(process.cwd(),'public',file),path.join(process.cwd(),'bera-api','public',file),path.join('/var/task','public',file),path.join('/var/task','bera-api','public',file)];
+ for(const c of candidates){try{const html=fs.readFileSync(c);res.writeHead(200,{'content-type':'text/html','content-length':html.length,'cache-control':'no-store'});return res.end(html)}catch(e){}}
+ const host=String(req.headers.host||'');
+ if(/^[a-z0-9-]+(\.[a-z0-9-]+)*\.vercel\.app$/i.test(host)||host==='api.beratech.loc.cc'){
+  const r=await fetch('https://'+host+'/'+file,{signal:AbortSignal.timeout(15000)});
+  if(r.ok){const html=Buffer.from(await r.arrayBuffer());res.writeHead(200,{'content-type':'text/html','content-length':html.length,'cache-control':'no-store'});return res.end(html)}
+ }
+ throw new Error('public file not found: '+file);
+}
 async function handler(req,res){
  const u=new URL(req.url,'http://x');let p=u.pathname;if(u.searchParams.get('__path')){const pp=u.searchParams.get('__path');p=pp==='playground'?'/playground':'/api/'+pp;u.searchParams.delete('__path')}
  res.setHeader('access-control-allow-origin','*');res.setHeader('access-control-allow-headers','content-type,range,x-api-key,authorization,x-admin-key');
@@ -702,18 +712,18 @@ async function handler(req,res){
  logRequest(req,res,p,u);
  if(req.method==='OPTIONS'){res.writeHead(204);return res.end()}
  try{
-  if(p==='/'||p==='/index.html'||p==='/playground'){const html=fs.readFileSync(path.join(__dirname,'public','index.html'));res.writeHead(200,{'content-type':'text/html','content-length':html.length});return res.end(html)}
-  if(p==='/admin'||p==='/admin.html'){res.writeHead(200,{'content-type':'text/html','cache-control':'no-store'});return res.end(fs.readFileSync(path.join(__dirname,'public','admin.html')))}
+  if(p==='/'||p==='/index.html'||p==='/playground')return servePublic(req,res,'index.html');
+  if(p==='/admin'||p==='/admin.html')return servePublic(req,res,'admin.html');
   if(p==='/api/track')return trackRoute(req,res);
   if(p.startsWith('/api/admin/')){const r=await adminRoute(req,res,u,p);if(r!==null)return r}
-  if(p==='/pricing'||p==='/pricing.html'){res.writeHead(200,{'content-type':'text/html'});return res.end(fs.readFileSync(path.join(__dirname,'public','pricing.html')))}
-  if(p==='/register'||p==='/login'||p==='/account'){res.writeHead(200,{'content-type':'text/html','cache-control':'no-store'});return res.end(fs.readFileSync(path.join(__dirname,'public','account.html')))}
-  if(p==='/status'){res.writeHead(200,{'content-type':'text/html'});return res.end(fs.readFileSync(path.join(__dirname,'public','status.html')))}
+  if(p==='/pricing'||p==='/pricing.html')return servePublic(req,res,'pricing.html');
+  if(p==='/register'||p==='/login'||p==='/account')return servePublic(req,res,'account.html');
+  if(p==='/status')return servePublic(req,res,'status.html');
   if(p==='/api/status')return statusRoute(req,res);
   if(p.startsWith('/api/account/')){const r=await accountRoute(req,res,u,p);if(r!==null)return r}
   if(p==='/robots.txt'){res.writeHead(200,{'content-type':'text/plain'});return res.end('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /account\nSitemap: https://bera-api.vercel.app/sitemap.xml\n')}
   if(p==='/sitemap.xml'){res.writeHead(200,{'content-type':'application/xml'});return res.end('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['/','/movies','/pricing','/status','/register','/login'].map(x=>'<url><loc>https://bera-api.vercel.app'+x+'</loc></url>').join('')+'</urlset>')}
-  if(p==='/movies'||p==='/movies.html'){res.writeHead(200,{'content-type':'text/html'});return res.end(fs.readFileSync(path.join(__dirname,'public','movies.html')))}
+  if(p==='/movies'||p==='/movies.html')return servePublic(req,res,'movies.html');
   if(p==='/api/tryit/status'){
    const own=req.headers['x-api-key']||'';
    if(own){const rec=await lookupKeyOrTest(own);
