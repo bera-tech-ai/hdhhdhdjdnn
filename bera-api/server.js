@@ -67,7 +67,7 @@ async function streamAudio(req,res,id,download,title,artist){
 
 const crypto=require('crypto');
 async function getJson(url,opts={}){const r=await fetch(url,{headers:{'user-agent':UA,accept:'application/json',...(opts.headers||{})},signal:AbortSignal.timeout(opts.timeout||20000),method:opts.method||'GET',body:opts.body});const t=await r.text();let d;try{d=JSON.parse(t)}catch(e){d={raw:t.slice(0,500)}}if(!r.ok)throw new Error('upstream HTTP '+r.status+' '+String(d.error||d.message||'').slice(0,120));return d}
-async function proxyBinary(res,url,ctype,filename,opts={}){const r=await fetch(url,{headers:{'user-agent':UA,...(opts.referer?{referer:opts.referer}:{}),...(opts.range?{range:opts.range}:{})},signal:AbortSignal.timeout(opts.timeout||55000)});if(!r.ok&&r.status!==206)throw new Error('upstream HTTP '+r.status);res.writeHead(r.status===206?206:200,{'content-type':ctype||r.headers.get('content-type')||'application/octet-stream','access-control-allow-origin':'*','accept-ranges':'bytes',...(r.headers.get('content-length')?{'content-length':r.headers.get('content-length')}:{}),...(r.headers.get('content-range')?{'content-range':r.headers.get('content-range')}:{}),...(filename?{'content-disposition':`${opts.inline?'inline':'attachment'}; filename="${filename.replace(/[^\x20-\x7e]/g,'')}"; filename*=UTF-8''${enc(filename)}`}:{})});for await(const ch of r.body)res.write(ch);res.end()}
+async function proxyBinary(res,url,ctype,filename,opts={}){const r=await fetch(url,{headers:{'user-agent':UA,...(opts.headers||{}),...(opts.referer?{referer:opts.referer}:{}),...(opts.range?{range:opts.range}:{})},signal:AbortSignal.timeout(opts.timeout||55000)});if(!r.ok&&r.status!==206)throw new Error('upstream HTTP '+r.status);res.writeHead(r.status===206?206:200,{'content-type':ctype||r.headers.get('content-type')||'application/octet-stream','access-control-allow-origin':'*','accept-ranges':'bytes',...(r.headers.get('content-length')?{'content-length':r.headers.get('content-length')}:{}),...(r.headers.get('content-range')?{'content-range':r.headers.get('content-range')}:{}),...(filename?{'content-disposition':`${opts.inline?'inline':'attachment'}; filename="${filename.replace(/[^\x20-\x7e]/g,'')}"; filename*=UTF-8''${enc(filename)}`}:{})});for await(const ch of r.body)res.write(ch);res.end()}
 function stripTags(x){return String(x||'').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").trim()}
 
 async function handler(req,res){
@@ -247,13 +247,67 @@ async function handler(req,res){
    const se=type==='tv'?+(season||1):0,ep=type==='tv'?+(episode||1):0;
    const play=await mbPlay(subject,se,ep);
    const name=safeName(meta.title)+(type==='tv'?` S${String(se).padStart(2,'0')}E${String(ep).padStart(2,'0')}`:'')+'.mp4';
-   return{meta,subject:mbItem(subject),se,ep,name,...play};
+   return{meta,subject:mbItem(subject),se,ep,name,type,tmdbId:id,...play};
   }
-  async function serveMovie(res,r,quality,inline,range){
-   const s=pickStream(r.streams,quality);
-   try{return await proxyBinary(res,s.url,'video/mp4',r.name,{inline,range,referer:r.referer,timeout:10000})}
-   catch(e){ // CDN refuses datacenter IPs (426/429): hand the signed URL to the user's device, which fetches it direct
-    res.writeHead(302,{location:s.url,'access-control-allow-origin':'*','x-bera-filename':r.name,'x-bera-note':'CDN direct from your device'});return res.end()}
+  async function hlsSegments(r){
+   // Direct HLS provider (videm.buzz embed -> api.php play mint), same class of
+   // source Casper remuxes. MovieBox CDN 429s datacenter IPs, this does not.
+   const embed=r.type==='tv'?`https://videm.buzz/embed/tv/${r.tmdbId}/${r.se}/${r.ep}`:`https://videm.buzz/embed/movie/${r.tmdbId}`;
+   const h=await (await fetch(embed,{headers:{'user-agent':UA,referer:'https://www.2embed.cc/'},signal:AbortSignal.timeout(20000)})).text();
+   const m=h.match(/Q = (\{.*?\});/s);if(!m)throw new Error('HLS provider: no player data');
+   const Q=JSON.parse(m[1]);const servers=(Q.ssr?.servers||[]).slice().sort((a,b)=>(/english/i.test(b.name||b.lang||'')?1:0)-(/english/i.test(a.name||a.lang||'')?1:0));
+   let lastErr=null;
+   for(const sv of servers){
+    try{
+     const pr=await fetch('https://videm.buzz/api.php?a=play&ref='+enc(sv.ref)+'&t='+enc(Q.t),{headers:{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(20000)});
+     const j=await pr.json();if(!j.url)throw new Error('mint '+(j.error||pr.status));
+     const plUrl=new URL(j.url,'https://videm.buzz/');
+     let pl=await (await fetch(plUrl,{headers:{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(20000)})).text();
+     if(pl.includes('#EXT-X-STREAM-INF')){ // master: pick <=720 variant
+      const lines=pl.split('\n');let best=null,bestH=0;
+      for(let i=0;i<lines.length;i++){if(lines[i].startsWith('#EXT-X-STREAM-INF')){const hm=lines[i].match(/RESOLUTION=\d+x(\d+)/);const hh=hm?+hm[1]:0;const uri=(lines[i+1]||'').trim();if(uri&&hh<=720&&hh>=bestH){best=uri;bestH=hh}}}
+      if(!best)throw new Error('HLS provider: no variant');
+      pl=await (await fetch(new URL(best,plUrl),{headers:{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(20000)})).text();
+     }
+     const segs=pl.split('\n').map(x=>x.trim()).filter(x=>x&&!x.startsWith('#')).map(x=>new URL(x,plUrl).href);
+     if(segs.length<5)throw new Error('HLS provider: empty playlist');
+     return{segs,embed,server:sv.name};
+    }catch(e){lastErr=e}
+   }
+   throw lastErr||new Error('HLS provider unavailable');
+  }
+ async function serveHls(res,r,inline,range){
+   const {segs,embed}=await hlsSegments(r);
+   let start=0,end=Infinity;
+   const rm=range&&String(range).match(/bytes=(\d+)-(\d*)/);
+   if(rm){start=+rm[1];if(rm[2])end=+rm[2]}
+   res.writeHead(rm?206:200,{'content-type':'video/mp4','accept-ranges':'bytes','access-control-allow-origin':'*','x-bera-source':'hls-proxy','content-disposition':`${inline?'inline':'attachment'}; filename="${r.name.replace(/[^\x20-\x7e]/g,'')}"; filename*=UTF-8''${enc(r.name)}`,...(rm?{'content-range':`bytes ${start}-${end===Infinity?'':end}/*`}:{}),...(end!==Infinity?{'content-length':String(end-start+1)}:{})});
+   // Parallel segment prefetch (window 8), ordered writes, Range skip/limit
+   let pos=0,idx=0;const inflight=new Map();
+   const launch=i=>{if(i<segs.length&&!inflight.has(i))inflight.set(i,fetch(segs[i],{headers:{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(30000)}).then(async x=>{if(!x.ok)throw new Error('segment HTTP '+x.status);return Buffer.from(await x.arrayBuffer())}))};
+   for(let i=0;i<16;i++)launch(i);
+   while(idx<segs.length&&pos<=end){
+    const buf=await inflight.get(idx);inflight.delete(idx);launch(idx+16);idx++;
+    const segStart=pos;pos+=buf.length;
+    if(pos<=start)continue;
+    let chunk=buf;
+    if(segStart<start)chunk=chunk.subarray(start-segStart);
+    if(segStart+buf.length>end+1)chunk=chunk.subarray(0,Math.max(0,end+1-Math.max(segStart,start)));
+    if(chunk.length&&!res.write(chunk))await new Promise(r2=>res.once('drain',r2));
+   }
+   return res.end();
+  }
+ async function serveMovie(res,r,quality,inline,range){
+   // Proxy through Vercel, never redirect: signed MovieBox CDN URLs 429 on the
+   // phone (IP/header sensitive) and a netfilm Referer triggers CDN 426.
+   const ordered=quality?[pickStream(r.streams,quality)]:[[...r.streams].sort((a,b)=>+a.quality-+b.quality)[0]].filter(Boolean);
+   let lastErr=null;
+   for(const s of ordered){
+    try{return await proxyBinary(res,s.url,'video/mp4',r.name,{inline,range,timeout:20000,headers:{accept:'*/*'}})}
+    catch(e){lastErr=e;if(res.headersSent)throw e}
+   }
+   if(r.tmdbId){try{return await serveHls(res,r,inline,range)}catch(e){lastErr=e;if(res.headersSent)throw e}}
+   return json(res,502,{error:'Movie proxy fetch failed ('+String(lastErr&&lastErr.message||lastErr)+'), retry',filename:r.name});
   }
   if(p.startsWith('/api/movies/')){
    const sub=p.slice(12),page=u.searchParams.get('page')||'1';
