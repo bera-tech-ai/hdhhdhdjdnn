@@ -10,7 +10,7 @@ const MIME = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', 
 const jsonCache=new Map();
 async function proxyJson(res, url, opts, retries=0) {
   const cacheable=!opts||!opts.method||opts.method==='GET';
-  if(cacheable&&jsonCache.has(url)){const c=jsonCache.get(url);if(Date.now()-c.t<600000){res.writeHead(200,{'content-type':'application/json','x-bera-cache':'hit'});return res.end(c.body);}}
+  if(cacheable&&jsonCache.has(url)){const c=jsonCache.get(url);if(Date.now()-c.t<3600000){res.writeHead(200,{'content-type':'application/json','x-bera-cache':'hit'});return res.end(c.body);}}
   try {
     const r = await fetch(url, { ...opts, signal: AbortSignal.timeout(opts&&opts.timeoutMs||60000), headers:{'user-agent':'BeraSongs/1.0', ...(opts&&opts.headers||{})} });
     const text = await r.text();
@@ -26,7 +26,7 @@ async function proxyJson(res, url, opts, retries=0) {
     if(data&&typeof data==='object'){delete data.provider;delete data.creator;delete data.developer;delete data.owner;}
     const body=JSON.stringify(data);
     if(cacheable&&r.status===200)jsonCache.set(url,{t:Date.now(),body});
-    res.writeHead(r.status, {'content-type':'application/json'});
+    res.writeHead(r.status, {'content-type':'application/json','cache-control':'public, s-maxage=600, stale-while-revalidate=3600'});
     res.end(body);
   } catch(e){
     if(retries>0){ await new Promise(s=>setTimeout(s,3000)); return proxyJson(res,url,opts,retries-1); }
@@ -47,6 +47,22 @@ function serveFile(req,res,file,type,downloadName){
   h['content-length']=size;res.writeHead(200,h);fs.createReadStream(file).pipe(res);
 }
 const inflight=new Map();
+// Persistent cache: Vercel Blob (connected store bera-songs-cache). Convert once, play instant forever.
+let blob=null; try{ if(process.env.BLOB_READ_WRITE_TOKEN) blob=require('@vercel/blob'); }catch(e){}
+const blobKey=id=>'songs/'+id.replace(/[^\w.-]/g,'_')+'.mp3';
+async function blobUrl(id){ if(!blob)return null; try{ const h=await blob.head(blobKey(id)); return h&&h.size>10000?h.url:null; }catch(e){ return null; } }
+async function blobPut(id,buf){ if(!blob||!buf||buf.length<10000)return; try{ await blob.put(blobKey(id),buf,{access:'public',contentType:'audio/mpeg',addRandomSuffix:false,allowOverwrite:true,cacheControlMaxAge:31536000}); }catch(e){} }
+async function serveBlob(req,res,url,type,downloadName){
+  const headers={}; if(req.headers.range)headers.range=req.headers.range;
+  const r=await fetch(url,{headers});
+  if(!r.ok&&r.status!==206)throw new Error('blob '+r.status);
+  const h={'content-type':type,'accept-ranges':'bytes','cache-control':'public, max-age=86400, s-maxage=604800','x-bera-cache':'blob'};
+  if(downloadName)h['content-disposition']=`attachment; filename="${safeName(downloadName)}"`;
+  const cl=r.headers.get('content-length'); if(cl)h['content-length']=cl;
+  const cr=r.headers.get('content-range'); if(cr)h['content-range']=cr;
+  res.writeHead(r.status===206?206:200,h);
+  const {Readable}=require('stream'); Readable.fromWeb(r.body).pipe(res);
+}
 // Race working converters in parallel; first real audio response wins, loser aborted.
 // Measured 2026-12-20: ytv mp3 TTFB 11.2s vs ytm 17.4s same song; s1/s2/s3 fail, /player LOGIN_REQUIRED.
 async function raceFetch(urls){
@@ -58,6 +74,8 @@ async function raceFetch(urls){
 }
 function audioUrls(id){return [`https://ytm.xcasper.tech/api/s4/${enc(id)}`,`https://ytv.xcasper.tech/api/s4/${enc(id)}`,`https://ytv.xcasper.tech/api/download/${enc(id)}?format=mp3&bitrate=128`];} // s4 measured 7.4s TTFB vs ytv128 11.2s, ytm 17.4s (2026-12-20)
 async function cachedStream(req,res,urls,cacheKey,type,downloadName){
+  const songId=cacheKey.replace(/\.mp3$/,'');
+  const bu=await blobUrl(songId); if(bu){ try{ return await serveBlob(req,res,bu,type,downloadName); }catch(e){} }
   const file=path.join(CACHE,cacheKey.replace(/[^\w.-]/g,'_'));
   if(fs.existsSync(file)&&fs.statSync(file).size>10000)return serveFile(req,res,file,type,downloadName);
   if(inflight.has(cacheKey)){try{await inflight.get(cacheKey);}catch(e){}
@@ -71,9 +89,12 @@ async function cachedStream(req,res,urls,cacheKey,type,downloadName){
     res.writeHead(200,h);
     const tmp=file+'.part';const ws=fs.createWriteStream(tmp);
     const {Readable}=require('stream');const src=Readable.fromWeb(r.body);
-    src.pipe(ws);src.pipe(res);
+    const chunks=[]; src.on('data',c=>chunks.push(c));
+    src.pipe(ws);
+    src.on('end',async()=>{ await blobPut(songId,Buffer.concat(chunks)); try{res.end();}catch(e){} });
+    src.pipe(res,{end:false});
     ws.on('finish',()=>{try{if(fs.statSync(tmp).size>10000)fs.renameSync(tmp,file);else fs.unlinkSync(tmp);}catch(e){}});
-    src.on('error',()=>{try{ws.destroy();fs.unlinkSync(tmp);}catch(e){}});
+    src.on('error',()=>{try{ws.destroy();fs.unlinkSync(tmp);res.end();}catch(e){}});
   }catch(e){ if(!res.headersSent){res.writeHead(502,{'content-type':'application/json'});res.end(JSON.stringify({success:false,error:'Stream busy, try again'}));} }
 }
 async function proxyStream(req,res,url,downloadName){
@@ -98,13 +119,28 @@ async function handler(req,res){
   if(req.method==='OPTIONS'){res.writeHead(204);return res.end();}
   if(p.startsWith('/api/prewarm/')){const id=p.split('/').pop();const key=id+'.mp3';
     const file=path.join(CACHE,key.replace(/[^\w.-]/g,'_'));
+    if(await blobUrl(id)){res.writeHead(202,{'content-type':'application/json'});return res.end(JSON.stringify({success:true,cached:'blob',id}));}
     if(!fs.existsSync(file)&&!inflight.has(key)){
-      const job=(async()=>{const r=await raceFetch(audioUrls(id));const tmp=file+'.part';const ws=fs.createWriteStream(tmp);
-        const {Readable}=require('stream');await new Promise((ok,no)=>{Readable.fromWeb(r.body).pipe(ws);ws.on('finish',ok);ws.on('error',no);});
-        if(fs.statSync(tmp).size>10000)fs.renameSync(tmp,file);else fs.unlinkSync(tmp);})();
+      const job=(async()=>{const r=await raceFetch(audioUrls(id));const buf=Buffer.from(await r.arrayBuffer());
+        if(buf.length>10000){fs.writeFileSync(file,buf);await blobPut(id,buf);}})();
       inflight.set(key,job.catch(()=>{}).finally(()=>inflight.delete(key)));await inflight.get(key);}
     res.writeHead(202,{'content-type':'application/json'});return res.end(JSON.stringify({success:true,prewarming:id}));}
   try{
+    if(p==='/api/cron-prewarm'){
+      const ids=new Set();
+      for(const src of ['https://ytm.xcasper.tech/api/home','https://ytm.xcasper.tech/api/search?q='+enc('top songs'),'https://ytm.xcasper.tech/api/search?q='+enc('Juice WRLD'),'https://ytm.xcasper.tech/api/search?q='+enc('Kenya top songs')]){
+        try{const d=await (await fetch(src,{signal:AbortSignal.timeout(20000)})).json();
+          (d.shelves||[]).forEach(sh=>(sh.items||[]).forEach(i=>{if(i.id&&i.type==='song'&&ids.size<3)ids.add(i.id);}));
+          (d.results||[]).forEach(i=>{if(i.id&&i.type==='song'&&ids.size<3)ids.add(i.id);});}catch(e){}
+      }
+      const list=[...ids]; let done=0,cached=0;
+      await Promise.all(list.map(async id=>{
+        if(await blobUrl(id)){cached++;return;}
+        try{const r=await raceFetch(audioUrls(id));const buf=Buffer.from(await r.arrayBuffer());
+          if(buf.length>10000){await blobPut(id,buf);done++;}}catch(e){}
+      }));
+      res.writeHead(200,{'content-type':'application/json'});
+      return res.end(JSON.stringify({success:true,prewarmed:done,alreadyCached:cached,total:list.length,blob:!!blob}));}
     if(p==='/api/health')return proxyJson(res,'https://ytm.xcasper.tech/api/health');
     if(p==='/api/music/search')return proxyJson(res,`https://ytm.xcasper.tech/api/search?q=${enc(u.searchParams.get('q')||'')}`);
     if(p==='/api/music/suggestions')return proxyJson(res,`https://ytm.xcasper.tech/api/suggestions?q=${enc(u.searchParams.get('q')||'')}`);

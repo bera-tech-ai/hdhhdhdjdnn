@@ -89,13 +89,21 @@ public class MainActivity extends Activity {
         root.addView(bar, bp);
         setContentView(root);
         web.loadUrl("file:///android_asset/index.html"); // UI bundled in APK; API calls go to serverUrl()
-        try { startService(new Intent(this, PlaybackService.class)); } catch (Exception ignored) {}
     }
 
     public class Bridge {
         @JavascriptInterface public String serverUrl() { return MainActivity.this.serverUrl(); }
         @JavascriptInterface public void setServer(String u) {
             getSharedPreferences("bera", MODE_PRIVATE).edit().putString("server", u).apply();
+        }
+        @JavascriptInterface public void nowPlaying(String title, String artist, String art, boolean playing, double pos, double dur) {
+            try {
+                Intent i = new Intent(MainActivity.this, PlaybackService.class).setAction("update");
+                i.putExtra("title", title); i.putExtra("artist", artist); i.putExtra("art", art);
+                i.putExtra("playing", playing);
+                i.putExtra("pos", (long) (pos * 1000)); i.putExtra("dur", (long) (dur * 1000));
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+            } catch (Exception ignored) {}
         }
         @JavascriptInterface public void download(String url, String filename) {
             runOnUiThread(() -> {
@@ -139,7 +147,18 @@ public class MainActivity extends Activity {
             .show();
     }
 
-    public void togglePlay() {
+    public void mediaCommand(String c) {
+        String js;
+        if (c.equals("play")) js = "document.querySelector('audio')&&document.querySelector('audio').play()";
+        else if (c.equals("pause")) js = "document.querySelector('audio')&&document.querySelector('audio').pause()";
+        else if (c.equals("next")) js = "typeof nextTrack==='function'&&nextTrack()";
+        else if (c.equals("prev")) js = "typeof prevTrack==='function'&&prevTrack()";
+        else if (c.startsWith("seek:")) js = "document.querySelector('audio').currentTime=" + c.substring(5);
+        else js = "typeof togglePlay==='function'&&togglePlay()";
+        runOnUiThread(() -> web.evaluateJavascript(js, null));
+    }
+    public void togglePlay() { mediaCommand("toggle"); }
+    public void togglePlayOld() {
         runOnUiThread(() -> web.evaluateJavascript(
             "(function(){var a=document.querySelector('audio');if(a){a.paused?a.play():a.pause();}})()", null));
     }
