@@ -124,7 +124,12 @@ async function handler(req,res){
       const title=u.searchParams.get('title')||rawId;
       if(f==='mp4')return proxyStream(req,res,[`https://ytv.xcasper.tech/api/download/${id}?format=mp4&quality=720`,`https://ytm.xcasper.tech/api/download/${id}?format=mp4`],dl?title+'.mp4':null);
       return cachedStream(req,res,audioUrls(rawId),rawId+'.mp3','audio/mpeg',dl?title+'.mp3':null);}
-    if(p.startsWith('/api/video/download/')){const id=enc(p.split('/').pop());const qs=u.searchParams.toString();const fmt=u.searchParams.get('format')||'mp4';const title=u.searchParams.get('title');return proxyStream(req,res,`https://ytv.xcasper.tech/api/download/${id}?${qs}`,title?title+'.'+fmt:null);}
+    if(p.startsWith('/api/video/download/')){const raw=p.split('/').pop();const id=enc(raw);const fmt=u.searchParams.get('format')||'mp4';const title=u.searchParams.get('title');
+      // Fastest measured first, fallback raced: mp3 ytv(bitrate)+ytm; mp4 ytv(quality)+ytm
+      const urls=fmt==='mp3'
+        ?[`https://ytv.xcasper.tech/api/download/${id}?format=mp3&bitrate=${enc(u.searchParams.get('bitrate')||'128')}`,`https://ytm.xcasper.tech/api/download/${id}`]
+        :[`https://ytv.xcasper.tech/api/download/${id}?format=mp4&quality=${enc(u.searchParams.get('quality')||'720')}`,`https://ytm.xcasper.tech/api/download/${id}?format=mp4`];
+      return proxyStream(req,res,urls,title?title+'.'+fmt:null);}
     if(p.startsWith('/api/audiomack/download/'))return proxyStream(req,res,`https://am.xcasper.tech/api/download/${enc(p.split('/').pop())}`,(u.searchParams.get('title')||'song')+'.mp3');
     if(p==='/api/video/search')return proxyJson(res,`https://ytv.xcasper.tech/api/search?q=${enc(u.searchParams.get('q')||'')}`);
     if(p==='/api/audiomack/search')return proxyJson(res,`https://am.xcasper.tech/api/search?q=${enc(u.searchParams.get('q')||'')}`);
