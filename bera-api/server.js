@@ -125,16 +125,25 @@ async function readBody(req){let b='';for await(const c of req)b+=c;try{return J
 async function keysRoute(req,res,u,p){
  if(p==='/api/keys/plans')return json(res,200,{plans:Object.values(PLANS),currency:'KES',payment:'M-Pesa via PayHero',paymentsConfigured:payheroConfigured(),keyFormat:'BERA-XXXXXX',movieApiKeyRequired:true,note:'Every /api/movies/* request requires a valid API key. There is no free/no-key movie access.',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX) on every /api/movies/* request',pricing:'https://bera-api.vercel.app/pricing'});
  if(req.method==='POST'&&p==='/api/keys/buy'){
-  const b=await readBody(req),plan=PLANS[b.plan],phone=normPhone(b.phone);
+  const b=await readBody(req),plan=PLANS[b.plan];
+  const buyer=await sessionUser(req);
+  const phone=normPhone(b.phone)||(buyer?buyer.phone:null);
   if(!plan)return json(res,400,{error:'plan must be starter or unlimited'});
   if(!phone)return json(res,400,{error:'valid Kenyan phone required, e.g. 0712345678'});
-  if(!payheroConfigured())return json(res,503,{error:'Payments not configured yet: set PAYHERO_USERNAME, PAYHERO_PASSWORD, PAYHERO_CHANNEL_ID in Vercel env',plan:plan.id,amount:plan.price});
+  const promo=b.promo?await promoFor(b.promo,plan.id):null;
+  if(promo&&promo.error)return json(res,400,{error:promo.error});
+  const amount=promoAmount(plan.price,promo);
+  let renewKey=null;
+  if(b.key){renewKey=await lookupKey(b.key);if(!renewKey||renewKey.plan==='test')return json(res,400,{error:'renew key not found'})}
+  if(!payheroConfigured())return json(res,503,{error:'Payments not configured yet: set PAYHERO_USERNAME, PAYHERO_PASSWORD, PAYHERO_CHANNEL_ID in Vercel env',plan:plan.id,amount,promo:promo?promo.code:null,loggedIn:!!buyer});
   const ref='BERA-'+plan.id.toUpperCase()+'-'+Date.now().toString(36).toUpperCase()+'-'+bcrypto.randomBytes(2).toString('hex').toUpperCase();
-  const r=await fetch('https://backend.payhero.co.ke/api/v2/payments',{method:'POST',headers:{'content-type':'application/json',authorization:payheroAuth()},body:JSON.stringify({amount:plan.price,phone_number:phone,channel_id:+process.env.PAYHERO_CHANNEL_ID,provider:'m-pesa',external_reference:ref,callback_url:'https://bera-api.vercel.app/api/keys/callback'}),signal:AbortSignal.timeout(30000)});
+  const r=await fetch('https://backend.payhero.co.ke/api/v2/payments',{method:'POST',headers:{'content-type':'application/json',authorization:payheroAuth()},body:JSON.stringify({amount,phone_number:phone,channel_id:+process.env.PAYHERO_CHANNEL_ID,provider:'m-pesa',external_reference:ref,callback_url:'https://bera-api.vercel.app/api/keys/callback'}),signal:AbortSignal.timeout(30000)});
   const d=await r.json().catch(()=>({}));
   if(!r.ok)return json(res,502,{error:'PayHero STK failed',detail:d});
-  orders.set(ref,{plan:plan.id,phone,at:Date.now()});try{await blobPutJson('pending/'+ref+'.json',{ref,plan:plan.id,phone,amount:plan.price,createdAt:new Date().toISOString(),status:'pending'})}catch(e){}
-  return json(res,200,{reference:ref,plan:plan.id,amount:plan.price,phone,message:'Check your phone and enter M-Pesa PIN',statusUrl:'/api/keys/status?reference='+ref,payhero:d})}
+  orders.set(ref,{plan:plan.id,phone,at:Date.now()});
+  try{await blobPutJson('pending/'+ref+'.json',{ref,plan:plan.id,phone,amount,createdAt:new Date().toISOString(),status:'pending',
+   ...(buyer?{userId:buyer.id,email:buyer.email}:{}),...(promo?{promo:promo.code}:{}),...(renewKey?{renewKeyHash:keyHash(renewKey.key)}:{})})}catch(e){}
+  return json(res,200,{reference:ref,plan:plan.id,amount,phone,promo:promo?promo.code:null,loggedIn:!!buyer,message:'Check your phone and enter M-Pesa PIN',statusUrl:'/api/keys/status?reference='+ref,payhero:d})}
  if(p==='/api/keys/callback'){const b=await readBody(req);return json(res,200,{received:true,reference:b?.response?.ExternalReference||b?.ExternalReference||null})}
  if(p==='/api/keys/status'){
   const ref=u.searchParams.get('reference')||'';if(!ref)return json(res,400,{error:'reference required'});
@@ -148,7 +157,25 @@ async function keysRoute(req,res,u,p){
   if(!paid)return json(res,200,{reference:ref,status:st?st.toLowerCase():'pending',payhero:d});
   const pend=await blobGetJson('pending/'+ref+'.json');const o=orders.get(ref)||pend||{plan:(ref.split('-')[1]||'').toLowerCase(),phone:u.searchParams.get('phone')||''};
   if(!PLANS[o.plan])return json(res,502,{error:'paid but plan unknown',payhero:d});
-  const rec=await issueKey(o.plan,o.phone,ref,{paid:true});
+  let rec=null;
+  const existingHash=o.renewKeyHash||null;
+  let existing=existingHash?await blobGetJson('keys/'+existingHash+'.json'):null;
+  if(!existing&&o.userId){const bu=await loadUser(o.userId);if(bu){const ks=await userKeys(bu);existing=ks.find(k=>!k.revoked&&k.plan!=='test')||null}}
+  if(existing){
+   rec=existing;rec.plan=o.plan;rec.revoked=false;rec.suspended=false;
+   rec.expiresAt=new Date(Math.max(Date.now(),Date.parse(rec.expiresAt)||0)+PLANS[o.plan].days*864e5).toISOString();
+   if(o.userId)rec.userId=o.userId;
+   await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+   await blobPutJson('orders/'+ref+'.json',{ref,plan:o.plan,phone:o.phone,key:rec.key,paid:true,payhero:true,amount:o.amount||PLANS[o.plan].price,paidAt:new Date().toISOString(),...(o.userId?{userId:o.userId}:{}),...(o.promo?{promo:o.promo}:{}),renewed:true});
+  }else{
+   rec=await issueKey(o.plan,o.phone,ref,{paid:true});
+   if(o.userId){rec.userId=o.userId;await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);
+    const bu=await loadUser(o.userId);if(bu&&!bu.keyHashes.includes(keyHash(rec.key))){bu.keyHashes.push(keyHash(rec.key));await saveUser(bu)}}
+   if(o.amount&&o.amount!==PLANS[o.plan].price){const ord=await blobGetJson('orders/'+ref+'.json');if(ord){ord.amount=o.amount;if(o.promo)ord.promo=o.promo;if(o.userId)ord.userId=o.userId;await blobPutJson('orders/'+ref+'.json',ord)}}
+  }
+  if(o.promo){const promo=await blobGetJson('promos/'+o.promo+'.json');if(promo){promo.uses=(promo.uses||0)+1;await blobPutJson('promos/'+o.promo+'.json',promo)}}
+  audit(o.email||o.phone||'buyer','payment-success',o.plan+' KES '+(o.amount||PLANS[o.plan].price)+' ref '+ref);
+  addAlert('payment-success','Paid '+o.plan+' KES '+(o.amount||PLANS[o.plan].price)+' ref '+ref);
   return json(res,200,{reference:ref,status:'paid',apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:effectiveQuota(rec)||'unlimited'})}
  if(req.method==='POST'&&p==='/api/keys/admin-issue'){
   if(!process.env.BERA_ADMIN_KEY||req.headers['x-admin-key']!==process.env.BERA_ADMIN_KEY)return json(res,401,{error:'admin key required'});
@@ -177,7 +204,13 @@ async function movieGate(req,res,u){
  const rec=await lookupKeyOrTest(k);
  if(!rec||!ALL_PLANS[rec.plan]){json(res,401,{error:'invalid API key',pricing:'https://bera-api.vercel.app/pricing'});return false}
  if(rec.revoked){json(res,401,{error:'API key revoked',pricing:'https://bera-api.vercel.app/pricing'});return false}
+ if(rec.suspended){json(res,403,{error:'API key suspended — contact support or check your account',pricing:'https://bera-api.vercel.app/pricing'});return false}
  if(Date.now()>Date.parse(rec.expiresAt)){json(res,401,{error:'API key expired',plan:rec.plan,expiresAt:rec.expiresAt,pricing:'https://bera-api.vercel.app/pricing'});return false}
+ if(rec.ipAllowlist&&rec.ipAllowlist.length&&!rec.ipAllowlist.includes(ipOf(req))){
+  json(res,403,{error:'IP not in this key allowlist',pricing:'https://bera-api.vercel.app/pricing'});return false}
+ if(rec.ipLimit){const set=keyIps.get(rec.key)||new Set();
+  if(!set.has(ipHash(ipOf(req)))&&set.size>=rec.ipLimit){
+   json(res,403,{error:'IP limit reached for this key ('+rec.ipLimit+' IPs/day)',pricing:'https://bera-api.vercel.app/pricing'});return false}}
  const isTest=rec.plan==='test';
  const c=countUsage(isTest?'test:'+ipHash(ipOf(req)):'key:'+rec.key,effectiveQuota(rec));
  res.setHeader('x-ratelimit-plan',rec.plan);res.setHeader('x-ratelimit-used',c.used);
@@ -335,6 +368,155 @@ async function analyticsSummary(days){
   topPages:topOf(merge('pages')),topReferrers:topOf(merge('referrers')),topCountries:topOf(merge('countries')),
   topCities:topOf(merge('cities')),topDevices:topOf(merge('devices')),topBrowsers:topOf(merge('browsers')),topOs:topOf(merge('oses'))}}
 
+// ---- Buyer accounts, promos, audit/alerts, status (Blob-backed) ----
+function sessionSecret(){return process.env.BERA_SESSION_SECRET||adminSecret()||process.env.BLOB_READ_WRITE_TOKEN||'bera-dev-secret'}
+function hashPassword(pw){const salt=bcrypto.randomBytes(16).toString('hex');const h=bcrypto.scryptSync(String(pw),salt,64).toString('hex');return salt+':'+h}
+function verifyPassword(pw,stored){try{const[salt,h]=String(stored).split(':');const x=bcrypto.scryptSync(String(pw),salt,64);return bcrypto.timingSafeEqual(x,Buffer.from(h,'hex'))}catch(e){return false}}
+function userIdFor(email){return bcrypto.createHash('sha256').update(String(email).trim().toLowerCase()).digest('hex').slice(0,24)}
+async function loadUser(id){return id?await blobGetJson('users/'+id+'.json'):null}
+async function saveUser(u){await blobPutJson('users/'+u.id+'.json',u)}
+function sessionToken(userId){const exp=Date.now()+30*864e5;const sig=bcrypto.createHmac('sha256',sessionSecret()).update(userId+'.'+exp).digest('hex');return userId+'.'+exp+'.'+sig}
+function setSession(res,userId){res.setHeader('set-cookie','bera_session='+encodeURIComponent(sessionToken(userId))+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000')}
+async function sessionUser(req){
+ const m=String(req.headers.cookie||'').match(/bera_session=([^;]+)/);if(!m)return null;
+ const parts=decodeURIComponent(m[1]).split('.');if(parts.length!==3)return null;
+ const[id,exp,sig]=parts;if(Date.now()>+exp)return null;
+ const want=bcrypto.createHmac('sha256',sessionSecret()).update(id+'.'+exp).digest('hex');
+ if(!safeEq(sig,want))return null;
+ const u=await loadUser(id);return u&&!u.disabled?u:null}
+function publicUser(u){return{id:u.id,email:u.email,phone:u.phone,createdAt:u.createdAt,lastLoginAt:u.lastLoginAt||null}}
+async function audit(actor,action,detail){
+ const ev={at:new Date().toISOString(),actor,action,detail:String(detail||'').slice(0,200)};
+ if(blob){try{const old=await blobGetJson('admin/audit.json')||[];old.unshift(ev);await blobPutJson('admin/audit.json',old.slice(0,500))}catch(e){}}
+ return ev}
+async function addAlert(type,detail){
+ const ev={at:new Date().toISOString(),type,detail:String(detail||'').slice(0,200)};
+ if(blob){try{const old=await blobGetJson('admin/alerts.json')||[];old.unshift(ev);await blobPutJson('admin/alerts.json',old.slice(0,200))}catch(e){}}
+ if(process.env.BERA_ALERT_WEBHOOK_URL){try{fetch(process.env.BERA_ALERT_WEBHOOK_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({provider:'BERA API',...ev}),signal:AbortSignal.timeout(5000)}).catch(()=>{})}catch(e){}}
+ return ev}
+const loginFailsUser=new Map();
+async function userKeys(u){
+ const out=[];
+ for(const h of u.keyHashes||[]){const rec=await blobGetJson('keys/'+h+'.json');if(rec)out.push(rec)}
+ return out}
+function keyView(rec,st){
+ const now=Date.now();
+ return{key:rec.key,masked:'BERA-••••'+rec.key.slice(-2),plan:rec.plan,label:rec.plan==='test'?'Test key':rec.plan,
+  status:rec.revoked?'revoked':rec.suspended?'suspended':Date.parse(rec.expiresAt)<=now?'expired':'active',
+  expiresAt:rec.expiresAt,daysLeft:Math.max(0,Math.ceil((Date.parse(rec.expiresAt)-now)/864e5)),
+  quotaPerDay:effectiveQuota(rec)||'unlimited',usedToday:st?(st.byKey[rec.key]||0):0,
+  ipAllowlist:rec.ipAllowlist||[],ipLimit:rec.ipLimit||null,createdAt:rec.createdAt}}
+async function accountRoute(req,res,u,p){
+ if(!p.startsWith('/api/account/'))return null;
+ if(p==='/api/account/register'&&req.method==='POST'){
+  const b=await readBody(req),email=String(b.email||'').trim().toLowerCase(),phone=normPhone(b.phone);
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return json(res,400,{error:'valid email required'});
+  if(String(b.password||'').length<8)return json(res,400,{error:'password must be at least 8 characters'});
+  if(!phone)return json(res,400,{error:'valid Kenyan M-Pesa phone required, e.g. 0712345678'});
+  if(!blob)return json(res,503,{error:'account storage not connected'});
+  const id=userIdFor(email);if(await loadUser(id))return json(res,409,{error:'account already exists — log in'});
+  const user={id,email,phone,passHash:hashPassword(b.password),createdAt:new Date().toISOString(),lastLoginAt:new Date().toISOString(),disabled:false,keyHashes:[]};
+  await saveUser(user);setSession(res,id);audit(email,'register','new buyer account');addAlert('new-buyer','New buyer registered: '+email);
+  return json(res,200,{user:publicUser(user)})}
+ if(p==='/api/account/login'&&req.method==='POST'){
+  const b=await readBody(req),email=String(b.email||'').trim().toLowerCase();
+  const lockKey=email+'|'+ipHash(ipOf(req)),now=Date.now();
+  const fails=(loginFailsUser.get(lockKey)||[]).filter(t=>now-t<900000);
+  if(fails.length>=5)return json(res,429,{error:'too many failed logins — wait 15 minutes'});
+  const user=await loadUser(userIdFor(email));
+  if(!user||!verifyPassword(b.password||'',user.passHash)){fails.push(now);loginFailsUser.set(lockKey,fails);return json(res,401,{error:'wrong email or password'})}
+  if(user.disabled)return json(res,403,{error:'account disabled — contact support'});
+  loginFailsUser.delete(lockKey);user.lastLoginAt=new Date().toISOString();await saveUser(user);setSession(res,user.id);
+  audit(email,'login','buyer login');
+  return json(res,200,{user:publicUser(user)})}
+ if(p==='/api/account/logout'&&req.method==='POST'){
+  res.setHeader('set-cookie','bera_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0');
+  return json(res,200,{loggedIn:false})}
+ const user=await sessionUser(req);
+ if(!user)return json(res,401,{error:'login required',login:'/login'});
+ if(p==='/api/account/me'){
+  const st=await loadStats();const keys=await userKeys(user);
+  const payments=(await listBlobJson('orders/')).filter(o=>isRealPaidOrder(o)&&(o.userId===user.id||keys.some(k=>k.key===o.key)));
+  return json(res,200,{user:publicUser(user),keys:keys.map(k=>keyView(k,st)),
+   payments:payments.map(o=>({ref:o.ref,plan:o.plan,amount:o.amount||PLANS[o.plan].price,paidAt:o.paidAt})),
+   usageNote:'Used today is from today\'s request stats; long-term totals are best-effort.'})}
+ if(p==='/api/account/claim'&&req.method==='POST'){
+  const b=await readBody(req),rec=await lookupKeyOrTest(b.key||'');
+  if(!rec)return json(res,404,{error:'key not found'});
+  if(rec.plan==='test')return json(res,400,{error:'the site Test key cannot be claimed'});
+  if(rec.userId&&rec.userId!==user.id)return json(res,409,{error:'key already linked to another account'});
+  rec.userId=user.id;await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+  const h=keyHash(rec.key);if(!user.keyHashes.includes(h)){user.keyHashes.push(h);await saveUser(user)}
+  audit(user.email,'claim-key','claimed '+rec.plan+' key');
+  return json(res,200,{claimed:true,plan:rec.plan,expiresAt:rec.expiresAt})}
+ if(p==='/api/account/regenerate'&&req.method==='POST'){
+  const b=await readBody(req);if(b.confirm!==true)return json(res,400,{error:'confirm:true required — old key stops immediately'});
+  const keys=await userKeys(user);const old=keys.find(k=>!k.revoked)||keys[0];
+  if(!old)return json(res,400,{error:'no key to regenerate — buy or claim one first'});
+  const rec=await issueKey(old.plan,user.phone,'REGEN-'+Date.now().toString(36).toUpperCase());
+  rec.expiresAt=old.expiresAt;rec.userId=user.id;rec.ipAllowlist=old.ipAllowlist||[];rec.ipLimit=old.ipLimit||null;
+  await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);
+  old.revoked=true;old.revokedAt=new Date().toISOString();old.replacedBy=keyHash(rec.key);
+  await blobPutJson('keys/'+keyHash(old.key)+'.json',old);keyCache.delete(old.key);keyCache.delete(rec.key);
+  user.keyHashes=user.keyHashes.filter(h=>h!==keyHash(old.key));user.keyHashes.push(keyHash(rec.key));await saveUser(user);
+  audit(user.email,'regenerate-key','old key revoked, new key issued');
+  return json(res,200,{apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,note:'Save your new key now. The old key is revoked.'})}
+ if(p==='/api/account/key-controls'&&req.method==='POST'){
+  const b=await readBody(req);const keys=await userKeys(user);const rec=keys.find(k=>!k.revoked);
+  if(!rec)return json(res,400,{error:'no active key'});
+  if(Array.isArray(b.ipAllowlist))rec.ipAllowlist=b.ipAllowlist.map(x=>String(x).trim()).filter(x=>/^[0-9a-fA-F:.]{3,45}$/.test(x)).slice(0,20);
+  if(b.ipLimit!==undefined)rec.ipLimit=b.ipLimit?Math.max(1,Math.min(100,+b.ipLimit||0)):null;
+  await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+  audit(user.email,'key-controls','IP allowlist/limit updated');
+  return json(res,200,{ipAllowlist:rec.ipAllowlist||[],ipLimit:rec.ipLimit||null})}
+ if(p==='/api/account/change-password'&&req.method==='POST'){
+  const b=await readBody(req);
+  if(!verifyPassword(b.current||'',user.passHash))return json(res,401,{error:'current password wrong'});
+  if(String(b.next||'').length<8)return json(res,400,{error:'new password must be at least 8 characters'});
+  user.passHash=hashPassword(b.next);await saveUser(user);audit(user.email,'change-password','password changed');
+  return json(res,200,{changed:true})}
+ return json(res,404,{error:'unknown account route'})}
+async function promoFor(code,planId){
+ if(!code)return null;
+ const promo=await blobGetJson('promos/'+String(code).trim().toUpperCase()+'.json');
+ if(!promo||promo.disabled)return{error:'promo code not valid'};
+ if(promo.expiresAt&&Date.now()>Date.parse(promo.expiresAt))return{error:'promo code expired'};
+ if(promo.maxUses&&(promo.uses||0)>=promo.maxUses)return{error:'promo code fully used'};
+ if(promo.plans&&promo.plans.length&&!promo.plans.includes(planId))return{error:'promo code not valid for this plan'};
+ return promo}
+function promoAmount(price,promo){
+ if(!promo)return price;
+ const off=promo.type==='percent'?Math.round(price*promo.value/100):promo.value;
+ return Math.max(1,price-off)}
+let statusCache=null,statusCacheAt=0;
+async function statusRoute(req,res){
+ if(statusCache&&Date.now()-statusCacheAt<60000)return json(res,200,statusCache);
+ const checks={};
+ checks.api={ok:true};
+ let blobOk=false;try{if(blob){await blob.list({prefix:'keys/',limit:1});blobOk=true}}catch(e){}
+ checks.blob={ok:blobOk};
+ checks.payhero={configured:payheroConfigured(),note:payheroConfigured()?'configured':'not configured — buy returns 503, no fake success'};
+ let upstreamOk=false,upstreamMs=null,upstreamError=null;
+ const t0=Date.now();
+ try{const r=await fetch('https://h5-api.aoneroom.com/wefeed-h5api-bff/home?host=moviebox.ph',
+   {headers:{'user-agent':UA,referer:'https://moviebox.ph/'},signal:AbortSignal.timeout(8000)});
+  upstreamMs=Date.now()-t0;upstreamOk=r.ok;if(!r.ok)upstreamError='HTTP '+r.status;
+ }catch(e){upstreamMs=Date.now()-t0;upstreamError=String(e.message||e).slice(0,120)}
+ checks.movieUpstream={ok:upstreamOk,ms:upstreamMs,...(upstreamError?{error:upstreamError}:{})};
+ const overall=checks.api.ok&&checks.blob.ok&&upstreamOk;
+ let history=[];
+ if(blob){try{history=await blobGetJson('status/history.json')||[];
+  history.unshift({at:new Date().toISOString(),ok:overall,upstreamOk,blobOk});
+  history=history.slice(0,200);await blobPutJson('status/history.json',history)}catch(e){}}
+ const uptimePct=history.length?+(history.filter(h=>h.ok).length/history.length*100).toFixed(1):null;
+ statusCache={status:overall?'operational':'degraded',checks,lastChecked:new Date().toISOString(),
+  uptime:{checks:history.length,percentOk:uptimePct,note:'From real /api/status checks stored in Blob (cached 60s); not a third-party monitor.'},
+  incidents:history.filter(h=>!h.ok).slice(0,10)};
+ statusCacheAt=Date.now();
+ return json(res,200,statusCache)}
+function csvCell(v){return '"'+String(v??'').replace(/"/g,'""')+'"'}
+function maskKey(k){return k?'BERA-••••'+String(k).slice(-2):''}
+
 async function adminRoute(req,res,u,p){
  if(p==='/api/admin/login'&&req.method==='POST'){
   if(!adminSecret())return ajson(res,503,{error:'Admin password not set. Add BERA_ADMIN_PASSWORD in Vercel project bera-api env, then redeploy.'});
@@ -394,7 +576,7 @@ async function adminRoute(req,res,u,p){
  if(p==='/api/admin/keys/issue'&&req.method==='POST'){
   const b=await readBody(req),plan=ALL_PLANS[b.plan];
   if(!plan)return ajson(res,400,{error:'plan must be starter, unlimited or test'});
-  const rec=await issueKey(plan.id,normPhone(b.phone)||b.phone||'',(plan.id==='test'?'TEST-':'ADMIN-')+Date.now().toString(36).toUpperCase());
+  const rec=await issueKey(plan.id,normPhone(b.phone)||b.phone||'',(plan.id==='test'?'TEST-':'ADMIN-')+Date.now().toString(36).toUpperCase());audit('admin','issue-key',plan.id+' key issued');
   return ajson(res,200,{apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:effectiveQuota(rec)||'unlimited'})}
  if((p==='/api/admin/keys/revoke'||p==='/api/admin/keys/reactivate')&&req.method==='POST'){
   const b=await readBody(req),key=String(b.key||'').trim().toUpperCase();
@@ -419,6 +601,87 @@ async function adminRoute(req,res,u,p){
   for(const e of [...fraudEvents,...saved]){const id=e.type+e.detail+e.at;if(!seen.has(id)){seen.add(id);all.push(e)}}
   return ajson(res,200,{count:all.length,events:all.slice(0,100),
    rules:['Key used from more than 3 IPs in a day = possible sharing','Over 60 requests/minute from one key/IP = burst','6+ invalid key tries from one IP','Repeated invalid-key / no-key hits from one IP','5 failed admin logins = 15 min block']})}
+
+ if(p==='/api/admin/users'){
+  const users=await listBlobJson('users/');const st=await loadStats();const now=Date.now();
+  const rows=[];
+  for(const usr of users){const ks=await userKeys(usr);const k=ks.find(x=>!x.revoked)||ks[0];
+   rows.push({id:usr.id,email:usr.email,phone:usr.phone,disabled:!!usr.disabled,createdAt:usr.createdAt,lastLoginAt:usr.lastLoginAt||null,
+    plan:k?k.plan:null,keyStatus:k?(k.revoked?'revoked':k.suspended?'suspended':Date.parse(k.expiresAt)<=now?'expired':'active'):null,
+    expiresAt:k?k.expiresAt:null,maskedKey:k?maskKey(k.key):null,keyCount:ks.length})}
+  return ajson(res,200,{count:rows.length,users:rows.sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))})}
+ if(p.startsWith('/api/admin/users/')&&req.method==='POST'){
+  const b=await readBody(req);const usr=await loadUser(b.userId||'');
+  if(!usr)return ajson(res,404,{error:'user not found'});
+  if(p==='/api/admin/users/disable'){usr.disabled=true;await saveUser(usr);audit('admin','disable-user',usr.email);return ajson(res,200,{email:usr.email,disabled:true})}
+  if(p==='/api/admin/users/enable'){usr.disabled=false;await saveUser(usr);audit('admin','enable-user',usr.email);return ajson(res,200,{email:usr.email,disabled:false})}
+  if(p==='/api/admin/users/reset-password'){
+   const temp='Bera-'+bcrypto.randomBytes(4).toString('hex');
+   usr.passHash=hashPassword(temp);await saveUser(usr);audit('admin','reset-password',usr.email);
+   return ajson(res,200,{email:usr.email,temporaryPassword:temp,note:'Shown once — give it to the buyer securely; they should change it after login.'})}
+  if(p==='/api/admin/users/extend'){
+   const days=Math.max(1,Math.min(730,+b.days||0));const ks=await userKeys(usr);let n=0;
+   for(const k of ks){if(k.revoked)continue;k.expiresAt=new Date(Math.max(Date.now(),Date.parse(k.expiresAt)||0)+days*864e5).toISOString();
+    await blobPutJson('keys/'+keyHash(k.key)+'.json',k);keyCache.delete(k.key);n++}
+   audit('admin','extend-days',usr.email+' +'+days+'d on '+n+' key(s)');
+   return ajson(res,200,{email:usr.email,extendedKeys:n,days})}
+  return ajson(res,404,{error:'unknown user action'})}
+ if(p==='/api/admin/keys/controls'&&req.method==='POST'){
+  const b=await readBody(req);const rec=await blobGetJson('keys/'+keyHash(String(b.key||'').toUpperCase())+'.json');
+  if(!rec)return ajson(res,404,{error:'key not found'});
+  if(b.suspend!==undefined)rec.suspended=!!b.suspend;
+  if(b.extendDays)rec.expiresAt=new Date(Math.max(Date.now(),Date.parse(rec.expiresAt)||0)+Math.min(730,+b.extendDays)*864e5).toISOString();
+  if(Array.isArray(b.ipAllowlist))rec.ipAllowlist=b.ipAllowlist.map(x=>String(x).trim()).filter(x=>/^[0-9a-fA-F:.]{3,45}$/.test(x)).slice(0,20);
+  if(b.ipLimit!==undefined)rec.ipLimit=b.ipLimit?Math.max(1,Math.min(100,+b.ipLimit||0)):null;
+  await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+  audit('admin','key-controls',rec.plan+' key controls updated');
+  return ajson(res,200,{plan:rec.plan,suspended:!!rec.suspended,expiresAt:rec.expiresAt,ipAllowlist:rec.ipAllowlist||[],ipLimit:rec.ipLimit||null})}
+ if(p==='/api/admin/promos'&&req.method==='GET'){
+  const promos=await listBlobJson('promos/');return ajson(res,200,{count:promos.length,promos})}
+ if(p==='/api/admin/promos'&&req.method==='POST'){
+  const b=await readBody(req);const code=String(b.code||'').trim().toUpperCase();
+  if(!/^[A-Z0-9-]{3,24}$/.test(code))return ajson(res,400,{error:'code 3-24 chars A-Z 0-9 -'});
+  const type=b.type==='amount'?'amount':'percent';const value=+b.value||0;
+  if(value<=0||(type==='percent'&&value>90))return ajson(res,400,{error:'value must be >0 (percent max 90)'});
+  const promo={code,type,value,expiresAt:b.expiresAt||null,maxUses:b.maxUses?+b.maxUses:null,uses:0,
+   plans:Array.isArray(b.plans)?b.plans.filter(x=>PLANS[x]):[],disabled:false,createdAt:new Date().toISOString()};
+  await blobPutJson('promos/'+code+'.json',promo);audit('admin','promo-create',code);
+  return ajson(res,200,{promo})}
+ if(p==='/api/admin/promos/disable'&&req.method==='POST'){
+  const b=await readBody(req);const code=String(b.code||'').trim().toUpperCase();
+  const promo=await blobGetJson('promos/'+code+'.json');if(!promo)return ajson(res,404,{error:'promo not found'});
+  promo.disabled=b.disabled!==false;await blobPutJson('promos/'+code+'.json',promo);audit('admin','promo-disable',code);
+  return ajson(res,200,{code,disabled:promo.disabled})}
+ if(p==='/api/admin/alerts'){
+  const stored=blob?await blobGetJson('admin/alerts.json')||[]:[];
+  const st=await loadStats();const derived=[];
+  const fivexx=st.byStatus['5xx']||0;
+  if(fivexx>=20)derived.push({at:new Date().toISOString(),type:'error-spike',detail:fivexx+' 5xx responses today'});
+  const keys=await listBlobJson('keys/');const now=Date.now();
+  for(const k of keys){const left=Date.parse(k.expiresAt)-now;
+   if(!k.revoked&&left>0&&left<3*864e5)derived.push({at:new Date().toISOString(),type:'key-expiring',detail:k.plan+' key '+maskKey(k.key)+' expires in '+Math.ceil(left/864e5)+'d'})}
+  const fraudSaved=blob?await blobGetJson('admin/fraud.json')||[]:[];
+  for(const f of fraudSaved.slice(0,10))derived.push({at:f.at,type:'fraud',detail:f.type+': '+f.detail});
+  return ajson(res,200,{alerts:[...derived,...stored].slice(0,100),
+   webhookConfigured:!!process.env.BERA_ALERT_WEBHOOK_URL,
+   note:'Alerts show in admin'+(process.env.BERA_ALERT_WEBHOOK_URL?' and POST to BERA_ALERT_WEBHOOK_URL.':'. No webhook/email/WhatsApp channel configured — set BERA_ALERT_WEBHOOK_URL for external alerts.')})}
+ if(p==='/api/admin/audit'){
+  const rows=blob?await blobGetJson('admin/audit.json')||[]:[];
+  return ajson(res,200,{count:rows.length,events:rows.slice(0,200)})}
+ if(p==='/api/admin/export'){
+  const type=u.searchParams.get('type')||'keys';let rows=[];
+  if(type==='keys'){const keys=await listBlobJson('keys/');
+   rows=[['key_masked','plan','status','phone','expires','created'],...keys.map(k=>[maskKey(k.key),k.plan,k.revoked?'revoked':k.suspended?'suspended':'active',k.phone||'',k.expiresAt,k.createdAt])]}
+  else if(type==='users'){const users=await listBlobJson('users/');
+   rows=[['email','phone','disabled','joined','last_login'],...users.map(x=>[x.email,x.phone,x.disabled?'yes':'no',x.createdAt,x.lastLoginAt||''])]}
+  else if(type==='payments'){const paid=(await listBlobJson('orders/')).filter(isRealPaidOrder);
+   rows=[['ref','plan','amount_kes','phone','paid_at'],...paid.map(o=>[o.ref,o.plan,o.amount||PLANS[o.plan].price,o.phone||'',o.paidAt])]}
+  else if(type==='visitors'){const recent=blob?await blobGetJson('analytics/recent.json')||[]:[];
+   rows=[['time','page','country','city','device','browser','referrer','visitor'],...recent.map(v=>[v.at,v.page,v.country,v.city||'',v.device,v.browser,v.referrer,v.newVisitor?'new':'returning'])]}
+  else return ajson(res,400,{error:'type must be keys|users|payments|visitors'});
+  res.writeHead(200,{'content-type':'text/csv','content-disposition':'attachment; filename="bera-'+type+'.csv"','cache-control':'no-store'});
+  return res.end(rows.map(r=>r.map(csvCell).join(',')).join('\n'))}
+
  if(p==='/api/admin/requests')return ajson(res,200,{count:reqLog.length,requests:reqLog.slice(0,100),note:'Recent requests on this serverless instance; daily totals persist in overview.'});
  return ajson(res,404,{error:'unknown admin route'})}
 
@@ -432,6 +695,12 @@ async function handler(req,res){
   if(p==='/api/track')return trackRoute(req,res);
   if(p.startsWith('/api/admin/')){const r=await adminRoute(req,res,u,p);if(r!==null)return r}
   if(p==='/pricing'||p==='/pricing.html'){res.writeHead(200,{'content-type':'text/html'});return res.end(fs.readFileSync(path.join(__dirname,'public','pricing.html')))}
+  if(p==='/register'||p==='/login'||p==='/account'){res.writeHead(200,{'content-type':'text/html','cache-control':'no-store'});return res.end(fs.readFileSync(path.join(__dirname,'public','account.html')))}
+  if(p==='/status'){res.writeHead(200,{'content-type':'text/html'});return res.end(fs.readFileSync(path.join(__dirname,'public','status.html')))}
+  if(p==='/api/status')return statusRoute(req,res);
+  if(p.startsWith('/api/account/')){const r=await accountRoute(req,res,u,p);if(r!==null)return r}
+  if(p==='/robots.txt'){res.writeHead(200,{'content-type':'text/plain'});return res.end('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /account\nSitemap: https://bera-api.vercel.app/sitemap.xml\n')}
+  if(p==='/sitemap.xml'){res.writeHead(200,{'content-type':'application/xml'});return res.end('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['/','/movies','/pricing','/status','/register','/login'].map(x=>'<url><loc>https://bera-api.vercel.app'+x+'</loc></url>').join('')+'</urlset>')}
   if(p==='/movies'||p==='/movies.html'){res.writeHead(200,{'content-type':'text/html'});return res.end(fs.readFileSync(path.join(__dirname,'public','movies.html')))}
   if(p==='/api/tryit/status'){
    const own=req.headers['x-api-key']||'';

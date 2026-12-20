@@ -1,0 +1,125 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BERA API — Account</title>
+<meta name="description" content="BERA API buyer account: your movie API key, plan, expiry, usage and payments.">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#050914;color:#e8ecf4;font-family:Inter,system-ui,sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:28px 18px 60px}
+a{color:#ff3b30;text-decoration:none}.wordmark{font-family:Georgia,serif;font-size:22px;letter-spacing:2px}.wordmark b{color:#ff3b30}
+h1{font-family:Georgia,serif;font-size:40px;margin:22px 0 6px}.sub{color:#8b98bb;line-height:1.6}
+.card{background:#0b1328;border:1px solid #1a2748;border-radius:16px;padding:22px;margin:16px 0}
+label{display:block;color:#8b98bb;font-size:13px;letter-spacing:1px;margin:14px 0 6px;text-transform:uppercase}
+input{width:100%;background:#04070f;border:1px solid #26355c;color:#fff;border-radius:12px;padding:13px 16px;font-size:15px;outline:none}
+input:focus{border-color:#ff3b30}
+.btn{background:#ff3b30;color:#fff;border:0;border-radius:999px;padding:13px 28px;font-weight:800;font-size:15px;cursor:pointer;margin-top:16px}
+.btn.ghost{background:#101b38;border:1px solid #26355c}.btn:active{transform:scale(.97)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.mono{font-family:ui-monospace,Menlo,monospace;color:#e8d44d;word-break:break-all}
+.msg{white-space:pre-wrap;color:#c4d3df;margin-top:14px;line-height:1.6}.err{color:#ff6b61}
+.pill{border:1px solid #26355c;border-radius:999px;padding:4px 12px;font-size:13px}
+table{width:100%;border-collapse:collapse}td,th{padding:9px 6px;border-bottom:1px solid #16203a;text-align:left;font-size:14px}
+</style></head><body><div class="wrap">
+<a class="wordmark" href="/">BERA <b>API</b></a>
+<div id="authView" style="display:none">
+<h1 id="authTitle">Log in</h1>
+<p class="sub" id="authSub"></p>
+<div class="card">
+<div id="regFields">
+<label>Email</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com">
+<label id="phoneLabel">M-Pesa phone</label><input id="phone" inputmode="tel" autocomplete="tel" placeholder="0712345678">
+</div>
+<label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="At least 8 characters">
+<button class="btn" id="authBtn">Log in</button>
+<div class="msg" id="authMsg"></div>
+<p class="sub" id="authSwitch"></p>
+<p class="sub">Forgot password? There is no email reset yet — contact Bera Tech support and an admin can reset it for you.</p>
+</div></div>
+<div id="dashView" style="display:none">
+<h1>My account</h1>
+<p class="sub" id="who"></p>
+<div class="row"><a class="pill" href="/pricing">Buy / renew</a><a class="pill" href="/movies">Movies API</a><a class="pill" href="/status">Status</a>
+<button class="btn ghost" id="logoutBtn" style="margin:0">Log out</button></div>
+<div class="card"><h2>Your key</h2><div id="keyBox" class="sub">Loading…</div>
+<div class="row"><button class="btn ghost" id="revealBtn">Reveal key</button><button class="btn ghost" id="copyBtn">Copy key</button></div>
+<div class="msg" id="keyMsg"></div></div>
+<div class="card"><h2>Claim a key you already bought</h2>
+<p class="sub">Bought as guest before accounts existed? Paste your BERA-XXXXXX key to link it to this account.</p>
+<input id="claimKey" placeholder="BERA-XXXXXX" style="text-transform:uppercase">
+<button class="btn" id="claimBtn">Claim key</button><div class="msg" id="claimMsg"></div></div>
+<div class="card"><h2>Regenerate key</h2>
+<p class="sub">Creates a new key with the same plan and expiry. <b>The old key stops immediately.</b></p>
+<button class="btn ghost" id="regenBtn">Regenerate…</button><div class="msg" id="regenMsg"></div></div>
+<div class="card"><h2>IP controls</h2>
+<p class="sub">Optional. Allowlist: only these IPs may use your key (one per line, empty = any). IP limit: max different IPs per day.</p>
+<label>IP allowlist</label><input id="ipAllow" placeholder="e.g. 102.0.0.1, 102.0.0.2">
+<label>IP limit / day</label><input id="ipLimit" inputmode="numeric" placeholder="e.g. 3 (empty = no limit)">
+<button class="btn" id="ipBtn">Save IP controls</button><div class="msg" id="ipMsg"></div></div>
+<div class="card"><h2>Payments</h2><div id="payBox" class="sub">Loading…</div></div>
+<div class="card"><h2>Change password</h2>
+<label>Current password</label><input id="curPw" type="password" autocomplete="current-password">
+<label>New password</label><input id="newPw" type="password" autocomplete="new-password">
+<button class="btn" id="pwBtn">Change password</button><div class="msg" id="pwMsg"></div></div>
+</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let mode=location.pathname==='/register'?'register':'login',me=null,realKey='';
+async function api(path,opts){const r=await fetch(path,{headers:{'content-type':'application/json'},...(opts||{})});
+ const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d}
+function showAuth(){
+ $('authView').style.display='block';$('dashView').style.display='none';
+ $('authTitle').textContent=mode==='register'?'Create account':'Log in';
+ $('authSub').textContent=mode==='register'?'Register first, then buy on Pricing — your key is attached to this account and renewals extend the same key.':'Log in to see your key, plan, expiry and payments.';
+ $('phone').style.display=mode==='register'?'':'none';$('phoneLabel').style.display=mode==='register'?'':'none';
+ $('authBtn').textContent=mode==='register'?'Register':'Log in';
+ $('authSwitch').innerHTML=mode==='register'?'Already have an account? <a href="/login">Log in</a>':'New here? <a href="/register">Create account</a>';
+}
+async function loadMe(){
+ try{me=await api('/api/account/me')}catch(e){showAuth();return}
+ $('authView').style.display='none';$('dashView').style.display='block';
+ $('who').textContent=me.user.email+' · '+me.user.phone+' · joined '+String(me.user.createdAt).slice(0,10);
+ const k=me.keys.find(x=>x.status==='active')||me.keys[0];
+ if(!k){$('keyBox').innerHTML='No key yet. <a href="/pricing">Buy Starter KES 300/month or Unlimited KES 1,000/year</a>, or claim a key below.';realKey=''}
+ else{realKey=k.key;
+  $('keyBox').innerHTML='<span class="mono" id="keyShown">'+k.masked+'</span><br>Plan <b>'+k.plan+'</b> · status <b>'+k.status+'</b> · expires '+String(k.expiresAt).slice(0,10)+' ('+k.daysLeft+' days left)<br>Requests today: <b>'+k.usedToday+'</b> · limit: '+k.quotaPerDay;
+  $('ipAllow').value=(k.ipAllowlist||[]).join(', ');$('ipLimit').value=k.ipLimit||'';
+ }
+ $('payBox').innerHTML=me.payments.length?'<table><tr><th>Plan</th><th>Amount</th><th>Date</th><th>Reference</th></tr>'+
+  me.payments.map(p=>'<tr><td>'+p.plan+'</td><td>KES '+p.amount+'</td><td>'+String(p.paidAt).slice(0,10)+'</td><td class="mono">'+p.ref+'</td></tr>').join('')+'</table>'
+  :'No PayHero payments yet on this account.';
+}
+$('authBtn').onclick=async()=>{
+ try{
+  const body={email:$('email').value.trim(),password:$('password').value};
+  if(mode==='register')body.phone=$('phone').value.trim();
+  await api('/api/account/'+(mode==='register'?'register':'login'),{method:'POST',body:JSON.stringify(body)});
+  loadMe();
+ }catch(e){$('authMsg').innerHTML='<span class="err">'+e.message+'</span>'}
+};
+$('logoutBtn').onclick=async()=>{await api('/api/account/logout',{method:'POST'});location.href='/login'};
+$('revealBtn').onclick=()=>{const el=$('keyShown');if(el&&realKey)el.textContent=realKey};
+$('copyBtn').onclick=async()=>{if(!realKey)return;try{await navigator.clipboard.writeText(realKey);$('keyMsg').textContent='Key copied ✓'}catch(e){$('keyMsg').textContent=realKey}};
+$('claimBtn').onclick=async()=>{try{const d=await api('/api/account/claim',{method:'POST',body:JSON.stringify({key:$('claimKey').value.trim().toUpperCase()})});
+ $('claimMsg').textContent='✅ Claimed '+d.plan+' key, expires '+String(d.expiresAt).slice(0,10);loadMe()}catch(e){$('claimMsg').innerHTML='<span class="err">'+e.message+'</span>'}};
+$('regenBtn').onclick=async()=>{
+ if(!confirm('Regenerate key? The old key stops working immediately.'))return;
+ try{const d=await api('/api/account/regenerate',{method:'POST',body:JSON.stringify({confirm:true})});
+  $('regenMsg').innerHTML='✅ New key: <span class="mono">'+d.apiKey+'</span>\nSave it now — old key revoked.';loadMe();
+ }catch(e){$('regenMsg').innerHTML='<span class="err">'+e.message+'</span>'}};
+$('ipBtn').onclick=async()=>{try{
+ const allow=$('ipAllow').value.split(/[,\n]/).map(x=>x.trim()).filter(Boolean);
+ const d=await api('/api/account/key-controls',{method:'POST',body:JSON.stringify({ipAllowlist:allow,ipLimit:$('ipLimit').value?+$('ipLimit').value:null})});
+ $('ipMsg').textContent='✅ Saved. Allowlist: '+(d.ipAllowlist.join(', ')||'any IP')+' · limit: '+(d.ipLimit||'none');
+ }catch(e){$('ipMsg').innerHTML='<span class="err">'+e.message+'</span>'}};
+$('pwBtn').onclick=async()=>{try{await api('/api/account/change-password',{method:'POST',body:JSON.stringify({current:$('curPw').value,next:$('newPw').value})});
+ $('pwMsg').textContent='✅ Password changed'}catch(e){$('pwMsg').innerHTML='<span class="err">'+e.message+'</span>'}};
+loadMe();
+</script>
+<script>
+(function(){try{var vid=localStorage.getItem('beraVid'),isNew=false;
+if(!vid){vid=(crypto.randomUUID?crypto.randomUUID():'v'+Date.now()+Math.random().toString(36).slice(2));localStorage.setItem('beraVid',vid);isNew=true}
+var sid=sessionStorage.getItem('beraSid');if(!sid){sid=(crypto.randomUUID?crypto.randomUUID():'s'+Date.now()+Math.random().toString(36).slice(2));sessionStorage.setItem('beraSid',sid)}
+var body=JSON.stringify({vid:vid,sid:sid,page:location.pathname,referrer:document.referrer||'',newVisitor:isNew,event:'pageview'});
+if(navigator.sendBeacon)navigator.sendBeacon('/api/track',new Blob([body],{type:'application/json'}));
+}catch(e){}})();
+</script>
+</body></html>

@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BERA API — Status</title>
+<meta name="description" content="Live status of BERA API: API, key storage, payments and movie upstream.">
+<meta property="og:title" content="BERA API — Status"><meta property="og:description" content="Live status of BERA API services.">
+<style>*{box-sizing:border-box}body{margin:0;background:#050914;color:#e8ecf4;font-family:Inter,system-ui,sans-serif}
+.wrap{max-width:720px;margin:0 auto;padding:28px 18px 60px}a{color:#ff3b30;text-decoration:none}
+.wordmark{font-family:Georgia,serif;font-size:22px;letter-spacing:2px}.wordmark b{color:#ff3b30}
+h1{font-family:Georgia,serif;font-size:40px}.card{background:#0b1328;border:1px solid #1a2748;border-radius:16px;padding:20px;margin:14px 0}
+.row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #16203a}.ok{color:#2ee06f}.bad{color:#ff6b61}.muted{color:#8b98bb;line-height:1.6}</style>
+</head><body><div class="wrap">
+<a class="wordmark" href="/">BERA <b>API</b></a>
+<h1>Status</h1><div class="card" id="box">Checking…</div>
+<p class="muted">Real checks only: API process, Blob key storage, PayHero configuration, and a timed movie-upstream request. Results are cached 60 seconds and stored for uptime history. JSON: <a href="/api/status">/api/status</a></p>
+</div><script>
+fetch('/api/status').then(r=>r.json()).then(d=>{
+ const c=d.checks,row=(n,v,extra)=>'<div class="row"><span>'+n+'</span><b class="'+(v?'ok':'bad')+'">'+(v?'● operational':'● problem')+(extra?' · '+extra:'')+'</b></div>';
+ document.getElementById('box').innerHTML='<h2 class="'+(d.status==='operational'?'ok':'bad')+'">'+(d.status==='operational'?'● All systems operational':'● Degraded')+'</h2>'+
+ row('API',c.api.ok)+row('Key storage (Blob)',c.blob.ok)+
+ row('Payments (PayHero)',c.payhero.configured,c.payhero.configured?'configured':'not configured yet')+
+ row('Movie upstream',c.movieUpstream.ok,c.movieUpstream.ms+'ms')+
+ '<p class="muted">Last checked '+d.lastChecked+'<br>Uptime from stored checks: '+(d.uptime.percentOk===null?'no history yet':d.uptime.percentOk+'% over '+d.uptime.checks+' checks')+'</p>'+
+ (d.incidents.length?'<p class="muted">Recent failed checks: '+d.incidents.map(i=>i.at).join(', ')+'</p>':'');
+}).catch(e=>{document.getElementById('box').textContent='Status check failed: '+e.message});
+</script></body></html>

@@ -47,6 +47,25 @@ canvas{width:100%;height:180px}
 <h3 style="margin:18px 0 6px">API today</h3><p class="muted" id="anaApi"></p>
 <h3 style="margin:18px 0 6px">Recent visits</h3>
 <div class="scroll"><table><thead><tr><th>Time</th><th>Page</th><th>Country</th><th>Device</th><th>Browser</th><th>Referrer</th><th>Visitor</th></tr></thead><tbody id="anaRecent"></tbody></table></div></section>
+<section class="card"><h2>Buyers</h2><div class="row"><input id="userSearch" placeholder="Search email / phone / plan" style="flex:1"></div>
+<div class="scroll"><table><thead><tr><th>Email</th><th>Phone</th><th>Plan</th><th>Key</th><th>Expiry</th><th>Joined</th><th>Last login</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+<p class="muted" id="userMsg"></p></section>
+<section class="card"><h2>Promo codes</h2>
+<div class="row"><input id="promoCode" placeholder="CODE" style="text-transform:uppercase">
+<select id="promoType"><option value="percent">% off</option><option value="amount">KES off</option></select>
+<input id="promoValue" inputmode="numeric" placeholder="Value" style="width:90px">
+<input id="promoMax" inputmode="numeric" placeholder="Max uses" style="width:110px">
+<input id="promoExpiry" type="date">
+<select id="promoPlan"><option value="">Both plans</option><option value="starter">Starter</option><option value="unlimited">Unlimited</option></select>
+<button id="promoBtn">Create promo</button></div>
+<div class="scroll"><table><thead><tr><th>Code</th><th>Discount</th><th>Uses</th><th>Expiry</th><th>Plans</th><th>Status</th><th></th></tr></thead><tbody id="promos"></tbody></table></div></section>
+<section class="card"><h2>Alerts</h2><p class="muted" id="alertNote"></p><ul class="muted" id="alerts"></ul></section>
+<section class="card"><h2>Audit log</h2><div class="scroll"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Detail</th></tr></thead><tbody id="audit"></tbody></table></div></section>
+<section class="card"><h2>Export CSV</h2><p class="muted">Admin-only. Keys are masked; no passwords or password hashes.</p>
+<div class="row"><a href="/api/admin/export?type=keys"><button class="ghost">Keys CSV</button></a>
+<a href="/api/admin/export?type=users"><button class="ghost">Users CSV</button></a>
+<a href="/api/admin/export?type=payments"><button class="ghost">Payments CSV</button></a>
+<a href="/api/admin/export?type=visitors"><button class="ghost">Visitors CSV</button></a></div></section>
 <section class="card"><h2>Fraud watch</h2><ul class="muted" id="rules"></ul>
 <div class="scroll"><table><thead><tr><th>Type</th><th>Detail</th><th>IP</th><th>When</th></tr></thead><tbody id="fraud"></tbody></table></div></section>
 <section class="card"><h2>Recent requests</h2><p class="muted" id="reqNote"></p>
@@ -120,7 +139,43 @@ async function loadAnalytics(){
  }catch(e){$('anaNote').textContent='Analytics unavailable: '+e.message}
 }
 
-async function showDash(){$('login').style.display='none';$('dash').style.display='block';$('logout').style.display='block';await loadAll();loadAnalytics()}
+
+let allUsers=[];
+function renderUsers(){const q=$('userSearch').value.toLowerCase();
+ $('users').innerHTML=allUsers.filter(x=>JSON.stringify(x).toLowerCase().includes(q)).map(x=>`<tr>
+ <td>${esc(x.email)}${x.disabled?' <span class="pill revoked">disabled</span>':''}</td><td>${esc(x.phone)}</td><td>${esc(x.plan||'—')}</td>
+ <td>${esc(x.keyStatus||'no key')}<br><span class="mono">${esc(x.maskedKey||'')}</span></td><td>${esc(String(x.expiresAt||'').slice(0,10))}</td>
+ <td>${esc(String(x.createdAt).slice(0,10))}</td><td>${esc(String(x.lastLoginAt||'—').slice(0,16).replace('T',' '))}</td>
+ <td><button class="ghost small" onclick="userAction('${x.disabled?'enable':'disable'}','${x.id}')">${x.disabled?'Enable':'Disable'}</button>
+ <button class="ghost small" onclick="extendUser('${x.id}')">+30d</button>
+ <button class="ghost small" onclick="resetUser('${x.id}')">Reset pw</button></td></tr>`).join('')||'<tr><td colspan="8" class="muted">No buyers yet</td></tr>'}
+async function userAction(a,id){await api('/api/admin/users/'+a,{method:'POST',body:JSON.stringify({userId:id})});loadExtras()}
+async function extendUser(id){const d=await api('/api/admin/users/extend',{method:'POST',body:JSON.stringify({userId:id,days:30})});
+ $('userMsg').textContent='Extended '+d.email+' by 30 days ('+d.extendedKeys+' key)';loadExtras()}
+async function resetUser(id){if(!confirm('Reset this buyer password?'))return;
+ const d=await api('/api/admin/users/reset-password',{method:'POST',body:JSON.stringify({userId:id})});
+ $('userMsg').innerHTML='Temporary password for '+esc(d.email)+': <span class="mono">'+esc(d.temporaryPassword)+'</span> — shown once, send it securely.'}
+async function loadExtras(){
+ try{const u=await api('/api/admin/users');allUsers=u.users;renderUsers()}catch(e){}
+ try{const p=await api('/api/admin/promos');
+  $('promos').innerHTML=p.promos.map(x=>`<tr><td class="mono">${esc(x.code)}</td><td>${x.type==='percent'?esc(x.value)+'%':'KES '+esc(x.value)} off</td>
+  <td>${esc(x.uses||0)}${x.maxUses?' / '+esc(x.maxUses):''}</td><td>${esc(String(x.expiresAt||'—').slice(0,10))}</td>
+  <td>${esc((x.plans||[]).join(', ')||'both')}</td><td>${x.disabled?'disabled':'active'}</td>
+  <td><button class="ghost small" onclick="promoToggle('${esc(x.code)}',${x.disabled?'false':'true'})">${x.disabled?'Enable':'Disable'}</button></td></tr>`).join('')||'<tr><td colspan="7" class="muted">No promo codes yet</td></tr>'}catch(e){}
+ try{const a=await api('/api/admin/alerts');$('alertNote').textContent=a.note;
+  $('alerts').innerHTML=a.alerts.map(x=>'<li>'+esc(String(x.at).slice(5,16).replace('T',' '))+' · <b>'+esc(x.type)+'</b> — '+esc(x.detail)+'</li>').join('')||'<li>No alerts</li>'}catch(e){}
+ try{const a=await api('/api/admin/audit');
+  $('audit').innerHTML=a.events.map(x=>`<tr><td>${esc(String(x.at).slice(5,16).replace('T',' '))}</td><td>${esc(x.actor)}</td><td>${esc(x.action)}</td><td>${esc(x.detail)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">No audit events yet</td></tr>'}catch(e){}
+}
+async function promoToggle(code,disable){await api('/api/admin/promos/disable',{method:'POST',body:JSON.stringify({code,disabled:disable})});loadExtras()}
+$('promoBtn').onclick=async()=>{try{
+ await api('/api/admin/promos',{method:'POST',body:JSON.stringify({code:$('promoCode').value.trim().toUpperCase(),type:$('promoType').value,
+  value:+$('promoValue').value,maxUses:$('promoMax').value?+$('promoMax').value:null,
+  expiresAt:$('promoExpiry').value||null,plans:$('promoPlan').value?[$('promoPlan').value]:[]})});
+ loadExtras()}catch(e){alert(e.message)}};
+$('userSearch').oninput=renderUsers;
+
+async function showDash(){$('login').style.display='none';$('dash').style.display='block';$('logout').style.display='block';await loadAll();loadAnalytics();loadExtras()}
 $('loginBtn').onclick=async()=>{try{await api('/api/admin/login',{method:'POST',body:JSON.stringify({password:$('pw').value})});showDash()}
  catch(e){$('loginMsg').textContent=e.message}};
 $('pw').addEventListener('keydown',e=>{if(e.key==='Enter')$('loginBtn').click()});

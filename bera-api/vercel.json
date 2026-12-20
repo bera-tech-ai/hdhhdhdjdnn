@@ -17,6 +17,22 @@
       "destination": "/movies.html"
     },
     {
+      "source": "/register",
+      "destination": "/account.html"
+    },
+    {
+      "source": "/login",
+      "destination": "/account.html"
+    },
+    {
+      "source": "/account",
+      "destination": "/account.html"
+    },
+    {
+      "source": "/status",
+      "destination": "/status.html"
+    },
+    {
       "source": "/api/:path*",
       "destination": "/api/index.js?__path=:path*"
     }

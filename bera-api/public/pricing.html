@@ -1,5 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BERA API — Pricing</title>
+<meta name="description" content="BERA Movies API pricing: Starter KES 300/month, Unlimited KES 1,000/year, unlimited requests. Pay with M-Pesa.">
+<meta property="og:title" content="BERA API — Pricing"><meta property="og:description" content="Movie API keys: KES 300/month or KES 1,000/year, unlimited requests."><meta property="og:type" content="website">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#07131d;color:#e8eef4;font-family:system-ui,sans-serif}
 .wrap{max-width:960px;margin:0 auto;padding:28px 18px 60px}
@@ -16,8 +18,9 @@ code{background:#10283d;padding:2px 6px;border-radius:5px;color:#ffd60a}
 #msg{white-space:pre-wrap;color:#c4d3df;margin-top:12px}
 a{color:#ffd60a}
 </style></head><body><div class="wrap">
-<a href="/">← BERA API</a>
+<a href="/">← BERA API</a> · <a href="/account">My account</a> · <a href="/status">Status</a>
 <h1>BERA <span>API</span> Pricing</h1>
+<p class="sub" id="accountState">Checking account…</p>
 <p class="sub">Movie API keys — every <code>/api/movies/*</code> request requires a valid key; there is no free/no-key movie access. Pay with M-Pesa, get a short key like <code>BERA-XXXXXX</code> instantly. Both plans are unlimited requests.</p>
 <div class="grid">
 <div class="card hot"><h2>Starter</h2><div class="price">KES 300<small>/month</small></div><ul><li>Unlimited requests</li><li>30 days</li><li>Short key BERA-XXXXXX</li></ul><button onclick="pick('starter')">Buy Starter</button></div>
@@ -27,9 +30,31 @@ a{color:#ffd60a}
 <h2 id="buyTitle">Buy</h2>
 <label>M-Pesa phone number</label>
 <input id="phone" inputmode="tel" placeholder="0712345678">
+<label>Promo code (optional)</label>
+<input id="promo" placeholder="e.g. BERA20" style="text-transform:uppercase">
+<label>Renew/upgrade an existing key (optional)</label>
+<input id="renewKey" placeholder="BERA-XXXXXX — payment extends this same key" style="text-transform:uppercase">
 <button id="payBtn" onclick="pay()">Send M-Pesa prompt</button>
 <div id="msg"></div>
 </div>
+<div class="buy" style="margin-top:26px"><h2>Code examples</h2>
+<p class="sub">Sequence: search → detail → stream/download. Send your key as <code>x-api-key</code> header (best), or <code>?api_key=BERA-XXXXXX</code> for direct download links.</p>
+<p><b>JavaScript (fetch)</b></p><pre style="overflow:auto;background:#07131d;padding:14px;border-radius:10px;color:#c4d3df">const key = 'BERA-XXXXXX';
+const h = { 'x-api-key': key };
+const search = await (await fetch('https://bera-api.vercel.app/api/movies/search?q=Wednesday', { headers: h })).json();
+const id = search.results[0].subjectId;
+const detail = await (await fetch('https://bera-api.vercel.app/api/movies/detail?subjectId=' + id, { headers: h })).json();
+// Download (browser link form):
+location.href = 'https://bera-api.vercel.app/api/movies/download/tv/119051/1/1?api_key=' + key;</pre>
+<p><b>Python (requests)</b></p><pre style="overflow:auto;background:#07131d;padding:14px;border-radius:10px;color:#c4d3df">import requests
+h = {'x-api-key': 'BERA-XXXXXX'}
+r = requests.get('https://bera-api.vercel.app/api/movies/search', params={'q': 'Wednesday'}, headers=h).json()
+print(r['results'][0]['title'])
+stream = requests.get('https://bera-api.vercel.app/api/movies/stream/movie/550', headers=h).json()</pre>
+<p><b>PHP (cURL)</b></p><pre style="overflow:auto;background:#07131d;padding:14px;border-radius:10px;color:#c4d3df">$ch = curl_init('https://bera-api.vercel.app/api/movies/search?q=Wednesday');
+curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER =&gt; true,
+  CURLOPT_HTTPHEADER =&gt; ['x-api-key: BERA-XXXXXX']]);
+$data = json_decode(curl_exec($ch), true);</pre></div>
 <p class="sub" style="margin-top:26px">Already have a key? Paste it in the Try-it panel on the <a href="/">homepage</a> or <a href="/movies">movies page</a> — it is saved only in your browser.<br>Use your key: <code>curl -H "x-api-key: BERA-XXXXXX" https://bera-api.vercel.app/api/movies/search?q=Wednesday</code></p>
 </div>
 <script>
@@ -42,7 +67,7 @@ async function pay(){if(window.beraTrackEvent)beraTrackEvent('buy_attempt');
  const phone=document.getElementById('phone').value.trim(),btn=document.getElementById('payBtn');
  btn.disabled=true;msg('Sending M-Pesa prompt…');
  try{
-  const r=await fetch('/api/keys/buy',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({plan,phone})});
+  const r=await fetch('/api/keys/buy',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({plan,phone,promo:document.getElementById('promo').value.trim(),key:document.getElementById('renewKey').value.trim().toUpperCase()})});
   const d=await r.json();
   if(!r.ok){msg('⚠️ '+(d.error||'Failed'));btn.disabled=false;return}
   msg('📲 Check your phone, enter M-Pesa PIN. Waiting for payment…');
@@ -55,6 +80,12 @@ async function pay(){if(window.beraTrackEvent)beraTrackEvent('buy_attempt');
  }catch(e){msg('⚠️ '+e.message)}
  btn.disabled=false;
 }
+fetch('/api/account/me').then(async r=>{
+ const el=document.getElementById('accountState');
+ if(r.ok){const d=await r.json();el.innerHTML='✅ Logged in as <b>'+d.user.email+'</b> — buying attaches the key to your account; renewals extend the same key. <a href="/account">My account</a>';
+  document.getElementById('phone').value=d.user.phone||'';}
+ else el.innerHTML='🔐 <b>Register or log in before buying</b> so your key, renewals and payments live in your account: <a href="/register">Register</a> · <a href="/login">Log in</a>. (Bought as guest before? Register, then claim your key in My account.)';
+}).catch(()=>{});
 </script><script>
 /* anonymous visitor beacon: no PII, hashed server-side */
 (function(){
