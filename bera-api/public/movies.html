@@ -1,0 +1,313 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BERA MOVIES API — Movie &amp; TV Discovery by Bera Tech</title>
+<meta name="description" content="BERA MOVIES API — search, trending rows, Top 10, themed lists, detail, cast, trailers and stream/download routes. No key for lists & Top 10.">
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:#050914;color:#e8ecf4;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:#ff3b30;text-decoration:none}
+.serif{font-family:Georgia,"Times New Roman",serif}
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;padding:14px 22px;background:rgba(5,9,20,.92);backdrop-filter:blur(12px);border-bottom:1px solid #16203a}
+.burger{width:44px;height:44px;border:1px solid #26355c;background:#0b1328;color:#fff;border-radius:12px;font-size:20px;cursor:pointer}
+.burger:active{transform:scale(.96)}
+.wordmark{font-family:Georgia,"Times New Roman",serif;font-size:22px;letter-spacing:2px;font-weight:700}
+.wordmark b{color:#ff3b30}
+.topbar .right{margin-left:auto;display:flex;gap:18px;font-size:14px}
+.topbar .right a{color:#aeb9d4}.topbar .right a:hover{color:#ff3b30}
+@media(max-width:640px){.topbar .right{display:none}}
+/* drawer */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:30;opacity:0;pointer-events:none;transition:.25s}
+.scrim.on{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;left:0;bottom:0;width:300px;max-width:86vw;z-index:31;background:#070d1d;border-right:1px solid #1a2748;transform:translateX(-105%);transition:.28s;overflow-y:auto;padding:20px 18px 30px}
+.drawer.on{transform:none}
+.drawer .dhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+.drawer .close{background:#0b1328;border:1px solid #26355c;color:#fff;width:36px;height:36px;border-radius:10px;cursor:pointer;font-size:16px}
+.dlabel{font-size:11px;letter-spacing:2.5px;color:#6f7ea6;margin:22px 4px 8px;text-transform:uppercase}
+.dlink{display:block;width:100%;text-align:left;background:none;border:0;color:#cfd8ee;font-size:15.5px;padding:10px 12px;border-radius:10px;cursor:pointer;font-family:inherit}
+.dlink:hover{background:#101b38;color:#fff}
+details.dacc{margin:2px 0}
+details.dacc>summary{list-style:none;cursor:pointer;color:#cfd8ee;font-size:15.5px;padding:10px 12px;border-radius:10px;display:flex;justify-content:space-between}
+details.dacc>summary::-webkit-details-marker{display:none}
+details.dacc>summary:hover{background:#101b38;color:#fff}
+details.dacc>summary::after{content:"▸";color:#6f7ea6}
+details.dacc[open]>summary::after{content:"▾"}
+details.dacc .dlink{padding-left:26px;font-size:14.5px;color:#aeb9d4}
+.wrap{max-width:980px;margin:auto;padding:0 24px}
+.hero{padding:72px 0 10px;background:radial-gradient(700px 340px at 20% 0,#ff3b3018,transparent),radial-gradient(600px 300px at 90% 0,#1d3a8a33,transparent)}
+.hero h1{font-family:Georgia,"Times New Roman",serif;font-size:clamp(52px,10vw,96px);line-height:1;margin:0;letter-spacing:1px}
+.hero h1 b{color:#ff3b30;font-weight:700}
+.hero .strap{color:#aeb9d4;font-size:19px;line-height:1.6;max-width:760px;margin:22px 0 26px}
+.badges{display:flex;gap:10px;flex-wrap:wrap}
+.badge{border:1px solid #26355c;background:#0b1328;color:#cfd8ee;border-radius:999px;padding:8px 16px;font-size:13.5px}
+.badge.live{color:#2ee06f;border-color:#2ee06f55}
+h2.sec{font-family:Georgia,"Times New Roman",serif;font-size:34px;margin:56px 0 8px}
+.secsub{color:#8b98bb;margin:0 0 20px;line-height:1.55}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+@media(max-width:900px){.cards{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:540px){.cards{grid-template-columns:1fr}}
+.card{background:#0b1328;border:1px solid #1a2748;border-radius:16px;padding:22px}
+.card h3{margin:0 0 10px;font-size:18px}
+.card p{color:#93a2c4;font-size:14.5px;line-height:1.65;margin:0}
+.ep{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:#0b1328;border:1px solid #1a2748;border-radius:14px;padding:16px 18px;margin:0 0 12px;cursor:pointer;color:inherit;font-family:inherit}
+.ep:hover{border-color:#ff3b3066}
+.ep .url{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#e8d44d;font-size:13.5px;word-break:break-all}
+.ep .desc{color:#8b98bb;font-size:13.5px;margin-top:5px;line-height:1.5}
+.ep .grow{flex:1;min-width:0}
+.get{background:#ff3b30;color:#fff;font-weight:800;font-size:12px;letter-spacing:1px;border-radius:999px;padding:6px 14px;flex:none}
+.tvsec{background:#0b1328;border:1px solid #1a2748;border-radius:16px;padding:24px;margin-top:8px}
+.tvsec p{color:#93a2c4;line-height:1.65;font-size:15px}
+.tvsec code,.example code{display:block;background:#04070f;border:1px solid #16203a;border-radius:12px;padding:14px 16px;font-family:ui-monospace,Menlo,monospace;font-size:13px;color:#e8d44d;word-break:break-all;margin:10px 0;line-height:1.7;white-space:pre-wrap}
+.example{background:#04070f;border:1px solid #16203a;border-radius:16px;padding:8px 18px}
+footer{border-top:1px solid #16203a;margin-top:70px;padding:44px 0 54px;color:#8b98bb}
+footer .cols{display:flex;gap:60px;flex-wrap:wrap;margin:18px 0}
+footer h4{color:#fff;margin:0 0 12px;font-size:14px;letter-spacing:1.5px}
+footer a{display:block;color:#8b98bb;padding:4px 0;font-size:14.5px}
+footer a:hover{color:#ff3b30}
+footer .fine{color:#5c6a8f;font-size:13px;letter-spacing:1px}
+/* modal */
+.modal{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;padding:18px}
+.modal.on{display:flex}
+.modal .back{position:absolute;inset:0;background:rgba(0,0,0,.72)}
+.modal .box{position:relative;width:680px;max-width:100%;max-height:92vh;overflow-y:auto;background:#0a1122;border:1px solid #26355c;border-radius:18px;padding:24px}
+.modal h3{font-family:Georgia,serif;font-size:26px;margin:0}
+.modal .x{position:absolute;top:16px;right:16px;background:#0b1328;border:1px solid #26355c;color:#fff;width:38px;height:38px;border-radius:11px;cursor:pointer;font-size:16px}
+.modal label{display:block;color:#8b98bb;font-size:13px;letter-spacing:1.5px;margin:20px 0 8px;text-transform:uppercase}
+.modal input{width:100%;background:#04070f;border:1px solid #26355c;color:#e8d44d;border-radius:12px;padding:14px;font-family:ui-monospace,Menlo,monospace;font-size:13px;outline:none}
+.modal input:focus{border-color:#ff3b30}
+.mrow{display:flex;gap:12px;margin-top:16px;flex-wrap:wrap}
+.btn{background:#ff3b30;color:#fff;border:0;border-radius:999px;padding:13px 30px;font-weight:800;font-size:15px;cursor:pointer;font-family:inherit}
+.btn.ghost{background:#101b38;border:1px solid #26355c;color:#fff}
+.btn:active{transform:scale(.97)}
+.resp{background:#04070f;border:1px solid #16203a;border-radius:12px;padding:16px;margin-top:18px;min-height:110px;max-height:380px;overflow:auto;color:#c9d6f2;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;white-space:pre-wrap;word-break:break-word}
+.mmeta{color:#8b98bb;font-size:13px;margin-top:12px}
+.mmeta b{color:#2ee06f}
+</style></head><body>
+
+<div class="topbar">
+<button class="burger" id="burger" aria-label="Open navigation">☰</button>
+<div class="wordmark">BERA <b>MOVIES</b> API</div>
+<nav class="right"><a href="/">BERA API</a><a href="/#playground">Playground</a><a href="#tryit">Docs</a></nav>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="Navigation">
+<div class="dhead"><div class="wordmark" style="font-size:19px">BERA <b>MOVIES</b> API</div><button class="close" id="drawerClose" aria-label="Close">✕</button></div>
+<div class="dlabel">Start</div>
+<button class="dlink" data-goto="top">Home</button>
+<button class="dlink" data-goto="tryit">Docs</button>
+<div class="dlabel">Discover</div>
+<details class="dacc" open><summary>Discover</summary>
+<button class="dlink" data-ep="/api/movies/home">Home rows</button>
+<button class="dlink" data-ep="/api/movies/top10?type=all">Top 10</button>
+<button class="dlink" data-ep="/api/movies/trending?type=all&amp;window=day">Trending</button>
+<button class="dlink" data-ep="/api/movies/list?kind=popular&amp;page=1">Movies</button>
+<button class="dlink" data-ep="/api/movies/series?kind=popular&amp;page=1">Series</button>
+<button class="dlink" data-ep="/api/movies/discover?type=movie&amp;page=1">Discover</button>
+</details>
+<details class="dacc"><summary>Browse by Provider</summary><div id="drawerProviders"></div></details>
+<details class="dacc"><summary>Lists</summary>
+<button class="dlink" data-ep="/api/movies/lists">Themed collections</button>
+<button class="dlink" data-ep="/api/movies/lists/oscar-nominees-best-picture?limit=25&amp;offset=0">Oscar nominees</button>
+</details>
+<details class="dacc"><summary>Detail</summary>
+<button class="dlink" data-ep="/api/movies/movie/550">Movie detail</button>
+<button class="dlink" data-ep="/api/movies/tv/119051">TV detail</button>
+<button class="dlink" data-ep="/api/movies/tv/119051/season/1">Season episodes</button>
+<button class="dlink" data-ep="/api/movies/person/287">Person</button>
+<button class="dlink" data-ep="/api/movies/insights/movie/550">Insights</button>
+</details>
+<details class="dacc"><summary>More</summary>
+<button class="dlink" data-ep="/api/movies/search?q=Wednesday&amp;page=1">Search</button>
+<button class="dlink" data-ep="/api/movies/genres?type=movie">Genres</button>
+<button class="dlink" data-ep="/api/movies/providers?type=movie">Providers</button>
+<button class="dlink" data-ep="/api/movies/bulletin">Bulletin</button>
+<button class="dlink" data-ep="/api/movies/status">Status</button>
+<button class="dlink" data-goto="tvdownload">TV download &amp; streaming</button>
+</details>
+<div class="dlabel">Connect</div>
+<a class="dlink" href="https://github.com/bera-tech-ai" target="_blank" rel="noopener">GitHub</a>
+<div class="dlabel">Legal</div>
+<button class="dlink" data-goto="footer">Terms</button>
+<button class="dlink" data-goto="footer">Privacy</button>
+<button class="dlink" data-goto="footer">Disclaimer</button>
+</aside>
+
+<div class="wrap" id="top">
+<header class="hero">
+<h1>BERA <b>MOVIES</b> API</h1>
+<p class="strap">Movies and TV, one clean API. Search, trending rows, Top 10, themed lists, detail, cast, trailers and stream/download routes.</p>
+<div class="badges">
+<span class="badge" id="epCount">24 endpoints</span>
+<span class="badge">JSON</span>
+<span class="badge">No key for lists &amp; Top 10</span>
+<span class="badge">Stream resolver</span>
+<span class="badge live" id="liveBadge">● checking</span>
+</div>
+</header>
+
+<h2 class="sec">What it does</h2>
+<div class="cards">
+<div class="card"><h3>Search everything</h3><p>Movies, TV and people in one call, ranked and split into sections.</p></div>
+<div class="card"><h3>Home rows</h3><p>Trending, top rated, popular, now playing, upcoming, plus Browse by Provider rows (movies + series) for Netflix, Amazon Prime Video, Disney Plus, Apple TV+, Hulu, HBO Max, Paramount Plus, Peacock Premium, Crunchyroll, Starz, AMC+, MGM Plus, Discovery+, Shudder, BritBox, Criterion Channel, MUBI, YouTube Premium, The Roku Channel, Tubi TV, Pluto TV — ready to render.</p></div>
+<div class="card"><h3>Top 10 &amp; lists</h3><p>Today's Top 10 plus themed collections like Oscar nominees and thrillers.</p></div>
+<div class="card"><h3>Rich detail</h3><p>Cast, directors, trailers, seasons and episodes, similar titles, providers, plus stream metadata and movie play/download routes, plus documented TV episode stream/play/download routes with quality selection.</p></div>
+</div>
+
+<h2 class="sec" id="tryit">Try it</h2>
+<p class="secsub">Tap any endpoint to test it live and copy the full URL. You can edit the URL in the test panel — type any search title you want.</p>
+<div id="epList"></div>
+
+<h2 class="sec" id="tvdownload">TV episode download &amp; streaming</h2>
+<div class="tvsec">
+<p>Series media uses the TV id plus season and episode numbers. These routes are documented and testable above:</p>
+<code>GET <span class="origin"></span>/api/movies/stream/tv/:id/:season/:episode
+GET <span class="origin"></span>/api/movies/play/tv/:id/:season/:episode
+GET <span class="origin"></span>/api/movies/download/tv/:id/:season/:episode</code>
+<p>Example — Wednesday, season 1, episode 1:</p>
+<code>GET <span class="origin"></span>/api/movies/stream/tv/119051/1/1
+GET <span class="origin"></span>/api/movies/play/tv/119051/1/1
+GET <span class="origin"></span>/api/movies/download/tv/119051/1/1</code>
+<p><b style="color:#fff">TV stream</b> — episode stream metadata route.<br>
+<b style="color:#fff">TV play</b> — inline episode playback route.<br>
+<b style="color:#fff">TV download</b> — episode download route, saves as <i>Wednesday S01E01.mp4</i>.</p>
+<p>Parameters: id is the numeric TV id, season is numeric, and episode is 1 or higher. Optional <code style="display:inline;padding:2px 8px">?quality=360</code> (360/480/720) matches the movie routes. Invalid values return an error with a clear message. Search first to get an id — you never need to know ids by heart.</p>
+</div>
+
+<h2 class="sec">Example</h2>
+<div class="example"><code>GET <span class="origin"></span>/api/movies/search?q=Wednesday
+GET <span class="origin"></span>/api/movies/top10?type=all
+GET <span class="origin"></span>/api/movies/lists/oscar-nominees-best-picture?limit=25
+GET <span class="origin"></span>/api/movies/movie/550
+GET <span class="origin"></span>/api/movies/stream/movie/550
+GET <span class="origin"></span>/api/movies/play/550
+GET <span class="origin"></span>/api/movies/download/movie/550
+GET <span class="origin"></span>/api/movies/stream/tv/119051/1/1
+GET <span class="origin"></span>/api/movies/play/tv/119051/1/1
+GET <span class="origin"></span>/api/movies/download/tv/119051/1/1</code></div>
+
+<footer id="footer">
+<div class="wordmark">BERA <b>MOVIES</b> API</div>
+<p>Movie &amp; TV discovery.</p>
+<div class="cols">
+<div><h4>LEGAL</h4><a href="#footer">Terms</a><a href="#footer">Privacy</a><a href="#footer">Disclaimer</a></div>
+<div><h4>CONNECT</h4><a href="https://github.com/bera-tech-ai" target="_blank" rel="noopener">GitHub</a><a href="/">BERA API</a></div>
+<div><h4>START</h4><a href="#top">Home</a><a href="#tryit">Docs</a></div>
+</div>
+<div class="fine">BERA MOVIES API · BERA TECH · BRUCE BERA</div>
+</footer>
+</div>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-label="Test endpoint">
+<div class="back" id="modalBack"></div>
+<div class="box">
+<h3>Test endpoint</h3>
+<button class="x" id="modalClose" aria-label="Close">✕</button>
+<label for="modalUrl">URL</label>
+<input id="modalUrl" type="text" spellcheck="false">
+<div class="mrow">
+<button class="btn ghost" id="modalCopy">Copy</button>
+<button class="btn" id="modalTry">Try it</button>
+<button class="btn ghost" id="modalOpen" style="display:none">Open / Download</button>
+</div>
+<div class="mmeta" id="modalMeta"></div>
+<div class="resp" id="modalResp">Response will appear here.</div>
+</div>
+</div>
+
+<script>
+const ORIGIN=location.origin;
+document.querySelectorAll('.origin').forEach(e=>e.textContent=ORIGIN);
+const PROVIDERS=[[8,'Netflix'],[9,'Amazon Prime Video'],[337,'Disney Plus'],[350,'Apple TV+'],[15,'Hulu'],[1899,'HBO Max'],['2303|2616','Paramount Plus'],[386,'Peacock Premium'],[283,'Crunchyroll'],[43,'Starz'],[526,'AMC+'],[34,'MGM Plus'],[520,'Discovery+'],[99,'Shudder'],[151,'BritBox'],[258,'Criterion Channel'],[11,'MUBI'],[188,'YouTube Premium'],[207,'The Roku Channel'],[73,'Tubi TV'],[300,'Pluto TV']];
+const EPS=[
+['/api/movies/status','Service status'],
+['/api/movies/home','Home rows: trending, top rated, Browse by Provider (21 providers), Top 10, lists'],
+['/api/movies/top10?type=all','Top 10 today (all|movie|tv)'],
+['/api/movies/lists','Themed collections index'],
+['/api/movies/lists/oscar-nominees-best-picture?limit=25&offset=0','One themed collection'],
+['/api/movies/search?q=Wednesday&page=1','Search movies, TV, people and lists — edit q to any title'],
+['/api/movies/movie/550','Movie detail: cast, trailers, you might also like'],
+['/api/movies/tv/119051','TV detail: seasons, cast, trailers'],
+['/api/movies/tv/119051/season/1','Season episodes'],
+['/api/movies/stream/movie/550','Movie stream metadata: qualities, audio and subtitles'],
+['/api/movies/play/550','Inline movie playback'],
+['/api/movies/download/movie/550','Movie download — saves Fight Club.mp4'],
+['/api/movies/stream/tv/119051/1/1','TV episode stream: /api/movies/stream/tv/:id/:season/:episode'],
+['/api/movies/play/tv/119051/1/1','TV episode play: /api/movies/play/tv/:id/:season/:episode'],
+['/api/movies/download/tv/119051/1/1','TV episode download — saves Wednesday S01E01.mp4'],
+['/api/movies/trending?type=all&window=day','Trending'],
+['/api/movies/list?kind=popular&page=1','Movies by kind'],
+['/api/movies/series?kind=popular&page=1','Series by kind']
+];
+PROVIDERS.forEach(([id,name])=>{
+ EPS.push([`/api/movies/discover?type=movie&provider=${id}&page=1`,`Movies on ${name}`]);
+ EPS.push([`/api/movies/discover?type=tv&provider=${id}&page=1`,`Series on ${name}`]);
+});
+EPS.push(
+['/api/movies/discover?type=movie&page=1','Discover by genre / provider'],
+['/api/movies/providers?type=movie','Watch providers'],
+['/api/movies/genres?type=movie','Genre list'],
+['/api/movies/person/287','Person detail and credits'],
+['/api/movies/bulletin','Announcement items'],
+['/api/movies/insights/movie/550','Rank / fact badge']
+);
+document.getElementById('epCount').textContent=EPS.length+' endpoints';
+document.getElementById('epList').innerHTML=EPS.map(([u,d])=>
+`<button class="ep" data-url="${u}"><span class="grow"><span class="url">GET ${ORIGIN}${u}</span><div class="desc">${d}</div></span><span class="get">GET</span></button>`).join('');
+document.getElementById('drawerProviders').innerHTML=PROVIDERS.map(([id,name])=>
+`<button class="dlink" data-ep="/api/movies/discover?type=movie&provider=${id}&page=1">${name}</button>`).join('');
+/* drawer */
+const drawer=document.getElementById('drawer'),scrim=document.getElementById('scrim');
+const setDrawer=o=>{drawer.classList.toggle('on',o);scrim.classList.toggle('on',o)};
+document.getElementById('burger').onclick=()=>setDrawer(true);
+document.getElementById('drawerClose').onclick=()=>setDrawer(false);
+scrim.onclick=()=>setDrawer(false);
+/* modal */
+const modal=document.getElementById('modal'),mUrl=document.getElementById('modalUrl'),
+mResp=document.getElementById('modalResp'),mMeta=document.getElementById('modalMeta'),mOpen=document.getElementById('modalOpen');
+const isBinary=u=>/\/movies\/(play|download)\//.test(u);
+function openTest(path){
+ mUrl.value=path.startsWith('http')?path:ORIGIN+path;
+ mResp.textContent='Response will appear here.';mMeta.innerHTML='';
+ mOpen.style.display=isBinary(mUrl.value)?'':'none';
+ modal.classList.add('on');setDrawer(false);
+}
+const closeModal=()=>modal.classList.remove('on');
+document.getElementById('modalClose').onclick=closeModal;
+document.getElementById('modalBack').onclick=closeModal;
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeModal();setDrawer(false)}});
+document.getElementById('epList').addEventListener('click',e=>{
+ const b=e.target.closest('.ep');if(b)openTest(b.dataset.url);
+});
+drawer.addEventListener('click',e=>{
+ const b=e.target.closest('[data-ep],[data-goto]');if(!b)return;
+ if(b.dataset.ep)openTest(b.dataset.ep);
+ else{setDrawer(false);document.getElementById(b.dataset.goto).scrollIntoView({behavior:'smooth'})}
+});
+document.getElementById('modalCopy').onclick=async e=>{
+ try{await navigator.clipboard.writeText(mUrl.value);e.target.textContent='Copied ✓'}catch(_){mUrl.select();document.execCommand('copy');e.target.textContent='Copied ✓'}
+ setTimeout(()=>e.target.textContent='Copy',1500);
+};
+mOpen.onclick=()=>window.open(mUrl.value,'_blank');
+mUrl.addEventListener('input',()=>{mOpen.style.display=isBinary(mUrl.value)?'':'none'});
+document.getElementById('modalTry').onclick=async()=>{
+ const url=mUrl.value.trim();mResp.textContent='Loading…';mMeta.innerHTML='';
+ mOpen.style.display=isBinary(url)?'':'none';
+ const t0=performance.now();
+ try{
+  const r=await fetch(url,isBinary(url)?{headers:{Range:'bytes=0-1023'}}:{});
+  const ms=Math.round(performance.now()-t0);
+  if(isBinary(url)){
+   const buf=await r.arrayBuffer();
+   mMeta.innerHTML=`Status <b>${r.status}</b> · ${ms}ms · ${r.headers.get('content-type')||''} · ${r.headers.get('content-disposition')||''}`;
+   mResp.textContent='Binary stream OK — first '+buf.byteLength+' bytes received (Range test). Use Open / Download for the full file.';
+   return;
+  }
+  const t=await r.text();
+  mMeta.innerHTML=`Status <b>${r.status}</b> · ${ms}ms · ~${(t.length/1024).toFixed(1)}KB`;
+  try{mResp.textContent=JSON.stringify(JSON.parse(t),null,2).slice(0,12000)}catch(_){mResp.textContent=t.slice(0,12000)}
+ }catch(err){mResp.textContent='Error: '+err.message}
+};
+/* live badge */
+fetch('/api/movies/status').then(r=>r.json()).then(d=>{
+ document.getElementById('liveBadge').textContent=d.success!==false?'● live':'● down';
+}).catch(()=>{document.getElementById('liveBadge').textContent='● down'});
+</script></body></html>

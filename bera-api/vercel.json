@@ -1,1 +1,28 @@
-{"rewrites": [{"source": "/", "destination": "/public/index.html"}, {"source": "/api/:path*", "destination": "/api/index.js?__path=:path*"}], "functions": {"api/index.js": {"maxDuration": 60}}, "redirects": [{"source": "/playground", "destination": "/#playground", "permanent": false}]}
+{
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/public/index.html"
+    },
+    {
+      "source": "/movies",
+      "destination": "/movies.html"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api/index.js?__path=:path*"
+    }
+  ],
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 60
+    }
+  },
+  "redirects": [
+    {
+      "source": "/playground",
+      "destination": "/#playground",
+      "permanent": false
+    }
+  ]
+}
