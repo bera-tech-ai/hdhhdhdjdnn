@@ -65,18 +65,117 @@ async function streamAudio(req,res,id,download,title,artist){
  if(blob){try{await blob.put(key,Buffer.concat(chunks),{access:'public',contentType:'audio/mpeg',addRandomSuffix:false,allowOverwrite:true})}catch(e){}}
 }
 
-const crypto=require('crypto');
+const bcrypto=require('crypto');
 async function getJson(url,opts={}){const r=await fetch(url,{headers:{'user-agent':UA,accept:'application/json',...(opts.headers||{})},signal:AbortSignal.timeout(opts.timeout||20000),method:opts.method||'GET',body:opts.body});const t=await r.text();let d;try{d=JSON.parse(t)}catch(e){d={raw:t.slice(0,500)}}if(!r.ok)throw new Error('upstream HTTP '+r.status+' '+String(d.error||d.message||'').slice(0,120));return d}
 async function proxyBinary(res,url,ctype,filename,opts={}){const r=await fetch(url,{headers:{'user-agent':UA,...(opts.headers||{}),...(opts.referer?{referer:opts.referer}:{}),...(opts.range?{range:opts.range}:{})},signal:AbortSignal.timeout(opts.timeout||55000)});if(!r.ok&&r.status!==206)throw new Error('upstream HTTP '+r.status);res.writeHead(r.status===206?206:200,{'content-type':ctype||r.headers.get('content-type')||'application/octet-stream','access-control-allow-origin':'*','accept-ranges':'bytes',...(r.headers.get('content-length')?{'content-length':r.headers.get('content-length')}:{}),...(r.headers.get('content-range')?{'content-range':r.headers.get('content-range')}:{}),...(filename?{'content-disposition':`${opts.inline?'inline':'attachment'}; filename="${filename.replace(/[^\x20-\x7e]/g,'')}"; filename*=UTF-8''${enc(filename)}`}:{})});for await(const ch of r.body)res.write(ch);res.end()}
 function stripTags(x){return String(x||'').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").trim()}
 
+// ---- Bera API keys: short BERA-XXXXXX, PayHero M-Pesa, quota gate on /api/movies/* ----
+// crypto already required above
+const PLANS={
+ free:{id:'free',name:'Free',price:0,days:0,quotaPerDay:50,label:'50 requests/day, no key needed'},
+ starter:{id:'starter',name:'Starter',price:300,days:30,quotaPerDay:100,label:'100 requests/day for 30 days'},
+ unlimited:{id:'unlimited',name:'Unlimited',price:1000,days:365,quotaPerDay:0,label:'Unlimited requests for 365 days'}
+};
+const KEY_ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const usage=new Map(),orders=new Map(),keyCache=new Map();
+function newKey(){let s='';const b=bcrypto.randomBytes(6);for(let i=0;i<6;i++)s+=KEY_ALPHA[b[i]%KEY_ALPHA.length];return 'BERA-'+s}
+function keyHash(k){return bcrypto.createHash('sha256').update(String(k).trim().toUpperCase()).digest('hex')}
+async function blobGetJson(p){if(!blob)return null;try{const r=await blob.get(p,{access:'private',useCache:false});if(!r||!r.stream)return null;const t=await new Response(r.stream).text();return JSON.parse(t)}catch(e){console.error('blobGet',p,e.message);return null}}
+async function blobPutJson(p,obj){if(!blob)throw new Error('key storage not connected');await blob.put(p,JSON.stringify(obj),{access:'private',contentType:'application/json',addRandomSuffix:false,allowOverwrite:true})}
+async function issueKey(plan,phone,ref){
+ for(let i=0;i<5;i++){const key=newKey(),h=keyHash(key);
+  if(await blobGetJson('keys/'+h+'.json'))continue;
+  const rec={key,plan,phone,ref,createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+PLANS[plan].days*864e5).toISOString(),quotaPerDay:PLANS[plan].quotaPerDay};
+  await blobPutJson('keys/'+h+'.json',rec);
+  await blobPutJson('orders/'+ref+'.json',{ref,plan,phone,key,paidAt:rec.createdAt});
+  return rec}
+ throw new Error('could not issue key, retry')}
+async function lookupKey(k){
+ const key=String(k||'').trim().toUpperCase();if(!/^BERA-[A-Z2-9]{6}$/.test(key))return null;
+ const c=keyCache.get(key);if(c&&Date.now()-c.t<60000)return c.v;
+ const rec=await blobGetJson('keys/'+keyHash(key)+'.json');
+ keyCache.set(key,{t:Date.now(),v:rec});return rec}
+function today(){return new Date().toISOString().slice(0,10)}
+function countUsage(id,quota){
+ const k=id+':'+today(),n=(usage.get(k)||0)+1;usage.set(k,n);
+ return{used:n,quota:quota||null,remaining:quota?Math.max(0,quota-n):null,ok:!quota||n<=quota}}
+function payheroConfigured(){return !!(process.env.PAYHERO_USERNAME&&process.env.PAYHERO_PASSWORD&&process.env.PAYHERO_CHANNEL_ID)}
+function payheroAuth(){return 'Basic '+Buffer.from(process.env.PAYHERO_USERNAME+':'+process.env.PAYHERO_PASSWORD).toString('base64')}
+function normPhone(p){let s=String(p||'').replace(/\D/g,'');if(s.startsWith('0'))s='254'+s.slice(1);if(s.startsWith('7')||s.startsWith('1'))s='254'+s;return /^254[17]\d{8}$/.test(s)?s:null}
+async function readBody(req){let b='';for await(const c of req)b+=c;try{return JSON.parse(b||'{}')}catch(e){return{}}}
+async function keysRoute(req,res,u,p){
+ if(p==='/api/keys/plans')return json(res,200,{plans:Object.values(PLANS),currency:'KES',payment:'M-Pesa via PayHero',paymentsConfigured:payheroConfigured(),keyFormat:'BERA-XXXXXX',usage:'Send header x-api-key: BERA-XXXXXX (or ?api_key=) on /api/movies/* requests'});
+ if(req.method==='POST'&&p==='/api/keys/buy'){
+  const b=await readBody(req),plan=PLANS[b.plan],phone=normPhone(b.phone);
+  if(!plan||plan.id==='free')return json(res,400,{error:'plan must be starter or unlimited'});
+  if(!phone)return json(res,400,{error:'valid Kenyan phone required, e.g. 0712345678'});
+  if(!payheroConfigured())return json(res,503,{error:'Payments not configured yet: set PAYHERO_USERNAME, PAYHERO_PASSWORD, PAYHERO_CHANNEL_ID in Vercel env',plan:plan.id,amount:plan.price});
+  const ref='BERA-'+plan.id.toUpperCase()+'-'+Date.now().toString(36).toUpperCase()+'-'+bcrypto.randomBytes(2).toString('hex').toUpperCase();
+  const r=await fetch('https://backend.payhero.co.ke/api/v2/payments',{method:'POST',headers:{'content-type':'application/json',authorization:payheroAuth()},body:JSON.stringify({amount:plan.price,phone_number:phone,channel_id:+process.env.PAYHERO_CHANNEL_ID,provider:'m-pesa',external_reference:ref,callback_url:'https://bera-api.vercel.app/api/keys/callback'}),signal:AbortSignal.timeout(30000)});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)return json(res,502,{error:'PayHero STK failed',detail:d});
+  orders.set(ref,{plan:plan.id,phone,at:Date.now()});
+  return json(res,200,{reference:ref,plan:plan.id,amount:plan.price,phone,message:'Check your phone and enter M-Pesa PIN',statusUrl:'/api/keys/status?reference='+ref,payhero:d})}
+ if(p==='/api/keys/callback'){const b=await readBody(req);return json(res,200,{received:true,reference:b?.response?.ExternalReference||b?.ExternalReference||null})}
+ if(p==='/api/keys/status'){
+  const ref=u.searchParams.get('reference')||'';if(!ref)return json(res,400,{error:'reference required'});
+  const done=await blobGetJson('orders/'+ref+'.json');
+  if(done)return json(res,200,{reference:ref,status:'paid',apiKey:done.key,plan:done.plan});
+  if(!payheroConfigured())return json(res,503,{error:'Payments not configured yet'});
+  const r=await fetch('https://backend.payhero.co.ke/api/v2/transaction-status?reference='+enc(ref),{headers:{authorization:payheroAuth()},signal:AbortSignal.timeout(30000)});
+  const d=await r.json().catch(()=>({}));
+  const st=String(d?.status||d?.Status||d?.response?.Status||'').toUpperCase();
+  const paid=st.includes('SUCCESS')||st==='COMPLETED'||d?.success===true&&st!=='PENDING'&&st!=='QUEUED';
+  if(!paid)return json(res,200,{reference:ref,status:st?st.toLowerCase():'pending',payhero:d});
+  const o=orders.get(ref)||{plan:(ref.split('-')[1]||'').toLowerCase(),phone:u.searchParams.get('phone')||''};
+  if(!PLANS[o.plan]||o.plan==='free')return json(res,502,{error:'paid but plan unknown',payhero:d});
+  const rec=await issueKey(o.plan,o.phone,ref);
+  return json(res,200,{reference:ref,status:'paid',apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:rec.quotaPerDay||'unlimited'})}
+ if(req.method==='POST'&&p==='/api/keys/admin-issue'){
+  if(!process.env.BERA_ADMIN_KEY||req.headers['x-admin-key']!==process.env.BERA_ADMIN_KEY)return json(res,401,{error:'admin key required'});
+  const b=await readBody(req),plan=PLANS[b.plan];
+  if(!plan||plan.id==='free')return json(res,400,{error:'plan must be starter or unlimited'});
+  const rec=await issueKey(plan.id,normPhone(b.phone)||b.phone||'','MANUAL-'+Date.now().toString(36).toUpperCase());
+  return json(res,200,{apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:rec.quotaPerDay||'unlimited'})}
+ if(p==='/api/keys/admin-debug'){
+  if(!process.env.BERA_ADMIN_KEY||req.headers['x-admin-key']!==process.env.BERA_ADMIN_KEY)return json(res,401,{error:'admin key required'});
+  let list=[];try{const l=await blob.list({prefix:'keys/'});list=l.blobs.map(b=>b.pathname)}catch(e){list=['ERR '+e.message]}
+  return json(res,200,{blob:!!blob,keys:list})}
+ if(p==='/api/keys/usage'){
+  const k=req.headers['x-api-key']||u.searchParams.get('api_key')||'';
+  const rec=await lookupKey(k);if(!rec)return json(res,401,{error:'invalid API key'});
+  const used=usage.get('key:'+rec.key+':'+today())||0;
+  return json(res,200,{apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:rec.quotaPerDay||'unlimited',usedToday:used,remainingToday:rec.quotaPerDay?Math.max(0,rec.quotaPerDay-used):'unlimited'})}
+ return null}
+async function movieGate(req,res,u){
+ const k=req.headers['x-api-key']||u.searchParams.get('api_key')||String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
+ res.setHeader('x-bera-pricing','https://bera-api.vercel.app/pricing');
+ if(k){
+  const rec=await lookupKey(k);
+  if(!rec){json(res,401,{error:'invalid API key',pricing:'/pricing'});return false}
+  if(Date.now()>Date.parse(rec.expiresAt)){json(res,401,{error:'API key expired',plan:rec.plan,expiresAt:rec.expiresAt,pricing:'/pricing'});return false}
+  const c=countUsage('key:'+rec.key,rec.quotaPerDay);
+  res.setHeader('x-ratelimit-plan',rec.plan);res.setHeader('x-ratelimit-used',c.used);
+  if(c.quota)res.setHeader('x-ratelimit-limit',c.quota),res.setHeader('x-ratelimit-remaining',c.remaining);
+  if(!c.ok){json(res,429,{error:'daily quota reached for '+rec.plan+' plan',usedToday:c.used,quotaPerDay:c.quota,pricing:'/pricing'});return false}
+  return true}
+ const ip=String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'anon').split(',')[0].trim();
+ const c=countUsage('ip:'+ip,PLANS.free.quotaPerDay);
+ res.setHeader('x-ratelimit-plan','free');res.setHeader('x-ratelimit-limit',PLANS.free.quotaPerDay);res.setHeader('x-ratelimit-used',c.used);res.setHeader('x-ratelimit-remaining',c.remaining);
+ if(!c.ok){json(res,429,{error:'free daily limit reached ('+PLANS.free.quotaPerDay+'/day). Get a key: Starter KES 300/month, Unlimited KES 1000/year',pricing:'/pricing'});return false}
+ return true}
+
 async function handler(req,res){
  const u=new URL(req.url,'http://x');let p=u.pathname;if(u.searchParams.get('__path')){const pp=u.searchParams.get('__path');p=pp==='playground'?'/playground':'/api/'+pp;u.searchParams.delete('__path')}
- res.setHeader('access-control-allow-origin','*');res.setHeader('access-control-allow-headers','content-type,range');
+ res.setHeader('access-control-allow-origin','*');res.setHeader('access-control-allow-headers','content-type,range,x-api-key,authorization');
  if(req.method==='OPTIONS'){res.writeHead(204);return res.end()}
  try{
   if(p==='/'||p==='/index.html'||p==='/playground'){res.writeHead(200,{'content-type':'text/html'});return res.end(fs.readFileSync(path.join(__dirname,'public','index.html')))}
+  if(p==='/pricing'||p==='/pricing.html'){res.writeHead(200,{'content-type':'text/html'});return res.end(fs.readFileSync(path.join(__dirname,'public','pricing.html')))}
   if(p==='/movies'||p==='/movies.html'){res.writeHead(200,{'content-type':'text/html'});return res.end(fs.readFileSync(path.join(__dirname,'public','movies.html')))}
+  if(p.startsWith('/api/keys/')){const r=await keysRoute(req,res,u,p);if(r!==null)return r}
+  if(p.startsWith('/api/movies/')){if(!(await movieGate(req,res,u)))return}
   if(p==='/api/health')return json(res,200,{status:'ok',blob:!!blob,uptime_seconds:Math.floor(process.uptime())});
   if(p==='/api/music/search'){const q=u.searchParams.get('q')||'';const d=await cached('s:'+q,600000,()=>innertube('search',{query:q}));const items=parseItems(d);return json(res,200,{query:q,count:items.length,topResult:items[0]||null,results:items})}
   if(p==='/api/music/suggestions'){const q=u.searchParams.get('q')||'';const d=await innertube('music/get_search_suggestions',{input:q});const s=[];(function w(o){if(!o||typeof o!=='object')return;if(o.searchSuggestionRenderer)s.push(runs(o.searchSuggestionRenderer.suggestion));for(const v of Object.values(o))w(v)})(d);return json(res,200,{query:q,suggestions:[...new Set(s)]})}

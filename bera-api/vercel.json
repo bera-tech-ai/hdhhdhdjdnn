@@ -5,6 +5,10 @@
       "destination": "/public/index.html"
     },
     {
+      "source": "/pricing",
+      "destination": "/pricing.html"
+    },
+    {
       "source": "/movies",
       "destination": "/movies.html"
     },

@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BERA API — Pricing</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#07131d;color:#e8eef4;font-family:system-ui,sans-serif}
+.wrap{max-width:960px;margin:0 auto;padding:28px 18px 60px}
+h1{font-family:Georgia,serif;font-size:44px;margin:18px 0 6px}h1 span{color:#e50914}
+.sub{color:#9db2c3;margin-bottom:28px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.card{background:#0b1e2e;border:1px solid #1d3a52;border-radius:14px;padding:22px}
+.card.hot{border-color:#e50914}.price{font-size:34px;font-weight:800}.price small{font-size:14px;color:#9db2c3}
+ul{color:#c4d3df;padding-left:18px;line-height:1.7}
+button{background:#e50914;color:#fff;border:0;border-radius:9px;padding:12px 18px;font-weight:700;cursor:pointer;width:100%}
+button:disabled{opacity:.5}input{width:100%;padding:12px;border-radius:9px;border:1px solid #1d3a52;background:#07131d;color:#fff;margin:8px 0}
+.buy{margin-top:26px;background:#0b1e2e;border:1px solid #1d3a52;border-radius:14px;padding:22px}
+.key{font-family:monospace;font-size:26px;color:#ffd60a;letter-spacing:2px}
+code{background:#10283d;padding:2px 6px;border-radius:5px;color:#ffd60a}
+#msg{white-space:pre-wrap;color:#c4d3df;margin-top:12px}
+a{color:#ffd60a}
+</style></head><body><div class="wrap">
+<a href="/">← BERA API</a>
+<h1>BERA <span>API</span> Pricing</h1>
+<p class="sub">Movie API keys. Pay with M-Pesa, get a short key like <code>BERA-XXXXXX</code> instantly.</p>
+<div class="grid">
+<div class="card"><h2>Free</h2><div class="price">KES 0</div><ul><li>50 requests/day</li><li>No key needed</li><li>All movie endpoints</li></ul></div>
+<div class="card hot"><h2>Starter</h2><div class="price">KES 300<small>/month</small></div><ul><li>100 requests/day</li><li>30 days</li><li>Short key BERA-XXXXXX</li></ul><button onclick="pick('starter')">Buy Starter</button></div>
+<div class="card"><h2>Unlimited</h2><div class="price">KES 1,000<small>/year</small></div><ul><li>Unlimited requests</li><li>365 days</li><li>Short key BERA-XXXXXX</li></ul><button onclick="pick('unlimited')">Buy Unlimited</button></div>
+</div>
+<div class="buy" id="buy" style="display:none">
+<h2 id="buyTitle">Buy</h2>
+<label>M-Pesa phone number</label>
+<input id="phone" inputmode="tel" placeholder="0712345678">
+<button id="payBtn" onclick="pay()">Send M-Pesa prompt</button>
+<div id="msg"></div>
+</div>
+<p class="sub" style="margin-top:26px">Use your key: <code>curl -H "x-api-key: BERA-XXXXXX" https://bera-api.vercel.app/api/movies/search?q=Wednesday</code></p>
+</div>
+<script>
+let plan='starter';
+function pick(p){plan=p;document.getElementById('buy').style.display='block';
+ document.getElementById('buyTitle').textContent='Buy '+(p==='starter'?'Starter — KES 300':'Unlimited — KES 1,000');
+ document.getElementById('buy').scrollIntoView({behavior:'smooth'})}
+const msg=t=>document.getElementById('msg').innerHTML=t;
+async function pay(){
+ const phone=document.getElementById('phone').value.trim(),btn=document.getElementById('payBtn');
+ btn.disabled=true;msg('Sending M-Pesa prompt…');
+ try{
+  const r=await fetch('/api/keys/buy',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({plan,phone})});
+  const d=await r.json();
+  if(!r.ok){msg('⚠️ '+(d.error||'Failed'));btn.disabled=false;return}
+  msg('📲 Check your phone, enter M-Pesa PIN. Waiting for payment…');
+  for(let i=0;i<40;i++){
+   await new Promise(s=>setTimeout(s,3000));
+   const s=await (await fetch('/api/keys/status?reference='+encodeURIComponent(d.reference))).json();
+   if(s.status==='paid'){msg('✅ Paid! Your API key:\n<span class="key">'+s.apiKey+'</span>\nPlan: '+s.plan+' · Expires: '+String(s.expiresAt).slice(0,10)+'\nSave it now.');btn.disabled=false;return}
+  }
+  msg('Still waiting. Reference: '+d.reference+' — check /api/keys/status?reference='+d.reference);
+ }catch(e){msg('⚠️ '+e.message)}
+ btn.disabled=false;
+}
+</script></body></html>
