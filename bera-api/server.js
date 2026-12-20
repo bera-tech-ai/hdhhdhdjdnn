@@ -223,7 +223,7 @@ async function movieGate(req,res,u){
   usage.set('test:'+ipHash(ipOf(req))+':'+today(),used);
   c={used,quota:TEST_PLAN.quotaPerDay,remaining:Math.max(0,TEST_PLAN.quotaPerDay-used),ok:used<=TEST_PLAN.quotaPerDay};
  }else c=countUsage(isTest?'test:'+ipHash(ipOf(req)):'key:'+rec.key,effectiveQuota(rec));
- res.setHeader('x-ratelimit-plan',rec.plan);res.setHeader('x-ratelimit-used',c.used);
+ res.setHeader('x-ratelimit-plan',rec.plan);res.setHeader('x-bera-ip-hash',ipHash(ipOf(req)));res.setHeader('x-ratelimit-used',c.used);
  res.setHeader('x-ratelimit-limit',c.quota||'unlimited');res.setHeader('x-ratelimit-remaining',c.quota?c.remaining:'unlimited');
  if(!c.ok){json(res,429,{error:isTest?'Test key limit reached: 50 requests/day per IP. Get your own key for unlimited requests: Starter KES 300/month, Unlimited KES 1000/year — https://bera-api.vercel.app/pricing':'daily quota reached for '+rec.plan+' plan',plan:rec.plan,usedToday:c.used,quotaPerDay:c.quota,pricing:'https://bera-api.vercel.app/pricing'});return false}
  return true}
