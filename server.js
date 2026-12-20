@@ -47,11 +47,23 @@ function serveFile(req,res,file,type,downloadName){
   h['content-length']=size;res.writeHead(200,h);fs.createReadStream(file).pipe(res);
 }
 const inflight=new Map();
-async function cachedStream(req,res,url,cacheKey,type,downloadName){
+// Race working converters in parallel; first real audio response wins, loser aborted.
+// Measured 2026-12-20: ytv mp3 TTFB 11.2s vs ytm 17.4s same song; s1/s2/s3 fail, /player LOGIN_REQUIRED.
+async function raceFetch(urls){
+  const ctrls=urls.map(()=>new AbortController());
+  const tries=urls.map((url,i)=>fetch(url,{headers:{'user-agent':'BeraSongs/1.0'},signal:AbortSignal.any([ctrls[i].signal,AbortSignal.timeout(180000)])})
+    .then(r=>{if(!r.ok||!r.body||!/audio|video|octet/.test(r.headers.get('content-type')||''))throw new Error('upstream '+r.status);return {r,i};}));
+  try{const {r,i}=await Promise.any(tries);ctrls.forEach((c,j)=>{if(j!==i)c.abort();});return r;}
+  catch(e){throw new Error('all converters busy');}
+}
+function audioUrls(id){return [`https://ytv.xcasper.tech/api/download/${enc(id)}?format=mp3&bitrate=128`,`https://ytm.xcasper.tech/api/download/${enc(id)}`];}
+async function cachedStream(req,res,urls,cacheKey,type,downloadName){
   const file=path.join(CACHE,cacheKey.replace(/[^\w.-]/g,'_'));
   if(fs.existsSync(file)&&fs.statSync(file).size>10000)return serveFile(req,res,file,type,downloadName);
+  if(inflight.has(cacheKey)){try{await inflight.get(cacheKey);}catch(e){}
+    if(fs.existsSync(file)&&fs.statSync(file).size>10000)return serveFile(req,res,file,type,downloadName);}
   try{
-    const r=await fetch(url,{headers:{'user-agent':'BeraSongs/1.0'},signal:AbortSignal.timeout(180000)});
+    const r=await raceFetch(Array.isArray(urls)?urls:[urls]);
     if(!r.ok||!r.body)throw new Error('upstream '+r.status);
     const h={'content-type':type,'accept-ranges':'bytes','cache-control':'public, max-age=86400'};
     if(downloadName)h['content-disposition']=`attachment; filename="${safeName(downloadName)}"`;
@@ -66,8 +78,7 @@ async function cachedStream(req,res,url,cacheKey,type,downloadName){
 }
 async function proxyStream(req,res,url,downloadName){
   try{
-    const r=await fetch(url,{headers:{'user-agent':'BeraSongs/1.0'},signal:AbortSignal.timeout(180000)});
-    if(!r.ok||!r.body){res.writeHead(502,{'content-type':'application/json'});return res.end(JSON.stringify({success:false,error:'Download busy, try again'}));}
+    const r=await raceFetch(Array.isArray(url)?url:[url]);
     const h={'content-type':r.headers.get('content-type')||'application/octet-stream','accept-ranges':'bytes'};
     if(downloadName)h['content-disposition']=`attachment; filename="${safeName(downloadName)}"`;
     else{const cd=r.headers.get('content-disposition');if(cd)h['content-disposition']=cd;}
@@ -85,13 +96,13 @@ async function handler(req,res){
   res.setHeader('access-control-allow-headers','content-type,range');
   res.setHeader('access-control-expose-headers','content-length,content-range,content-disposition');
   if(req.method==='OPTIONS'){res.writeHead(204);return res.end();}
-  if(p.startsWith('/api/prewarm/')){const id=p.split('/').pop();
-    // fire-and-forget cache fill so tap-to-play is instant
-    fetch(`https://ytm.xcasper.tech/api/download/${enc(id)}`,{headers:{'user-agent':'BeraSongs/1.0'},signal:AbortSignal.timeout(180000)})
-     .then(async r=>{if(!r.ok||!r.body)return;const file=path.join(CACHE,(id+'.mp3').replace(/[^\w.-]/g,'_'));
-       if(fs.existsSync(file))return;const tmp=file+'.part';const ws=fs.createWriteStream(tmp);
-       const {Readable}=require('stream');Readable.fromWeb(r.body).pipe(ws);
-       ws.on('finish',()=>{try{if(fs.statSync(tmp).size>10000)fs.renameSync(tmp,file);}catch(e){}});}).catch(()=>{});
+  if(p.startsWith('/api/prewarm/')){const id=p.split('/').pop();const key=id+'.mp3';
+    const file=path.join(CACHE,key.replace(/[^\w.-]/g,'_'));
+    if(!fs.existsSync(file)&&!inflight.has(key)){
+      const job=(async()=>{const r=await raceFetch(audioUrls(id));const tmp=file+'.part';const ws=fs.createWriteStream(tmp);
+        const {Readable}=require('stream');await new Promise((ok,no)=>{Readable.fromWeb(r.body).pipe(ws);ws.on('finish',ok);ws.on('error',no);});
+        if(fs.statSync(tmp).size>10000)fs.renameSync(tmp,file);else fs.unlinkSync(tmp);})();
+      inflight.set(key,job.catch(()=>{}).finally(()=>inflight.delete(key)));}
     res.writeHead(202,{'content-type':'application/json'});return res.end(JSON.stringify({success:true,prewarming:id}));}
   try{
     if(p==='/api/health')return proxyJson(res,'https://ytm.xcasper.tech/api/health');
@@ -111,13 +122,31 @@ async function handler(req,res){
       const rawId=p.split('/').pop();const id=enc(rawId);const f=u.searchParams.get('format');
       const dl=p.startsWith('/api/download/')||u.searchParams.get('dl')==='1';
       const title=u.searchParams.get('title')||rawId;
-      if(f==='mp4')return proxyStream(req,res,`https://ytm.xcasper.tech/api/download/${id}?format=mp4`,dl?title+'.mp4':null);
-      return cachedStream(req,res,`https://ytm.xcasper.tech/api/download/${id}`,rawId+'.mp3','audio/mpeg',dl?title+'.mp3':null);}
+      if(f==='mp4')return proxyStream(req,res,[`https://ytv.xcasper.tech/api/download/${id}?format=mp4&quality=720`,`https://ytm.xcasper.tech/api/download/${id}?format=mp4`],dl?title+'.mp4':null);
+      return cachedStream(req,res,audioUrls(rawId),rawId+'.mp3','audio/mpeg',dl?title+'.mp3':null);}
     if(p.startsWith('/api/video/download/')){const id=enc(p.split('/').pop());const qs=u.searchParams.toString();const fmt=u.searchParams.get('format')||'mp4';const title=u.searchParams.get('title');return proxyStream(req,res,`https://ytv.xcasper.tech/api/download/${id}?${qs}`,title?title+'.'+fmt:null);}
     if(p.startsWith('/api/audiomack/download/'))return proxyStream(req,res,`https://am.xcasper.tech/api/download/${enc(p.split('/').pop())}`,(u.searchParams.get('title')||'song')+'.mp3');
     if(p==='/api/video/search')return proxyJson(res,`https://ytv.xcasper.tech/api/search?q=${enc(u.searchParams.get('q')||'')}`);
     if(p==='/api/audiomack/search')return proxyJson(res,`https://am.xcasper.tech/api/search?q=${enc(u.searchParams.get('q')||'')}`);
-    if(p==='/api/synced-lyrics')return proxyJson(res,`https://lyricsdev.xcasper.tech/api/lyrics?title=${enc(u.searchParams.get('title')||'')}&artist=${enc(u.searchParams.get('artist')||'')}`);
+    if(p==='/api/synced-lyrics'){
+      let title=u.searchParams.get('title')||'',artist=(u.searchParams.get('artist')||'').split('•')[0].trim();
+      const dash=title.split(/\s[-–—]\s/); if(dash.length>1&&!artist){artist=dash[0].trim();title=dash.slice(1).join(' - ');}
+      title=title.replace(/\([^)]*\)|\[[^\]]*\]/g,'').replace(/\b(official|music|video|audio|lyrics?|hd|4k|visualizer|remaster(ed)?)\b/gi,'').replace(/\s+/g,' ').trim();
+      artist=artist.replace(/\bVEVO\b|\s-\sTopic$/gi,'').trim();
+      const ck='lyr:'+title+'|'+artist;
+      if(jsonCache.has(ck)){res.writeHead(200,{'content-type':'application/json','x-bera-cache':'hit'});return res.end(jsonCache.get(ck).body);}
+      const send=lines=>{const body=JSON.stringify({success:true,result:{track:title,artist,lines,lineCount:lines.length}});
+        jsonCache.set(ck,{t:Date.now(),body});res.writeHead(200,{'content-type':'application/json'});res.end(body);};
+      try{const r=await fetch(`https://lyricsdev.xcasper.tech/api/lyrics?title=${enc(title)}&artist=${enc(artist)}`,{signal:AbortSignal.timeout(20000)});
+        const d=await r.json().catch(()=>null);const lines=d&&d.result&&d.result.lines;
+        if(r.ok&&lines&&lines.length)return send(lines);}catch(e){}
+      try{const r=await fetch(`https://lrclib.net/api/get?track_name=${enc(title)}&artist_name=${enc(artist)}`,{headers:{'user-agent':'BeraSongs/1.0'},signal:AbortSignal.timeout(20000)});
+        const d=await r.json().catch(()=>null);
+        if(r.ok&&d&&d.syncedLyrics){const lines=d.syncedLyrics.split(/\r?\n/).map(l=>{const m=/\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)/.exec(l);
+          return m?{time:+m[1]*60+ +m[2],text:m[3]}:null;}).filter(x=>x&&x.text);
+          if(lines.length)return send(lines);}}catch(e){}
+      res.writeHead(404,{'content-type':'application/json'});
+      return res.end(JSON.stringify({success:false,error:'Synced lyrics not found'}));}
     if(p==='/api/shazam')return proxyJson(res,`https://shazam.xcasper.tech/api/identify?url=${enc(u.searchParams.get('url')||'')}`);
     if(p==='/api/link'){
       const link=u.searchParams.get('url')||'';

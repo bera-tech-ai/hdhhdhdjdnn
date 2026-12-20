@@ -279,7 +279,7 @@ async function viewSearch(q){
 async function doSearch(q){const body=$('searchbody')||$('content');
  try{const d=await jget('/api/music/search?q='+encodeURIComponent(q));
   const all=[...(d.topResult?[d.topResult]:[]),...(d.results||[])];
-  const songs=songsFrom(all);songs.slice(0,3).forEach(x=>fetch('/api/prewarm/'+x.id).catch(()=>{}));const artists=all.filter(i=>i.type==='artist'||i.type==='page');
+  const songs=songsFrom(all);songs.slice(0,5).forEach(x=>fetch('/api/prewarm/'+x.id).catch(()=>{}));const artists=all.filter(i=>i.type==='artist'||i.type==='page');
   const albums=all.filter(i=>i.type==='album');const pls=all.filter(i=>i.type==='playlist');
   let html='';
   if(artists.length)html+=`<h2>Artists</h2><div class="shelf">${artists.map(cardHTML).join('')}</div>`;
@@ -346,7 +346,8 @@ function playCurrent(){const s=queue[qIndex];if(!s)return;
  toast('▶ '+s.title+' — loading…');
  audio.src=`/api/stream/${s.id}`;
  audio.play().catch(()=>{});
- const nx=queue[qIndex+1];if(nx)setTimeout(()=>{fetch('/api/prewarm/'+nx.id).catch(()=>{});},4000);
+ [queue[qIndex+1],queue[qIndex+2]].forEach((nx,i)=>{if(nx)setTimeout(()=>fetch('/api/prewarm/'+nx.id).catch(()=>{}),1500*(i+1));});
+ preloadLyrics(s);
  recent=[s,...recent.filter(x=>x.id!==s.id)].slice(0,30);store.set('beraRecent',recent);
  if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:s.title,artist:s.artist,artwork:s.thumbnail?[{src:s.thumbnail}]:[]});
   navigator.mediaSession.setActionHandler('play',()=>audio.play());navigator.mediaSession.setActionHandler('pause',()=>audio.pause());
@@ -384,6 +385,9 @@ function renderQueue(){const p=$('queuepanel');if(p.classList.contains('hidden')
    <div class="meta"><img src="${esc(thumb(s,544))}"><div style="min-width:0"><div class="tt">${esc(s.title)}</div><div class="ts">${esc(s.artist)}</div></div></div>
    <span class="muted">${i===qIndex?'♫':''}</span></div>`).join(''):'<p class="muted">Queue is empty.</p>');}
 let lyrLines=[],lyrIdx=-1,lyrSongId=null;
+async function preloadLyrics(s){if(!s||lyrSongId===s.id)return;try{
+ const d=await jget('/api/synced-lyrics?title='+encodeURIComponent(s.title)+'&artist='+encodeURIComponent(s.artist||''),30000);
+ const lines=(d.result&&d.result.lines)||[];if(lines.length&&queue[qIndex]&&queue[qIndex].id===s.id){lyrLines=lines;lyrSongId=s.id;lyrIdx=-1;}}catch(e){}}
 async function toggleLyrics(){const scr=$('lyricscreen');
  if(!scr.classList.contains('hidden')){scr.classList.add('hidden');return;}
  const s=queue[qIndex];scr.classList.remove('hidden');
@@ -408,11 +412,16 @@ async function toggleLyrics(){const scr=$('lyricscreen');
   }catch(e2){const b=$('lyrbody');if(b)b.innerHTML='<p class="err">No lyrics found for this song.</p>';}
  }}
 function renderLyrics(approx){const b=$('lyrbody');if(!b)return;
- b.innerHTML=(approx?'<p class="muted small">Approximate timing — synced lyrics not available for this song.</p>':'')
+ b.innerHTML='<div style="height:28vh"></div>'+(approx?'<p class="muted small">Approximate timing — synced lyrics not available for this song.</p>':'')
  +lyrLines.map((l,i)=>`<div class="lyrline" id="lyr${i}" onclick="seekLyric(${i})">${esc(l.text)}</div>`).join('')
  +'<div style="height:40vh"></div>';lyrIdx=-1;syncLyrics();}
 function seekLyric(i){const l=lyrLines[i];if(!l)return;audio.currentTime=l.time;audio.play().catch(()=>{});syncLyrics();}
-function syncLyrics(){if($('lyricscreen').classList.contains('hidden')||!lyrLines.length)return;
+function syncLyrics(){if(!lyrLines.length)return;
+ const np=$('nplyrbody');if(np&&!$('nowplaying').classList.contains('hidden')){
+  const t=audio.currentTime;let idx=-1;for(let i=0;i<lyrLines.length;i++){if(lyrLines[i].time<=t)idx=i;else break;}
+  const from=Math.max(0,idx-1);
+  np.innerHTML=lyrLines.slice(from,from+4).map((l,j)=>`<div class="lyrline ${from+j===idx?'on':''}">${esc(l.text)}</div>`).join('')+'<p class="muted small">Tap for full synced lyrics</p>';}
+ if($('lyricscreen').classList.contains('hidden'))return;
  const t=audio.currentTime;let idx=-1;
  for(let i=0;i<lyrLines.length;i++){if(lyrLines[i].time<=t)idx=i;else break;}
  if(idx===lyrIdx)return;lyrIdx=idx;
