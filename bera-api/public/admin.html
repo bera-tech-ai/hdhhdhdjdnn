@@ -33,7 +33,7 @@ canvas{width:100%;height:180px}
 <div class="grid" id="stats"></div><p class="muted" id="note"></p></section>
 <section class="card"><h2>Requests — last 14 days</h2><canvas id="chart" width="1000" height="360"></canvas><p class="muted" id="cats"></p></section>
 <section class="card"><h2>Issue a key</h2><div class="row">
-<select id="plan"><option value="starter">Starter — KES 300/mo, 100/day</option><option value="unlimited">Unlimited — KES 1000/year</option></select>
+<select id="plan"><option value="starter">Starter — KES 300/mo, unlimited requests</option><option value="unlimited">Unlimited — KES 1000/year, unlimited requests</option></select>
 <input id="phone" placeholder="Phone (optional)"><button id="issueBtn">Issue key</button></div>
 <p id="issueMsg"></p></section>
 <section class="card"><div class="row" style="justify-content:space-between"><h2>API keys</h2><input id="keySearch" placeholder="Search key / phone / plan"></div>
@@ -59,7 +59,7 @@ function drawChart(series){const c=$('chart'),x=c.getContext('2d');x.clearRect(0
 function renderKeys(){const q=$('keySearch').value.toLowerCase();
  $('keys').innerHTML=allKeys.filter(k=>JSON.stringify(k).toLowerCase().includes(q)).map(k=>`<tr>
  <td class="mono">${esc(k.key)}</td><td>${esc(k.plan)}</td><td><span class="pill ${esc(k.status)}">${esc(k.status)}</span></td>
- <td>${esc(k.phone||'—')}</td><td>${esc(k.usedToday)}${k.quotaPerDay?' / '+esc(k.quotaPerDay):''}</td><td>${esc(k.ipsToday)}</td>
+ <td>${esc(k.phone||'—')}</td><td>${esc(k.usedToday)} / ${esc(k.quotaPerDay||'unlimited')}</td><td>${esc(k.ipsToday)}</td>
  <td>${esc(String(k.expiresAt||'').slice(0,10))}</td>
  <td>${k.status==='revoked'?`<button class="ghost small" onclick="keyAction('reactivate','${esc(k.key)}')">Reactivate</button>`:`<button class="small" onclick="keyAction('revoke','${esc(k.key)}')">Revoke</button>`}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">No keys yet</td></tr>'}
 async function keyAction(action,key){if(action==='revoke'&&!confirm('Revoke '+key+'? It stops working immediately.'))return;

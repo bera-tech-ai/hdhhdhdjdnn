@@ -73,10 +73,11 @@ function stripTags(x){return String(x||'').replace(/<[^>]+>/g,'').replace(/&amp;
 // ---- Bera API keys: short BERA-XXXXXX, PayHero M-Pesa, quota gate on /api/movies/* ----
 // crypto already required above
 const PLANS={
- free:{id:'free',name:'Free',price:0,days:0,quotaPerDay:50,label:'50 requests/day, no key needed'},
- starter:{id:'starter',name:'Starter',price:300,days:30,quotaPerDay:100,label:'100 requests/day for 30 days'},
- unlimited:{id:'unlimited',name:'Unlimited',price:1000,days:365,quotaPerDay:0,label:'Unlimited requests for 365 days'}
+ free:{id:'free',name:'Free',price:0,days:0,quotaPerDay:50,unlimited:false,label:'50 requests/day, no key needed'},
+ starter:{id:'starter',name:'Starter',price:300,days:30,quotaPerDay:0,unlimited:true,label:'Unlimited requests for 30 days'},
+ unlimited:{id:'unlimited',name:'Unlimited',price:1000,days:365,quotaPerDay:0,unlimited:true,label:'Unlimited requests for 365 days'}
 };
+function effectiveQuota(rec){const p=PLANS[rec&&rec.plan];return p?p.quotaPerDay:((rec&&rec.quotaPerDay)||0)}
 const KEY_ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const usage=new Map(),orders=new Map(),keyCache=new Map();
 function newKey(){let s='';const b=bcrypto.randomBytes(6);for(let i=0;i<6;i++)s+=KEY_ALPHA[b[i]%KEY_ALPHA.length];return 'BERA-'+s}
@@ -131,13 +132,13 @@ async function keysRoute(req,res,u,p){
   const pend=await blobGetJson('pending/'+ref+'.json');const o=orders.get(ref)||pend||{plan:(ref.split('-')[1]||'').toLowerCase(),phone:u.searchParams.get('phone')||''};
   if(!PLANS[o.plan]||o.plan==='free')return json(res,502,{error:'paid but plan unknown',payhero:d});
   const rec=await issueKey(o.plan,o.phone,ref);
-  return json(res,200,{reference:ref,status:'paid',apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:rec.quotaPerDay||'unlimited'})}
+  return json(res,200,{reference:ref,status:'paid',apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:effectiveQuota(rec)||'unlimited'})}
  if(req.method==='POST'&&p==='/api/keys/admin-issue'){
   if(!process.env.BERA_ADMIN_KEY||req.headers['x-admin-key']!==process.env.BERA_ADMIN_KEY)return json(res,401,{error:'admin key required'});
   const b=await readBody(req),plan=PLANS[b.plan];
   if(!plan||plan.id==='free')return json(res,400,{error:'plan must be starter or unlimited'});
   const rec=await issueKey(plan.id,normPhone(b.phone)||b.phone||'','MANUAL-'+Date.now().toString(36).toUpperCase());
-  return json(res,200,{apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:rec.quotaPerDay||'unlimited'})}
+  return json(res,200,{apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:effectiveQuota(rec)||'unlimited'})}
  if(p==='/api/keys/admin-debug'){
   if(!process.env.BERA_ADMIN_KEY||req.headers['x-admin-key']!==process.env.BERA_ADMIN_KEY)return json(res,401,{error:'admin key required'});
   let list=[];try{const l=await blob.list({prefix:'keys/'});list=l.blobs.map(b=>b.pathname)}catch(e){list=['ERR '+e.message]}
@@ -145,8 +146,8 @@ async function keysRoute(req,res,u,p){
  if(p==='/api/keys/usage'){
   const k=req.headers['x-api-key']||u.searchParams.get('api_key')||'';
   const rec=await lookupKey(k);if(!rec)return json(res,401,{error:'invalid API key'});
-  const used=usage.get('key:'+rec.key+':'+today())||0;
-  return json(res,200,{apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:rec.quotaPerDay||'unlimited',usedToday:used,remainingToday:rec.quotaPerDay?Math.max(0,rec.quotaPerDay-used):'unlimited'})}
+  const used=usage.get('key:'+rec.key+':'+today())||0,quota=effectiveQuota(rec);
+  return json(res,200,{apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:quota||'unlimited',usedToday:used,remainingToday:quota?Math.max(0,quota-used):'unlimited'})}
  return null}
 async function movieGate(req,res,u){
  const k=req.headers['x-api-key']||u.searchParams.get('api_key')||String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
@@ -156,15 +157,15 @@ async function movieGate(req,res,u){
   if(!rec){json(res,401,{error:'invalid API key',pricing:'/pricing'});return false}
   if(rec.revoked){json(res,401,{error:'API key revoked',pricing:'/pricing'});return false}
   if(Date.now()>Date.parse(rec.expiresAt)){json(res,401,{error:'API key expired',plan:rec.plan,expiresAt:rec.expiresAt,pricing:'/pricing'});return false}
-  const c=countUsage('key:'+rec.key,rec.quotaPerDay);
+  const c=countUsage('key:'+rec.key,effectiveQuota(rec));
   res.setHeader('x-ratelimit-plan',rec.plan);res.setHeader('x-ratelimit-used',c.used);
-  if(c.quota)res.setHeader('x-ratelimit-limit',c.quota),res.setHeader('x-ratelimit-remaining',c.remaining);
+  res.setHeader('x-ratelimit-limit',c.quota||'unlimited');res.setHeader('x-ratelimit-remaining',c.quota?c.remaining:'unlimited');
   if(!c.ok){json(res,429,{error:'daily quota reached for '+rec.plan+' plan',usedToday:c.used,quotaPerDay:c.quota,pricing:'/pricing'});return false}
   return true}
  const ip=String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'anon').split(',')[0].trim();
  const c=countUsage('ip:'+ip,PLANS.free.quotaPerDay);
  res.setHeader('x-ratelimit-plan','free');res.setHeader('x-ratelimit-limit',PLANS.free.quotaPerDay);res.setHeader('x-ratelimit-used',c.used);res.setHeader('x-ratelimit-remaining',c.remaining);
- if(!c.ok){json(res,429,{error:'free daily limit reached ('+PLANS.free.quotaPerDay+'/day). Get a key: Starter KES 300/month, Unlimited KES 1000/year',pricing:'/pricing'});return false}
+ if(!c.ok){json(res,429,{error:'free daily limit reached ('+PLANS.free.quotaPerDay+'/day). Get a key: Starter KES 300/month unlimited requests, Unlimited KES 1000/year unlimited requests',pricing:'/pricing'});return false}
  return true}
 
 // ---- Bera API admin panel: /admin login, usage, keys, payments, fraud ----
@@ -268,14 +269,14 @@ async function adminRoute(req,res,u,p){
    uptimeSeconds:Math.floor(process.uptime()),note:'Usage counters persist daily to Blob; per-instance bursts are best-effort on serverless.'})}
  if(p==='/api/admin/keys'){
   const st=await loadStats();const keys=await listBlobJson('keys/');const now=Date.now();
-  return ajson(res,200,{count:keys.length,keys:keys.map(k=>({...k,status:k.revoked?'revoked':Date.parse(k.expiresAt)<=now?'expired':'active',
+  return ajson(res,200,{count:keys.length,keys:keys.map(k=>({...k,quotaPerDay:effectiveQuota(k)||'unlimited',status:k.revoked?'revoked':Date.parse(k.expiresAt)<=now?'expired':'active',
    usedToday:st.byKey[k.key]||usage.get('key:'+k.key+':'+today())||0,
    ipsToday:keyIps.get(k.key)?keyIps.get(k.key).size:0})).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))})}
  if(p==='/api/admin/keys/issue'&&req.method==='POST'){
   const b=await readBody(req),plan=PLANS[b.plan];
   if(!plan||plan.id==='free')return ajson(res,400,{error:'plan must be starter or unlimited'});
   const rec=await issueKey(plan.id,normPhone(b.phone)||b.phone||'','ADMIN-'+Date.now().toString(36).toUpperCase());
-  return ajson(res,200,{apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:rec.quotaPerDay||'unlimited'})}
+  return ajson(res,200,{apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:effectiveQuota(rec)||'unlimited'})}
  if((p==='/api/admin/keys/revoke'||p==='/api/admin/keys/reactivate')&&req.method==='POST'){
   const b=await readBody(req),key=String(b.key||'').trim().toUpperCase();
   const rec=await blobGetJson('keys/'+keyHash(key)+'.json');
