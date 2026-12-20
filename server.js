@@ -7,7 +7,10 @@ const PORT = process.env.PORT || 8095;
 const PUB = path.join(__dirname, 'public');
 const MIME = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.png':'image/png', '.svg':'image/svg+xml', '.ico':'image/x-icon' };
 
+const jsonCache=new Map();
 async function proxyJson(res, url, opts, retries=0) {
+  const cacheable=!opts||!opts.method||opts.method==='GET';
+  if(cacheable&&jsonCache.has(url)){const c=jsonCache.get(url);if(Date.now()-c.t<600000){res.writeHead(200,{'content-type':'application/json','x-bera-cache':'hit'});return res.end(c.body);}}
   try {
     const r = await fetch(url, { ...opts, signal: AbortSignal.timeout(opts&&opts.timeoutMs||60000), headers:{'user-agent':'BeraSongs/1.0', ...(opts&&opts.headers||{})} });
     const text = await r.text();
@@ -21,8 +24,10 @@ async function proxyJson(res, url, opts, retries=0) {
     if((r.status===429||/429/.test(String(data.error||''))) && retries>0){ await new Promise(s=>setTimeout(s,8000)); return proxyJson(res,url,opts,retries-1); }
     if(r.status===429||/429/.test(String(data.error||''))){ res.writeHead(429,{'content-type':'application/json'}); return res.end(JSON.stringify({success:false,error:'OCR busy right now — wait 1 minute and upload again'})); }
     if(data&&typeof data==='object'){delete data.provider;delete data.creator;delete data.developer;delete data.owner;}
+    const body=JSON.stringify(data);
+    if(cacheable&&r.status===200)jsonCache.set(url,{t:Date.now(),body});
     res.writeHead(r.status, {'content-type':'application/json'});
-    res.end(JSON.stringify(data));
+    res.end(body);
   } catch(e){
     if(retries>0){ await new Promise(s=>setTimeout(s,3000)); return proxyJson(res,url,opts,retries-1); }
     res.writeHead(502,{'content-type':'application/json'}); res.end(JSON.stringify({success:false,error:String(e.message||e)}));
@@ -46,19 +51,17 @@ async function cachedStream(req,res,url,cacheKey,type,downloadName){
   const file=path.join(CACHE,cacheKey.replace(/[^\w.-]/g,'_'));
   if(fs.existsSync(file)&&fs.statSync(file).size>10000)return serveFile(req,res,file,type,downloadName);
   try{
-    if(!inflight.has(cacheKey)){
-      inflight.set(cacheKey,(async()=>{
-        const r=await fetch(url,{headers:{'user-agent':'BeraSongs/1.0'},signal:AbortSignal.timeout(180000)});
-        if(!r.ok||!r.body)throw new Error('upstream '+r.status);
-        const tmp=file+'.part';const ws=fs.createWriteStream(tmp);
-        const {Readable}=require('stream');
-        await new Promise((ok,bad)=>{Readable.fromWeb(r.body).pipe(ws);ws.on('finish',ok);ws.on('error',bad);});
-        if(fs.statSync(tmp).size<10000)throw new Error('empty file');
-        fs.renameSync(tmp,file);
-      })().finally(()=>inflight.delete(cacheKey)));
-    }
-    await inflight.get(cacheKey);
-    return serveFile(req,res,file,type,downloadName);
+    const r=await fetch(url,{headers:{'user-agent':'BeraSongs/1.0'},signal:AbortSignal.timeout(180000)});
+    if(!r.ok||!r.body)throw new Error('upstream '+r.status);
+    const h={'content-type':type,'accept-ranges':'bytes','cache-control':'public, max-age=86400'};
+    if(downloadName)h['content-disposition']=`attachment; filename="${safeName(downloadName)}"`;
+    const cl=r.headers.get('content-length'); if(cl)h['content-length']=cl;
+    res.writeHead(200,h);
+    const tmp=file+'.part';const ws=fs.createWriteStream(tmp);
+    const {Readable}=require('stream');const src=Readable.fromWeb(r.body);
+    src.pipe(ws);src.pipe(res);
+    ws.on('finish',()=>{try{if(fs.statSync(tmp).size>10000)fs.renameSync(tmp,file);else fs.unlinkSync(tmp);}catch(e){}});
+    src.on('error',()=>{try{ws.destroy();fs.unlinkSync(tmp);}catch(e){}});
   }catch(e){ if(!res.headersSent){res.writeHead(502,{'content-type':'application/json'});res.end(JSON.stringify({success:false,error:'Stream busy, try again'}));} }
 }
 async function proxyStream(req,res,url,downloadName){
@@ -78,6 +81,18 @@ const enc=encodeURIComponent;
 
 const server=http.createServer(async(req,res)=>{
   const u=new URL(req.url,'http://x'); const p=u.pathname;
+  res.setHeader('access-control-allow-origin','*');
+  res.setHeader('access-control-allow-headers','content-type,range');
+  res.setHeader('access-control-expose-headers','content-length,content-range,content-disposition');
+  if(req.method==='OPTIONS'){res.writeHead(204);return res.end();}
+  if(p.startsWith('/api/prewarm/')){const id=p.split('/').pop();
+    // fire-and-forget cache fill so tap-to-play is instant
+    fetch(`https://ytm.xcasper.tech/api/download/${enc(id)}`,{headers:{'user-agent':'BeraSongs/1.0'},signal:AbortSignal.timeout(180000)})
+     .then(async r=>{if(!r.ok||!r.body)return;const file=path.join(CACHE,(id+'.mp3').replace(/[^\w.-]/g,'_'));
+       if(fs.existsSync(file))return;const tmp=file+'.part';const ws=fs.createWriteStream(tmp);
+       const {Readable}=require('stream');Readable.fromWeb(r.body).pipe(ws);
+       ws.on('finish',()=>{try{if(fs.statSync(tmp).size>10000)fs.renameSync(tmp,file);}catch(e){}});}).catch(()=>{});
+    res.writeHead(202,{'content-type':'application/json'});return res.end(JSON.stringify({success:true,prewarming:id}));}
   try{
     if(p==='/api/health')return proxyJson(res,'https://ytm.xcasper.tech/api/health');
     if(p==='/api/music/search')return proxyJson(res,`https://ytm.xcasper.tech/api/search?q=${enc(u.searchParams.get('q')||'')}`);

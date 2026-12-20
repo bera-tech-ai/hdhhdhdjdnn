@@ -123,6 +123,10 @@ body{background:#000}
 .sheet{position:fixed;left:8px;right:8px;bottom:70px;z-index:65;background:#282828;border-radius:14px;padding:10px;box-shadow:0 20px 60px rgba(0,0,0,.7)}
 .sheet button{display:flex;gap:14px;align-items:center;width:100%;background:none;border:0;color:#fff;padding:14px;font-size:16px;font-weight:700;text-align:left;border-radius:10px}
 .sheet button:hover{background:#3a3a3a}
+.skel{height:64px;border-radius:10px;margin:10px 0;background:linear-gradient(90deg,#181818,#282828,#181818);background-size:200% 100%;animation:shim 1.2s infinite}@keyframes shim{to{background-position:-200% 0}}
+@media(hover:none){.playfab{opacity:1;transform:none}}
+.nplyrics{background:rgba(0,0,0,.35);border-radius:12px;padding:18px;margin:18px auto;max-width:460px;cursor:pointer}
+.nplyrics .lyrline{font-size:20px}
 </style></head><body>
 <div id="app">
  <aside id="side">
@@ -172,6 +176,16 @@ body{background:#000}
 <div id="nowplaying" class="hidden"></div><div id="videoscreen" class="hidden"></div><div id="createsheet" class="hidden"></div><div id="menu" class="hidden"></div><div id="toast" class="hidden"></div>
 <audio id="audio" preload="auto"></audio>
 <script>
+// Bera Songs bundled-app bootstrap: UI ships inside APK, API goes to server.
+window.BERA_SERVER=(window.BeraAndroid&&BeraAndroid.serverUrl&&BeraAndroid.serverUrl())||localStorage.getItem('beraServer')||(location.protocol==='file:'||location.hostname==='appassets.androidplatform.net'?'https://observed-tribunal-antibodies-daisy.trycloudflare.com':'');
+window.apiUrl=u=>typeof u==='string'&&u.startsWith('/api/')?window.BERA_SERVER+u:u;
+(function(){const f=window.fetch.bind(window);window.fetch=(u,o)=>f(window.apiUrl(u),o);
+ const d=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src');
+ if(d&&d.set)Object.defineProperty(HTMLMediaElement.prototype,'src',{get:d.get,set:function(v){d.set.call(this,window.apiUrl(v));},configurable:true});
+ document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href^="/api/"]');if(a)a.href=window.apiUrl(a.getAttribute('href'));},true);
+})();
+</script>
+<script>
 function hiRes(u){if(!u)return u;return u.replace(/\/(hqdefault|mqdefault|sddefault)\.jpg/,'/maxresdefault.jpg').replace(/=w\d+-h\d+[^&]*/,'=w1080-h1080').replace(/=s\d+[^&]*/,'=s1080');}
 function imgFallback(el){if(el.dataset.fb)return;el.dataset.fb=1;el.src=el.src.replace('maxresdefault','hqdefault');}
 
@@ -182,10 +196,17 @@ let liked=store.get('beraLiked',[]), playlists=store.get('beraPlaylists',[]), re
 let queue=[], qIndex=-1, shuffle=false, repeat=0, historyStack=[], currentView='home';
 const audio=$('audio'); audio.volume=.9;
 function toast(m){const t=$('toast');t.textContent=m;t.classList.remove('hidden');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.add('hidden'),2600);}
-async function jget(u,timeoutMs=60000){const c=new AbortController();const h=setTimeout(()=>c.abort(),timeoutMs);
+const _jc={};
+async function jget(u,timeoutMs=60000){
+ const cacheable=/\/(home|charts|moods|explore|new-releases|search|suggestions|artist|album|playlist|synced-lyrics|lyrics)/.test(u);
+ if(cacheable){try{const c=JSON.parse(localStorage.getItem('jc:'+u)||'null');if(c&&Date.now()-c.t<600000)return c.d;_jc[u]=c&&c.d;}catch(e){}}
+ const c=new AbortController();const h=setTimeout(()=>c.abort(),timeoutMs);
  try{const r=await fetch(u,{signal:c.signal});const d=await r.json().catch(()=>({}));
-  if(!r.ok||d.success===false)throw new Error(d.error||('HTTP '+r.status));return d;}
- catch(e){throw new Error(e.name==='AbortError'?'Took too long — check connection and retry':(e.message==='Failed to fetch'?'Connection lost — reopen the latest link and retry':e.message));}
+  if(!r.ok||d.success===false)throw new Error(d.error||('HTTP '+r.status));
+  if(cacheable){try{localStorage.setItem('jc:'+u,JSON.stringify({t:Date.now(),d}));}catch(e){}}
+  return d;}
+ catch(e){if(_jc[u])return _jc[u];
+  throw new Error(e.name==='AbortError'?'Took too long — check connection and retry':(e.message==='Failed to fetch'?'Server unreachable — check VPS/tunnel, UI still works offline':e.message));}
  finally{clearTimeout(h);}}
 function normSong(s){if(!s)return null;const id=s.videoId||(s.type==='song'?s.id:null);if(!id)return null;
  return {id,title:s.title||'Song',artist:(s.artists&&s.artists.map(a=>a.name||a).join(', '))||s.artist||s.channel||s.subtitle||'',artistId:(s.artists&&s.artists[0]&&s.artists[0].id)||'',thumbnail:s.thumbnail||'',duration:s.duration||'',album:s.album||''};}
@@ -235,7 +256,7 @@ async function viewHome(){
   <div class="chips" style="margin-bottom:16px"><button class="chip" onclick="show('home')">All</button>
   <button class="chip" onclick="homeSection('charts')">Charts</button><button class="chip" onclick="homeSection('new')">New releases</button>
   <button class="chip" onclick="homeSection('moods')">Moods</button><button class="chip" onclick="show('image')">Image List</button></div>
-  <div class="quick">${quick}</div>${djCardHTML()}<div id="homebody"><p class="muted" style="margin-top:24px"><span class="spin">◌</span> Loading your music…</p></div></div>`);
+  <h2>Jump back in</h2><div class="quick">${quick}</div>${djCardHTML()}<div id="homebody">${'<div class="skel"></div>'.repeat(6)}</div></div>`);
  try{const [home,charts]=await Promise.allSettled([jget('/api/music/home'),jget('/api/music/charts')]);
   let html='';
   if(charts.status==='fulfilled')html+=(charts.value.shelves||[]).slice(0,2).map(shelfHTML).join('');
@@ -258,7 +279,7 @@ async function viewSearch(q){
 async function doSearch(q){const body=$('searchbody')||$('content');
  try{const d=await jget('/api/music/search?q='+encodeURIComponent(q));
   const all=[...(d.topResult?[d.topResult]:[]),...(d.results||[])];
-  const songs=songsFrom(all);const artists=all.filter(i=>i.type==='artist'||i.type==='page');
+  const songs=songsFrom(all);songs.slice(0,3).forEach(x=>fetch('/api/prewarm/'+x.id).catch(()=>{}));const artists=all.filter(i=>i.type==='artist'||i.type==='page');
   const albums=all.filter(i=>i.type==='album');const pls=all.filter(i=>i.type==='playlist');
   let html='';
   if(artists.length)html+=`<h2>Artists</h2><div class="shelf">${artists.map(cardHTML).join('')}</div>`;
@@ -325,7 +346,7 @@ function playCurrent(){const s=queue[qIndex];if(!s)return;
  toast('▶ '+s.title+' — loading…');
  audio.src=`/api/stream/${s.id}`;
  audio.play().catch(()=>{});
- const nx=queue[qIndex+1];if(nx)setTimeout(()=>{fetch('/api/stream/'+nx.id,{headers:{Range:'bytes=0-1'}}).catch(()=>{});},4000);
+ const nx=queue[qIndex+1];if(nx)setTimeout(()=>{fetch('/api/prewarm/'+nx.id).catch(()=>{});},4000);
  recent=[s,...recent.filter(x=>x.id!==s.id)].slice(0,30);store.set('beraRecent',recent);
  if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:s.title,artist:s.artist,artwork:s.thumbnail?[{src:s.thumbnail}]:[]});
   navigator.mediaSession.setActionHandler('play',()=>audio.play());navigator.mediaSession.setActionHandler('pause',()=>audio.pause());
@@ -403,7 +424,7 @@ async function downloadSong(s,fmt){
  const ext=fmt==='mp4'?'mp4':'mp3';
  const url=(fmt==='mp4'?`/api/download/${s.id}?format=mp4`:(quality()==='320'?`/api/video/download/${s.id}?format=mp3&bitrate=320`:`/api/download/${s.id}`))+'&title='+encodeURIComponent(s.artist?s.artist+' - '+s.title:s.title);
  record(s.title,url);
- if(window.BeraAndroid&&BeraAndroid.download){BeraAndroid.download(new URL(url,location.href).href,(s.title||'song')+'.'+ext);toast('⬇ Downloading '+s.title+' — check notification');return;}
+ if(window.BeraAndroid&&BeraAndroid.download){BeraAndroid.download(window.apiUrl(url),(s.title||'song')+'.'+ext);toast('⬇ Downloading '+s.title+' — check notification');return;}
  toast('⬇ Preparing '+s.title+'…');
  try{const r=await fetch(url);if(!r.ok)throw new Error('HTTP '+r.status);
   const total=+r.headers.get('content-length')||0;const reader=r.body.getReader();const chunks=[];let got=0;
@@ -689,8 +710,14 @@ function openNowPlaying(){const s=queue[qIndex];if(!s){toast('Play a song first'
    <button class="ghostbtn" onclick="$('nowplaying').classList.add('hidden');toggleLyrics()">🎤 Lyrics</button>
    <button class="ghostbtn" onclick="downloadCurrent()">⬇ Download</button>
    <button class="ghostbtn" onclick="startRadio(queue[qIndex])">📻 Radio</button>
-   <button class="ghostbtn" onclick="$('nowplaying').classList.add('hidden');toggleQueue()">☰ Queue</button></div></div>`;
+   <button class="ghostbtn" onclick="$('nowplaying').classList.add('hidden');toggleQueue()">☰ Queue</button></div>
+  <div class="nplyrics" onclick="$('nowplaying').classList.add('hidden');toggleLyrics()"><b>🎤 Lyrics</b><div id="nplyrbody"><p class="muted">Loading synced lyrics… tap to open full lyrics</p></div></div></div>`;
+ loadNpLyrics(s);
  const sk=$('npseek');sk.oninput=()=>{if(audio.duration)audio.currentTime=sk.value/1000*audio.duration;};}
+async function loadNpLyrics(s){try{const d=await jget('/api/synced-lyrics?title='+encodeURIComponent(s.title)+'&artist='+encodeURIComponent(s.artist||''),30000);
+ const lines=(d.result&&d.result.lines)||[];const b=$('nplyrbody');if(!b)return;
+ if(lines.length){lyrLines=lines;lyrSongId=s.id;b.innerHTML=lines.slice(0,6).map(l=>`<div class="lyrline">${esc(l.text)}</div>`).join('')+'<p class="muted small">Tap for full synced lyrics</p>';}
+ else b.innerHTML='<p class="muted">Tap to load lyrics</p>';}catch(e){const b=$('nplyrbody');if(b)b.innerHTML='<p class="muted">Tap to load lyrics</p>';}}
 setInterval(()=>{const sk=$('npseek');if(sk&&audio.duration){sk.value=Math.round(audio.currentTime/audio.duration*1000);
  $('npcur').textContent=fmt(audio.currentTime);$('npdur').textContent=fmt(audio.duration);}},500);
 // Video screen
@@ -720,7 +747,7 @@ function switchToAudio(){const v=curVideo;closeVideo();
  const s={id:v.id,title:v.title,artist:v.channel||'',thumbnail:v.thumbnail||''};reg([s]);playSingle(v.id);}
 function downloadVideo(){const v=curVideo;const url=`/api/video/download/${v.id}?format=mp4&quality=${v.quality||720}&title=${encodeURIComponent(v.title)}`;
  record(v.title,url);
- if(window.BeraAndroid&&BeraAndroid.download)BeraAndroid.download(new URL(url,location.href).href,v.title+'.mp4');
+ if(window.BeraAndroid&&BeraAndroid.download)BeraAndroid.download(window.apiUrl(url),v.title+'.mp4');
  else location.href=url;djRemind('Video download started.');}
 async function videoLyrics(){$('vlyr').innerHTML='<p class="muted">Loading lyrics…</p>';
  try{const d=await jget('/api/synced-lyrics?title='+encodeURIComponent(curVideo.title)+'&artist='+encodeURIComponent(curVideo.channel||''),30000);

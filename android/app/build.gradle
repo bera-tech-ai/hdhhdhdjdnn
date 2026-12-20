@@ -2,9 +2,16 @@ apply plugin: 'com.android.application'
 android{
  namespace 'space.beratech.berasongs'
  compileSdk 34
- defaultConfig{applicationId 'space.beratech.berasongs';minSdk 24;targetSdk 34;versionCode 3;versionName '1.2.0'}
+ defaultConfig{applicationId 'space.beratech.berasongs';minSdk 24;targetSdk 34;versionCode 4;versionName '1.3.0'}
  buildTypes{release{minifyEnabled false}}
  compileOptions{sourceCompatibility JavaVersion.VERSION_17;targetCompatibility JavaVersion.VERSION_17}
 }
 
 android{lint{checkReleaseBuilds false;abortOnError false}}
+
+// Bundle latest web UI into APK assets on every build
+tasks.register('copyWebUi', Copy) {
+  from '../../public/index.html'
+  into 'src/main/assets'
+}
+preBuild.dependsOn copyWebUi

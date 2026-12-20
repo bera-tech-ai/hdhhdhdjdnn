@@ -29,7 +29,10 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(true);
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
-        s.setUserAgentString(s.getUserAgentString() + " BeraSongs/1.2");
+        s.setUserAgentString(s.getUserAgentString() + " BeraSongs/1.3");
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        s.setAllowFileAccessFromFileURLs(true);
+        s.setAllowUniversalAccessFromFileURLs(true);
         web.addJavascriptInterface(new Bridge(), "BeraAndroid");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
@@ -56,12 +59,12 @@ public class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String url = r.getUrl().toString();
                 String server = serverUrl();
-                if (url.startsWith(server) || url.contains("/api/stream/") || url.contains("/api/video/download/") || url.contains("/api/audiomack/download/")) return false;
+                if (url.startsWith("file:") || url.startsWith(server) || url.contains("/api/stream/") || url.contains("/api/video/download/") || url.contains("/api/audiomack/download/")) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) {}
                 return true;
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (r.isForMainFrame()) showServerDialog("Could not reach Bera Songs server. Check the server address:");
+                if (r.isForMainFrame()) Toast.makeText(MainActivity.this,"UI load error",Toast.LENGTH_SHORT).show();
             }
         });
         web.setDownloadListener((url, ua, cd, mime, len) -> {
@@ -85,11 +88,15 @@ public class MainActivity extends Activity {
         bp.gravity = Gravity.TOP;
         root.addView(bar, bp);
         setContentView(root);
-        if (b != null) web.restoreState(b); else web.loadUrl(serverUrl());
+        web.loadUrl("file:///android_asset/index.html"); // UI bundled in APK; API calls go to serverUrl()
         try { startService(new Intent(this, PlaybackService.class)); } catch (Exception ignored) {}
     }
 
     public class Bridge {
+        @JavascriptInterface public String serverUrl() { return MainActivity.this.serverUrl(); }
+        @JavascriptInterface public void setServer(String u) {
+            getSharedPreferences("bera", MODE_PRIVATE).edit().putString("server", u).apply();
+        }
         @JavascriptInterface public void download(String url, String filename) {
             runOnUiThread(() -> {
                 try {
@@ -126,7 +133,7 @@ public class MainActivity extends Activity {
                 String u = input.getText().toString().trim().replaceAll("/+$", "");
                 if (!u.startsWith("http")) u = "https://" + u;
                 getSharedPreferences("bera", MODE_PRIVATE).edit().putString("server", u).apply();
-                web.loadUrl(u);
+                web.loadUrl("file:///android_asset/index.html");
             })
             .setNegativeButton("Cancel", null)
             .show();
@@ -154,7 +161,7 @@ public class MainActivity extends Activity {
     }
     @Override public boolean onOptionsItemSelected(MenuItem i) {
         if (i.getItemId() == 1) showServerDialog("Bera Songs server address:");
-        else if (i.getItemId() == 2) web.reload();
+        else if (i.getItemId() == 2) web.loadUrl("file:///android_asset/index.html");
         return true;
     }
     @Override public void onBackPressed() {
