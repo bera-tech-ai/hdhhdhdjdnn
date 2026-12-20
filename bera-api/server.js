@@ -2,7 +2,7 @@ const http=require('http'),fs=require('fs'),path=require('path');
 let blob=null;try{if(process.env.BLOB_READ_WRITE_TOKEN)blob=require('@vercel/blob')}catch(e){}
 const enc=encodeURIComponent,cache=new Map();
 const UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36';
-function json(res,code,obj){const b=JSON.stringify({provider:'BERA TECH',creator:'Bruce Bera',success:code<400,...obj},null,2);res.writeHead(code,{'content-type':'application/json','access-control-allow-origin':'*','cache-control':code<400?'public, s-maxage=300':'no-store','access-control-expose-headers':'x-ratelimit-plan,x-ratelimit-limit,x-ratelimit-remaining,x-ratelimit-used,x-bera-pricing'});res.end(b)}
+function json(res,code,obj){const b=JSON.stringify({provider:'BERA TECH',creator:'Bruce Bera',success:code<400,...obj},null,2);res.writeHead(code,{'content-type':'application/json','access-control-allow-origin':'*','cache-control':(code<400&&!res.__auth)?'public, s-maxage=300':'private, no-store','vary':'x-api-key, authorization','access-control-expose-headers':'x-ratelimit-plan,x-ratelimit-limit,x-ratelimit-remaining,x-ratelimit-used,x-bera-pricing'});res.end(b)}
 async function cached(key,ttl,fn){const c=cache.get(key);if(c&&Date.now()-c.t<ttl)return c.v;const v=await fn();cache.set(key,{t:Date.now(),v});return v}
 async function innertube(endpoint,body,music=true){
  const host=music?'music.youtube.com':'www.youtube.com';
@@ -67,7 +67,7 @@ async function streamAudio(req,res,id,download,title,artist){
 
 const bcrypto=require('crypto');
 async function getJson(url,opts={}){const r=await fetch(url,{headers:{'user-agent':UA,accept:'application/json',...(opts.headers||{})},signal:AbortSignal.timeout(opts.timeout||20000),method:opts.method||'GET',body:opts.body});const t=await r.text();let d;try{d=JSON.parse(t)}catch(e){d={raw:t.slice(0,500)}}if(!r.ok)throw new Error('upstream HTTP '+r.status+' '+String(d.error||d.message||'').slice(0,120));return d}
-async function proxyBinary(res,url,ctype,filename,opts={}){const r=await fetch(url,{headers:{'user-agent':UA,...(opts.headers||{}),...(opts.referer?{referer:opts.referer}:{}),...(opts.range?{range:opts.range}:{})},signal:AbortSignal.timeout(opts.timeout||55000)});if(!r.ok&&r.status!==206)throw new Error('upstream HTTP '+r.status);res.writeHead(r.status===206?206:200,{'content-type':ctype||r.headers.get('content-type')||'application/octet-stream','access-control-allow-origin':'*','accept-ranges':'bytes',...(r.headers.get('content-length')?{'content-length':r.headers.get('content-length')}:{}),...(r.headers.get('content-range')?{'content-range':r.headers.get('content-range')}:{}),...(filename?{'content-disposition':`${opts.inline?'inline':'attachment'}; filename="${filename.replace(/[^\x20-\x7e]/g,'')}"; filename*=UTF-8''${enc(filename)}`}:{})});for await(const ch of r.body)res.write(ch);res.end()}
+async function proxyBinary(res,url,ctype,filename,opts={}){const r=await fetch(url,{headers:{'user-agent':UA,...(opts.headers||{}),...(opts.referer?{referer:opts.referer}:{}),...(opts.range?{range:opts.range}:{})},signal:AbortSignal.timeout(opts.timeout||55000)});if(!r.ok&&r.status!==206)throw new Error('upstream HTTP '+r.status);res.writeHead(r.status===206?206:200,{'content-type':ctype||r.headers.get('content-type')||'application/octet-stream','access-control-allow-origin':'*','cache-control':'private, no-store','accept-ranges':'bytes',...(r.headers.get('content-length')?{'content-length':r.headers.get('content-length')}:{}),...(r.headers.get('content-range')?{'content-range':r.headers.get('content-range')}:{}),...(filename?{'content-disposition':`${opts.inline?'inline':'attachment'}; filename="${filename.replace(/[^\x20-\x7e]/g,'')}"; filename*=UTF-8''${enc(filename)}`}:{})});for await(const ch of r.body)res.write(ch);res.end()}
 function stripTags(x){return String(x||'').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").trim()}
 
 // ---- Bera API keys: short BERA-XXXXXX, PayHero M-Pesa, quota gate on /api/movies/* ----
@@ -687,7 +687,9 @@ async function adminRoute(req,res,u,p){
 
 async function handler(req,res){
  const u=new URL(req.url,'http://x');let p=u.pathname;if(u.searchParams.get('__path')){const pp=u.searchParams.get('__path');p=pp==='playground'?'/playground':'/api/'+pp;u.searchParams.delete('__path')}
- res.setHeader('access-control-allow-origin','*');res.setHeader('access-control-allow-headers','content-type,range,x-api-key,authorization,x-admin-key');logRequest(req,res,p,u);
+ res.setHeader('access-control-allow-origin','*');res.setHeader('access-control-allow-headers','content-type,range,x-api-key,authorization,x-admin-key');
+ if(p.startsWith('/api/movies')||p.startsWith('/api/tryit')||p.startsWith('/api/keys')||p.startsWith('/api/account'))res.__auth=true;
+ logRequest(req,res,p,u);
  if(req.method==='OPTIONS'){res.writeHead(204);return res.end()}
  try{
   if(p==='/'||p==='/index.html'||p==='/playground'){res.writeHead(200,{'content-type':'text/html'});return res.end(fs.readFileSync(path.join(__dirname,'public','index.html')))}
@@ -983,7 +985,7 @@ async function handler(req,res){
    let start=0,end=Infinity;
    const rm=range&&String(range).match(/bytes=(\d+)-(\d*)/);
    if(rm){start=+rm[1];if(rm[2])end=+rm[2]}
-   res.writeHead(rm?206:200,{'content-type':'video/mp4','accept-ranges':'bytes','access-control-allow-origin':'*','x-bera-source':'hls-proxy','x-bera-server':String(server||''),'content-disposition':`${inline?'inline':'attachment'}; filename="${r.name.replace(/[^\x20-\x7e]/g,'')}"; filename*=UTF-8''${enc(r.name)}`,...(rm?{'content-range':`bytes ${start}-${end===Infinity?start:end}/*`}:{}),...(end!==Infinity?{'content-length':String(end-start+1)}:{})});
+   res.writeHead(rm?206:200,{'content-type':'video/mp4','cache-control':'private, no-store','accept-ranges':'bytes','access-control-allow-origin':'*','x-bera-source':'hls-proxy','x-bera-server':String(server||''),'content-disposition':`${inline?'inline':'attachment'}; filename="${r.name.replace(/[^\x20-\x7e]/g,'')}"; filename*=UTF-8''${enc(r.name)}`,...(rm?{'content-range':`bytes ${start}-${end===Infinity?start:end}/*`}:{}),...(end!==Infinity?{'content-length':String(end-start+1)}:{})});
    // Parallel segment prefetch (window 8), ordered writes, Range skip/limit
    let pos=0,idx=0;const inflight=new Map();
    const launch=i=>{if(i<segs.length&&!inflight.has(i))inflight.set(i,i===0?Promise.resolve(firstSeg):segFetch(i).catch(e=>({__err:e})))};
