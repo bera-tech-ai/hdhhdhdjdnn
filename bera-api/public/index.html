@@ -38,7 +38,7 @@ footer{color:#777;text-align:center;padding:44px 24px;border-top:1px solid #1c1c
 <header>
 <div class="kicker">BERA TECH · FREE APIS FOR EVERYONE</div>
 <h1>BERA <span>API</span></h1>
-<p class="sub">Music catalogue, synced lyrics, streaming &amp; downloads, video search, AI chat and OCR — one free API. No API key, no sign-up, CORS open.</p>
+<p class="sub">Music, video, lyrics, downloaders, AI, OCR, search, tools and fun — one free API. No API key, no sign-up, CORS open.</p>
 <div class="pills"><span class="pill">No key</span><span class="pill">CORS open</span><span class="pill">JSON</span><span class="pill">By Bruce Bera</span></div>
 <input class="search" id="q" type="search" placeholder="Search endpoints… e.g. lyrics, download, charts">
 <div class="stats"><div class="stat"><b id="nEps">–</b><span>Endpoints</span></div><div class="stat"><b id="nCats">–</b><span>Categories</span></div><div class="stat"><b>Free</b><span>No sign-up</span></div><div class="stat"><b id="health">…</b><span>API status</span></div></div>
@@ -47,31 +47,79 @@ footer{color:#777;text-align:center;padding:44px 24px;border-top:1px solid #1c1c
 <footer>© Bera Tech — Bruce Bera · BERA API</footer>
 <script>
 const CATS=[
-{name:'Music',icon:'🎵',desc:'Songs, artists, albums, playlists, charts and discovery.',eps:[
+{name:'Music',icon:'🎵',desc:'Songs, artists, albums, playlists, charts, radio and discovery.',eps:[
 ['GET','Music Search','/api/music/search?q=lucid+dreams','Search songs, artists, albums and playlists.'],
-['GET','Search Suggestions','/api/music/suggestions?q=lucid','Live search suggestions as you type.'],
+['GET','Search Suggestions','/api/music/suggestions?q=lucid','Live search suggestions.'],
 ['GET','Home Shelves','/api/music/home','Home shelves and recommendations.'],
 ['GET','Charts','/api/music/charts','Top songs and chart shelves.'],
+['GET','Trending','/api/music/trending','Trending tracks list.'],
 ['GET','Explore','/api/music/explore','Explore new music.'],
 ['GET','New Releases','/api/music/new-releases','Latest albums and singles.'],
 ['GET','Moods & Genres','/api/music/moods','Moods and genre categories.'],
+['GET','Radio / Next','/api/music/radio/mzB1VGEGcSU','Radio queue from a song.'],
 ['GET','Artist','/api/music/artist/UCbn0GRdgsQtl9hlV-IqxFGg','Artist page by browse ID.'],
-['GET','Album','/api/music/album/MPREb_example','Album by browse ID.'],
-['GET','Playlist','/api/music/playlist/VLPL_example','Playlist by browse ID.']]},
-{name:'Video',icon:'🎬',desc:'Video search with thumbnails and durations.',eps:[
-['GET','Video Search','/api/video/search?q=juice+wrld','Search videos by keyword.']]},
-{name:'Lyrics',icon:'🎤',desc:'Synced, line-by-line lyrics with timestamps.',eps:[
-['GET','Synced Lyrics','/api/lyrics?title=Lucid+Dreams&artist=Juice+WRLD','Synced lyrics lines with time in seconds, plus plain text.']]},
-{name:'Downloaders',icon:'⬇️',desc:'Stream and download MP3 audio. Downloads save as Artist - Title.mp3.',eps:[
+['GET','Deezer Search','/api/deezer/search?q=juice+wrld','Deezer catalogue with 30s previews.'],
+['GET','Deezer Chart','/api/deezer/chart','Deezer top tracks.'],
+['GET','iTunes Search','/api/itunes/search?q=juice+wrld','Apple catalogue with previews.']]},
+{name:'Video',icon:'🎬',desc:'Video search, info and MP4 downloads in qualities.',eps:[
+['GET','Video Search','/api/video/search?q=juice+wrld','Search videos.'],
+['GET','Video Trending','/api/video/trending','Trending videos.'],
+['GET','Video Info','/api/video/info/mzB1VGEGcSU','Title, artist, thumbnail, qualities.'],
+['GET','Download MP4 720p','/api/video/download/mzB1VGEGcSU?quality=720','MP4 download. Qualities 144-1080.'],
+['GET','Download MP4 360p','/api/video/download/mzB1VGEGcSU?quality=360','Smaller MP4 download.']]},
+{name:'Lyrics',icon:'🎤',desc:'Synced and plain lyrics.',eps:[
+['GET','Lyrics (both)','/api/lyrics?title=Lucid+Dreams&artist=Juice+WRLD','Synced lines plus plain text.'],
+['GET','Synced Lyrics','/api/lyrics/synced?title=Lucid+Dreams&artist=Juice+WRLD','Timestamped lines only.'],
+['GET','Plain Lyrics','/api/lyrics/plain?title=Lucid+Dreams&artist=Juice+WRLD','Plain text only.'],
+['GET','Lyrics Search','/api/lyrics/search?title=Lucid+Dreams&artist=Juice+WRLD','Find lyric matches.']]},
+{name:'Downloaders',icon:'⬇️',desc:'MP3, TikTok, Instagram, Facebook, Audiomack, Spotify info.',eps:[
 ['GET','Stream MP3','/api/stream/mzB1VGEGcSU','Stream audio by video ID.'],
-['GET','Download MP3','/api/download/mzB1VGEGcSU','Download MP3 — filename is Artist - Title automatically.'],
-['GET','Download (custom name)','/api/download/mzB1VGEGcSU?title=Lucid+Dreams&artist=Juice+WRLD','Override the filename with ?title= and ?artist=.']]},
-{name:'AI',icon:'🤖',desc:'AI chat, free with no key.',eps:[
-['GET','AI Chat','/api/ai/chat?q=Hello','Ask the AI anything with ?q=.']]},
-{name:'OCR',icon:'📷',desc:'Read text from images — song lists, screenshots, documents.',eps:[
-['POST','OCR Extract','/api/ocr','JSON body {"image":"data:image/jpeg;base64,..."} returns extracted text.']]},
-{name:'Tools',icon:'🛠️',desc:'Status and utilities.',eps:[
-['GET','Health','/api/health','API status and uptime.']]}
+['GET','Download MP3','/api/download/mzB1VGEGcSU','Saves as Artist - Title.mp3.'],
+['GET','TikTok Download','/api/download/tiktok?url=https://www.tiktok.com/@tiktok/video/7106594312292453675','No-watermark video + audio links.'],
+['GET','Instagram Download','/api/download/instagram?url=https://www.instagram.com/reel/EXAMPLE/','Reel/post media links.'],
+['GET','Facebook Download','/api/download/facebook?url=https://www.facebook.com/watch/?v=123','Facebook video links.'],
+['GET','Audiomack Search','/api/audiomack/search?q=juice+wrld','Search Audiomack.'],
+['GET','Spotify Info','/api/spotify/info?url=https://open.spotify.com/track/285pBltuF7vW8TeWk8hdRR','Spotify track title + embed.']]},
+{name:'AI',icon:'🤖',desc:'AI chat and image generation, free.',eps:[
+['GET','AI Chat','/api/ai/chat?q=Hello','Ask anything with ?q=.'],
+['GET','AI Models','/api/ai/models','Available AI models.'],
+['GET','AI Image','/api/ai/image?prompt=bera+tech+logo','Generate an image from a prompt.']]},
+{name:'OCR',icon:'📷',desc:'Read text from images.',eps:[
+['POST','OCR Extract','/api/ocr','JSON {"image":"data:image/jpeg;base64,..."} returns text.']]},
+{name:'Search',icon:'🔎',desc:'Web, images, wiki and instant answers.',eps:[
+['GET','Web Search','/api/search/web?q=juice+wrld','Web results with snippets.'],
+['GET','Image Search','/api/search/images?q=juice+wrld','Image URLs.'],
+['GET','Wikipedia','/api/search/wiki?q=Juice+Wrld','Summary and thumbnail.'],
+['GET','Instant Answer','/api/search/instant?q=juice+wrld','Instant abstract answer.'],
+['GET','News Top','/api/news/top','Top tech news stories.']]},
+{name:'Tools',icon:'🛠️',desc:'QR, weather, translate, currency and utilities.',eps:[
+['GET','Health','/api/health','API status.'],
+['GET','QR Code','/api/tools/qr?data=BERA+TECH','QR code PNG.'],
+['GET','Shorten URL','/api/tools/shorten?url=https://bera-api.vercel.app','Short link.'],
+['GET','Weather','/api/tools/weather?city=Nairobi','Current weather by city.'],
+['GET','Translate','/api/tools/translate?text=hello+friend&to=sw','Translate text.'],
+['GET','Currency','/api/tools/currency?base=USD','Exchange rates.'],
+['GET','Dictionary','/api/tools/dictionary?word=music','Definitions.'],
+['GET','Country','/api/tools/country?name=kenya','Country info.'],
+['GET','GitHub User','/api/tools/github/bera-tech-ai','GitHub profile.'],
+['GET','NPM Package','/api/tools/npm/express','Package info.'],
+['GET','My IP','/api/tools/ip','Server IP.'],
+['GET','Time','/api/tools/time','Nairobi + UTC time.'],
+['GET','UUID','/api/tools/uuid','Random UUID.'],
+['GET','Password','/api/tools/password?length=16','Strong password.'],
+['GET','Base64','/api/tools/base64?text=bera','Encode/decode.'],
+['GET','Hash','/api/tools/hash?text=bera','SHA256 + MD5.']]},
+{name:'Fun',icon:'🎲',desc:'Quotes, jokes, memes, cats and dogs.',eps:[
+['GET','Quote','/api/fun/quote','Random quote.'],
+['GET','Advice','/api/fun/advice','Random advice.'],
+['GET','Fact','/api/fun/fact','Random fact.'],
+['GET','Joke','/api/fun/joke','Random joke.'],
+['GET','Meme','/api/fun/meme','Random meme.'],
+['GET','Cat','/api/fun/cat','Random cat image.'],
+['GET','Dog','/api/fun/dog','Random dog image.']]},
+{name:'Faith',icon:'🕊️',desc:'Bible and Quran.',eps:[
+['GET','Bible Verse','/api/faith/bible?ref=john+3:16','Verse by reference.'],
+['GET','Quran Surah','/api/faith/quran/1','Surah in English.']]}
 ];
 const main=document.getElementById('main'),nav=document.getElementById('nav');
 let total=0;
