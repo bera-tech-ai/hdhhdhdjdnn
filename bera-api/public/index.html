@@ -1,50 +1,108 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>BERA API — Free APIs by Bera Tech</title>
-<meta name="description" content="BERA API — free music, video, lyrics, AI, OCR and downloader APIs by Bera Tech. No API key, no sign-up.">
+<title>BERA API — Movies, Music & More by Bera Tech</title>
+<meta name="description" content="BERA API — free movies, music, video, lyrics, AI, OCR and downloader APIs by Bera Tech. No API key.">
 <style>
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#07070b;color:#fff;font-family:Inter,system-ui,-apple-system,sans-serif}
 a{color:#1ed760;text-decoration:none}
-.top{position:sticky;top:0;z-index:9;background:rgba(7,7,11,.88);backdrop-filter:blur(14px);border-bottom:1px solid #1c1c26;padding:14px 24px;display:flex;gap:16px;align-items:center;justify-content:space-between}
-.logo{font-weight:900;letter-spacing:2px}.logo span{color:#1ed760}
-.top nav{display:flex;gap:14px;flex-wrap:wrap;font-size:14px}.top nav a{color:#b3b3b3}.top nav a:hover{color:#fff}
-header{max-width:1080px;margin:auto;padding:72px 24px 28px}
-.kicker{color:#1ed760;font-weight:800;letter-spacing:3px;font-size:13px}
-h1{font-size:clamp(44px,8vw,84px);line-height:1;margin:14px 0}h1 span{color:#1ed760}
-.sub{color:#b3b3b3;font-size:19px;max-width:680px;line-height:1.55}
-.pills{margin:22px 0}.pill{display:inline-block;background:#16161f;border:1px solid #262633;padding:8px 15px;border-radius:999px;margin:0 6px 8px 0;font-size:13px;color:#ddd}
-.search{width:100%;max-width:640px;background:#14141d;border:1px solid #2a2a38;color:#fff;padding:16px 20px;border-radius:999px;font-size:16px;outline:none}
-.search:focus{border-color:#1ed760}
-.stats{display:flex;gap:14px;flex-wrap:wrap;margin-top:26px}.stat{background:#101018;border:1px solid #22222f;border-radius:16px;padding:16px 20px;min-width:140px}
-.stat b{font-size:26px;color:#1ed760;display:block}.stat span{color:#999;font-size:13px}
+.strip{background:#0b0b12;border-bottom:1px solid #1c1c26;color:#999;font-size:12.5px;text-align:center;padding:7px}
+.top{position:sticky;top:0;z-index:9;background:rgba(7,7,11,.9);backdrop-filter:blur(14px);border-bottom:1px solid #1c1c26;padding:14px 24px;display:flex;gap:16px;align-items:center;justify-content:space-between}
+.logo{font-weight:900;letter-spacing:2px;font-size:18px}.logo span{color:#1ed760}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#1ed760;margin-left:8px;box-shadow:0 0 10px #1ed760}
+.ver{background:#1ed76022;color:#1ed760;border:1px solid #1ed76055;padding:3px 10px;border-radius:999px;font-size:12px;margin-left:8px}
+.top nav{display:flex;gap:18px;flex-wrap:wrap;font-size:14.5px}.top nav a{color:#cfcfd8}.top nav a:hover{color:#1ed760}
+header{max-width:1080px;margin:auto;padding:64px 24px 20px;text-align:center;background:radial-gradient(600px 300px at 50% 0,#1ed76022,transparent)}
+.pill{display:inline-block;background:#12121b;border:1px solid #262633;padding:8px 16px;border-radius:999px;font-size:13px;color:#ddd}
+h1{font-size:clamp(48px,9vw,92px);line-height:.98;margin:20px 0 10px;letter-spacing:1px}h1 span{color:#1ed760}
+.sub{color:#b3b3b3;font-size:18.5px;max-width:720px;margin:auto;line-height:1.55}
+.stats{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin:30px 0}
+.stat{background:#101018;border:1px solid #22222f;border-radius:16px;padding:16px 22px;min-width:150px;text-align:left}
+.stat b{font-size:25px;color:#1ed760;display:block}.stat span{color:#999;font-size:13px}
+.cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+button{background:#1ed760;color:#000;border:0;padding:13px 26px;border-radius:999px;font-weight:800;cursor:pointer;font-size:15px}
+button.ghost{background:#16161f;color:#fff;border:1px solid #2e2e3d}
+button:active{transform:scale(.97)}
+.codecard{max-width:760px;margin:28px auto 0;background:#050508;border:1px solid #1c1c26;border-radius:14px;padding:16px 18px;font-family:ui-monospace,monospace;font-size:13.5px;color:#c8f7d4;display:flex;justify-content:space-between;gap:12px;word-break:break-all;text-align:left}
 main{max-width:1080px;margin:auto;padding:10px 24px 40px}
+h2.sec{font-size:32px;margin:48px 0 18px}
+.why{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.why .card,.card{background:linear-gradient(180deg,#14141d,#0e0e15);border:1px solid #23232f;border-radius:18px;padding:20px}
+.why h3{margin:0 0 8px}.why p,.desc{color:#a8a8b3;font-size:14px;line-height:1.55}
+.pg{display:grid;grid-template-columns:320px 1fr;gap:18px;align-items:start}
+.panel{background:#0e0e15;border:1px solid #23232f;border-radius:18px;padding:18px}
+.panel h3{margin:0 0 4px}.panel .hint{color:#999;font-size:13px;margin-bottom:14px}
+.filter,.param input{width:100%;background:#14141d;border:1px solid #2a2a38;color:#fff;padding:12px 14px;border-radius:12px;font-size:14.5px;outline:none}
+.filter:focus,.param input:focus{border-color:#1ed760}
+details{border-top:1px solid #1e1e2a;padding:10px 0}summary{cursor:pointer;font-weight:800;padding:4px 0}
+.epbtn{display:block;width:100%;text-align:left;background:none;color:#cfcfd8;padding:8px 10px;border-radius:10px;font-size:13.5px;font-weight:600}
+.epbtn:hover,.epbtn.active{background:#1ed7601f;color:#fff}
+.method{display:inline-block;font-family:monospace;font-weight:900;font-size:11px;padding:3px 9px;border-radius:999px;background:#1ed76022;color:#1ed760;margin-right:8px}
+.method.post{background:#ffb02022;color:#ffb020}
+.param{margin:12px 0}.param label{display:block;font-size:13px;color:#bbb;margin-bottom:6px;font-family:ui-monospace,monospace}
+.requrl{background:#050508;border:1px solid #1c1c26;border-radius:12px;padding:13px;font-family:ui-monospace,monospace;font-size:12.5px;color:#c8f7d4;word-break:break-all;margin:14px 0}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.meta{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0 0}
+.meta span{background:#16161f;border:1px solid #262633;border-radius:999px;padding:6px 13px;font-size:13px;color:#ddd}
+pre{background:#050508;border:1px solid #1c1c26;border-radius:12px;padding:14px;overflow:auto;max-height:420px;color:#c8f7d4;font-size:12px;white-space:pre-wrap;word-break:break-word;display:none}
+.search{width:100%;max-width:640px;background:#14141d;border:1px solid #2a2a38;color:#fff;padding:16px 20px;border-radius:999px;font-size:16px;outline:none}
 .cat{margin:44px 0 6px}.cat h2{font-size:30px;margin:0}.cat p{color:#999;margin:8px 0 18px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px}
-.card{background:linear-gradient(180deg,#14141d,#0e0e15);border:1px solid #23232f;border-radius:18px;padding:20px;transition:.2s}
-.card:hover{border-color:#1ed76066;transform:translateY(-2px)}
-.method{display:inline-block;font-family:monospace;font-weight:900;font-size:12px;padding:4px 10px;border-radius:999px;background:#1ed76022;color:#1ed760}
-.method.post{background:#ffb02022;color:#ffb020}
-.card h3{margin:12px 0 6px;font-size:18px}.desc{color:#a8a8b3;font-size:14px;line-height:1.5;min-height:42px}
+.card:hover{border-color:#1ed76066}
+.card h3{margin:12px 0 6px;font-size:18px}
 code{display:block;background:#050508;border:1px solid #1c1c26;border-radius:12px;padding:12px;font-family:ui-monospace,monospace;font-size:12.5px;color:#c8f7d4;word-break:break-all;margin:12px 0}
-.row{display:flex;gap:8px;flex-wrap:wrap}
-button{background:#1ed760;color:#000;border:0;padding:10px 20px;border-radius:999px;font-weight:800;cursor:pointer;font-size:14px}
-button.ghost{background:#1f1f2a;color:#fff;border:1px solid #2e2e3d}
-button:active{transform:scale(.97)}
-pre{background:#050508;border:1px solid #1c1c26;border-radius:12px;padding:14px;overflow:auto;max-height:300px;color:#c8f7d4;font-size:12px;display:none;white-space:pre-wrap;word-break:break-word}
-.empty{color:#888;text-align:center;padding:50px;display:none}
 footer{color:#777;text-align:center;padding:44px 24px;border-top:1px solid #1c1c26}
-@media(max-width:640px){.top nav{display:none}header{padding-top:44px}}
+@media(max-width:820px){.pg{grid-template-columns:1fr}.top nav{display:none}}
 </style></head><body>
-<div class="top"><div class="logo">BERA <span>API</span></div><nav id="nav"></nav></div>
+<div class="strip">System status: <b id="stripStatus" style="color:#1ed760">checking…</b> · Session uptime: <span id="uptime">0s</span></div>
+<div class="top"><div class="logo">🎬 BERA <span>API</span><span class="ver">v2.0</span><span class="dot"></span></div>
+<nav><a href="#endpoints">Endpoints</a><a href="#cat-Movies">🍿 Movies</a><a href="#cat-Music">🎵 Music</a><a href="#playground">Playground</a><a href="https://github.com/bera-tech-ai" target="_blank">GitHub</a></nav></div>
 <header>
-<div class="kicker">BERA TECH · FREE APIS FOR EVERYONE</div>
-<h1>BERA <span>API</span></h1>
-<p class="sub">Music, video, lyrics, downloaders, AI, OCR, search, tools and fun — one free API. No API key, no sign-up, CORS open.</p>
-<div class="pills"><span class="pill">No key</span><span class="pill">CORS open</span><span class="pill">JSON</span><span class="pill">By Bruce Bera</span></div>
-<input class="search" id="q" type="search" placeholder="Search endpoints… e.g. lyrics, download, charts">
-<div class="stats"><div class="stat"><b id="nEps">–</b><span>Endpoints</span></div><div class="stat"><b id="nCats">–</b><span>Categories</span></div><div class="stat"><b>Free</b><span>No sign-up</span></div><div class="stat"><b id="health">…</b><span>API status</span></div></div>
+<span class="pill">⚡ v2.0 · Movies, Music, Video, AI &amp; Downloader APIs</span>
+<h1>BERA<br><span>API</span></h1>
+<p class="sub">Search and discover movies, TV and music. Explore metadata, proxied playback, downloads with quality + Range, lyrics, AI and tools from one developer-friendly API. No key, no sign-up.</p>
+<div class="stats">
+<div class="stat"><b id="nEps">–</b><span>Endpoints</span></div>
+<div class="stat"><b id="nCats">–</b><span>Categories</span></div>
+<div class="stat"><b id="health">…</b><span>API status</span></div>
+<div class="stat"><b id="respMs">–</b><span>Health response</span></div>
+</div>
+<div class="cta">
+<button onclick="document.getElementById('playground').scrollIntoView({behavior:'smooth'})">▶ Try Playground</button>
+<button class="ghost" onclick="document.getElementById('endpoints').scrollIntoView({behavior:'smooth'})">&lt;/&gt; View Endpoints</button>
+<button class="ghost" onclick="loadEp('Movies',0,true)">🍿 Movie Search</button>
+</div>
+<div class="codecard"><span>GET https://bera-api.vercel.app/api/movies/search?q=Tom+and+Jerry</span><a href="#" onclick="navigator.clipboard.writeText('https://bera-api.vercel.app/api/movies/search?q=Tom+and+Jerry');this.textContent='✓';return false">⧉</a></div>
 </header>
-<main id="main"></main><div class="empty" id="empty">No endpoints match your search.</div>
-<footer>© Bera Tech — Bruce Bera · BERA API</footer>
+<main>
+<h2 class="sec">Why BERA API?</h2>
+<div class="why">
+<div class="card"><h3>🔎 Search &amp; Discover</h3><p>Movies, TV, music and video search with subjectId / TMDB-id routes.</p></div>
+<div class="card"><h3>📈 Trending Content</h3><p>Home rows, trending, hot and Top 10, ready to render.</p></div>
+<div class="card"><h3>🌐 CORS Enabled</h3><p>Call it from any web or mobile app, no proxy needed.</p></div>
+<div class="card"><h3>⚡ Blazing Fast</h3><p>Direct upstreams + caching. Search answers in about a second.</p></div>
+<div class="card"><h3>🔓 No Auth Required</h3><p>No API key, no sign-up. Just GET and go.</p></div>
+<div class="card"><h3>⬇️ Stream &amp; Download</h3><p>Proxied play/download with quality selection and Range resume.</p></div>
+</div>
+
+<h2 class="sec" id="playground">Live Playground</h2>
+<div class="pg">
+<div class="panel"><h3>ENDPOINT MENU</h3><div class="hint">Choose a route to test — <span id="pgCount"></span> routes</div>
+<input class="filter" id="pgFilter" type="search" placeholder="Filter endpoints…">
+<div id="pgMenu"></div></div>
+<div class="panel"><h3 id="pgTitle">Movie Search</h3><div class="hint" id="pgDesc"></div>
+<div id="pgParams"></div>
+<div class="requrl" id="pgUrl"></div>
+<div class="row"><button id="pgRun" style="flex:1">⚡ Run Request</button>
+<button class="ghost" id="pgReset">Reset</button>
+<button class="ghost" id="pgCopy">Copy URL</button>
+<button class="ghost" id="pgOpen" style="display:none">Open / Download</button></div>
+<div class="meta" id="pgMeta"></div>
+<pre id="pgOut"></pre></div>
+</div>
+
+<h2 class="sec" id="endpoints">API Endpoints</h2>
+<input class="search" id="q" type="search" placeholder="Search endpoints… e.g. movies, download, lyrics">
+<div id="main"></div><div id="empty" style="display:none;color:#888;text-align:center;padding:50px">No endpoints match your search.</div>
+</main>
+<footer>Built by Bera Tech · Bruce Bera · BERA API v2.0</footer>
 <script>
 const CATS=[
 {name:'Music',icon:'🎵',desc:'Songs, artists, albums, playlists, charts, radio and discovery.',eps:[
@@ -61,28 +119,40 @@ const CATS=[
 ['GET','Deezer Search','/api/deezer/search?q=juice+wrld','Deezer catalogue with 30s previews.'],
 ['GET','Deezer Chart','/api/deezer/chart','Deezer top tracks.'],
 ['GET','iTunes Search','/api/itunes/search?q=juice+wrld','Apple catalogue with previews.']]},
-{name:'Movies',icon:'🍿',desc:'Direct MovieBox movies/TV + TMDB-id play/download. Search first for subjectId, or use TMDB id routes.',eps:[
-['GET','Movie Search','/api/movies/search?q=avatar','Search movies and TV.'],
+{name:'Movies',icon:'🍿',desc:'Direct MovieBox movies/TV + TMDB-id play/download with quality + Range. Search first for subjectId, or use TMDB id routes.',eps:[
+['GET','Movie Search','/api/movies/search?q=Tom+and+Jerry','Search movies and TV. Type any title in Playground.'],
+['GET','Search Suggest','/api/movies/suggest?q=tom','Title suggestions.'],
+['GET','Movie Home','/api/movies/home','Home rows.'],
 ['GET','Movie Trending','/api/movies/trending','Trending now.'],
 ['GET','Movie Hot','/api/movies/hot','Hot movies and shows.'],
-['GET','Wednesday S1E1 Download','/api/movies/download/tv/119051/1/1','TMDB id 119051, season 1 episode 1. Saves Wednesday S01E01.mp4.'],
-['GET','Fight Club Download','/api/movies/download/movie/550','TMDB id 550. Saves Fight Club.mp4.'],
-['GET','Movie Stream','/api/movies/stream/movie/550','Stream links by TMDB id.'],
-['GET','Episode Stream','/api/movies/stream/tv/119051/1/1','Episode stream links.'],
+['GET','Top 10','/api/movies/top10','Top 10 today.'],
+['GET','Lists','/api/movies/lists','Themed collections index.'],
+['GET','Movie Detail (subjectId)','/api/movies/detail?subjectId=4706568681436889320','Detail by subjectId, no detailPath needed.'],
+['GET','Stream Links (subjectId)','/api/movies/stream?subjectId=4706568681436889320&season=1&episode=1','Stream links 360p+ for a subject.'],
+['GET','Download Links (subjectId)','/api/movies/download-links?subjectId=4706568681436889320&season=1&episode=1','Download links for a subject.'],
+['GET','Tom and Jerry S1E1 360p','/api/movies/download/4706568681436889320?season=1&episode=1&quality=360','SubjectId download, Range supported. Saves Tom and Jerry S01E01.mp4.'],
+['GET','Wednesday S1E1 Download','/api/movies/download/tv/119051/1/1?quality=360','TMDB id 119051 S1E1. Saves Wednesday S01E01.mp4.'],
+['GET','Fight Club Download','/api/movies/download/movie/550?quality=360','TMDB id 550. Saves Fight Club.mp4.'],
+['GET','Play Movie','/api/movies/play/550?quality=360','Inline play, Range supported.'],
+['GET','Play Episode','/api/movies/play/tv/119051/1/1?quality=360','Inline episode play.'],
+['GET','Movie Stream Meta','/api/movies/stream/movie/550','Stream qualities by TMDB id.'],
+['GET','Episode Stream Meta','/api/movies/stream/tv/119051/1/1','Episode stream qualities.'],
+['GET','TMDB Movie','/api/movies/movie/550','Movie by TMDB ID.'],
+['GET','TMDB TV','/api/movies/tv/119051','Series by TMDB ID.'],
+['GET','Season','/api/movies/tv/119051/season/1','Season episodes/detail.'],
+['GET','Person','/api/movies/person/287','Person detail.'],
+['GET','Discover','/api/movies/discover?type=movie&page=1','Discover movies/TV.'],
+['GET','Series','/api/movies/series?kind=popular','Popular series.'],
+['GET','Providers','/api/movies/providers?type=movie','Streaming providers.'],
+['GET','Genres','/api/movies/genres?type=movie','Genre list.'],
+['GET','Bulletin','/api/movies/bulletin','Announcement items.'],
+['GET','Insights','/api/movies/insights/movie/550','Title insight.'],
+['GET','Status','/api/movies/status','Movie API status.'],
 ['GET','Anime','/api/movies/anime','Anime tab.'],
 ['GET','Kids','/api/movies/kids','Kids tab.'],
-['GET','Drama','/api/movies/drama','Short dramas home.'],
+['GET','Drama','/api/movies/drama','Short dramas.'],
 ['GET','K-Drama','/api/movies/kdrama','Korean dramas.'],
-['GET','Sports Live','/api/movies/sports','Live matches.'],
-['GET','TMDB Discover','/api/movies/discover?type=movie&page=1','Discover movies/TV.'],
-['GET','TMDB Search','/api/movies/tmdb/search?q=avatar','TMDB search.'],
-['GET','TMDB Movie','/api/movies/movie/550','Movie by TMDB ID.'],
-['GET','TMDB Top 10','/api/movies/top10','Top 10 today.'],
-['GET','TMDB Lists','/api/movies/lists','Curated lists.'],
-['GET','TMDB Series','/api/movies/series?kind=popular','Popular series.'],
-['GET','TMDB Play','/api/movies/play/550','Play movie MP4.'],
-['GET','Providers','/api/movies/providers?type=movie','21 streaming providers.'],
-['GET','Genres','/api/movies/genres?type=movie','Genre list.']]},
+['GET','Nollywood','/api/movies/nollywood','Nollywood tab.']]},
 {name:'Video',icon:'🎬',desc:'Video search, info and MP4 downloads in qualities.',eps:[
 ['GET','Video Search','/api/video/search?q=juice+wrld','Search videos.'],
 ['GET','Video Trending','/api/video/trending','Trending videos.'],
@@ -143,32 +213,91 @@ const CATS=[
 ['GET','Bible Verse','/api/faith/bible?ref=john+3:16','Verse by reference.'],
 ['GET','Quran Surah','/api/faith/quran/1','Surah in English.']]}
 ];
-const main=document.getElementById('main'),nav=document.getElementById('nav');
-let total=0;
-nav.innerHTML=CATS.map(c=>`<a href="#cat-${c.name}">${c.icon} ${c.name}</a>`).join('');
+const main=document.getElementById('main');let total=0;
 main.innerHTML=CATS.map(c=>{total+=c.eps.length;return `<section class="cat" id="cat-${c.name}">
-<h2>${c.icon} ${c.name}</h2><p>${c.desc}</p><div class="grid">${c.eps.map(e=>`
+<h2>${c.icon} ${c.name}</h2><p>${c.desc}</p><div class="grid">${c.eps.map((e,i)=>`
 <article class="card" data-search="${(c.name+' '+e[1]+' '+e[2]+' '+e[3]).toLowerCase()}">
 <span class="method ${e[0]==='POST'?'post':''}">${e[0]}</span><h3>${e[1]}</h3><div class="desc">${e[3]}</div>
 <code>${e[2]}</code><div class="row">
-<button onclick="tryIt(this,'${e[0]}','${e[2]}')">Try it</button>
-<button class="ghost" onclick="copyUrl(this,'${e[2]}')">Copy URL</button></div>
-<pre></pre></article>`).join('')}</div></section>`}).join('');
-document.getElementById('nEps').textContent=total;
-document.getElementById('nCats').textContent=CATS.length;
-fetch('/api/health').then(r=>r.json()).then(d=>document.getElementById('health').textContent=d.status==='ok'?'Online':'Down').catch(()=>document.getElementById('health').textContent='Down');
-async function tryIt(btn,method,url){
- const pre=btn.closest('.card').querySelector('pre');pre.style.display='block';
- if(url.includes('/api/stream/')||url.includes('/api/download/')){pre.textContent='Opening audio…';window.open(url,'_blank');return}
- if(method==='POST'){pre.textContent='POST JSON {"image":"data:image/jpeg;base64,..."} to '+url;return}
- pre.textContent='Loading…';
- try{const r=await fetch(url);const t=await r.text();pre.textContent=t.slice(0,4000)}catch(e){pre.textContent='Error: '+e.message}
+<button onclick="loadEp('${c.name}',${i},true)">Try it</button>
+<button class="ghost" onclick="navigator.clipboard.writeText(location.origin+'${e[2]}');this.textContent='Copied ✓'">Copy URL</button></div>
+</article>`).join('')}</div></section>`}).join('');
+document.getElementById('nEps').textContent=total;document.getElementById('nCats').textContent=CATS.length;
+document.getElementById('pgCount').textContent=total;
+// Playground menu
+const menu=document.getElementById('pgMenu');
+menu.innerHTML=CATS.map(c=>`<details ${c.name==='Movies'?'open':''} data-cat="${c.name}"><summary>${c.icon} ${c.name} (${c.eps.length})</summary>${
+c.eps.map((e,i)=>`<button class="epbtn" data-search="${(c.name+' '+e[1]+' '+e[2]).toLowerCase()}" onclick="loadEp('${c.name}',${i})"><span class="method ${e[0]==='POST'?'post':''}">${e[0]}</span>${e[1]}</button>`).join('')}</details>`).join('');
+document.getElementById('pgFilter').addEventListener('input',e=>{
+ const q=e.target.value.toLowerCase().trim();
+ menu.querySelectorAll('details').forEach(d=>{let show=false;
+  d.querySelectorAll('.epbtn').forEach(b=>{const hit=!q||b.dataset.search.includes(q);b.style.display=hit?'':'none';if(hit)show=true});
+  d.style.display=show?'':'none';if(q&&show)d.open=true});
+});
+let cur=null,curParams=[];
+function parseEp(e){
+ const [path,qs]=e[2].split('?');const params=[];
+ path.split('/').forEach((seg,i)=>{if(/^\d{3,}$/.test(seg)||/^[A-Za-z0-9_-]{11}$/.test(seg))params.push({kind:'path',idx:i,name:'id',value:seg})});
+ if(qs)new URLSearchParams(qs).forEach((v,k)=>params.push({kind:'query',name:k,value:v}));
+ return{path,params};
 }
-function copyUrl(btn,url){navigator.clipboard.writeText(location.origin+url);btn.textContent='Copied ✓';setTimeout(()=>btn.textContent='Copy URL',1500)}
+function buildUrl(){
+ const parts=cur.path.split('/');
+ const qs=new URLSearchParams();
+ curParams.forEach((p,i)=>{const v=document.getElementById('pp'+i).value;
+  if(p.kind==='path')parts[p.idx]=encodeURIComponent(v);else if(v!=='')qs.set(p.name,v)});
+ const q=qs.toString();return parts.join('/')+(q?'?'+q:'');
+}
+function refreshUrl(){document.getElementById('pgUrl').textContent=cur.method+' '+location.origin+buildUrl()}
+function loadEp(catName,idx,scroll){
+ const c=CATS.find(x=>x.name===catName),e=c.eps[idx];
+ const {path,params}=parseEp(e);cur={method:e[0],path,title:e[1]};curParams=params;
+ document.getElementById('pgTitle').textContent=e[1];
+ document.getElementById('pgDesc').textContent=e[3]+(params.length?' Edit any parameter, then Run.':'');
+ document.getElementById('pgParams').innerHTML=params.length?params.map((p,i)=>
+  `<div class="param"><label>${p.name}${p.name==='q'||p.name==='keyword'?' — type any title you want':''}</label><input id="pp${i}" value="${String(p.value).replace(/"/g,'&quot;')}" oninput="refreshUrl()"></div>`).join('')
+  :'<div class="hint">No parameters.</div>';
+ document.getElementById('pgMeta').innerHTML='';const out=document.getElementById('pgOut');out.style.display='none';out.textContent='';
+ document.querySelectorAll('.epbtn').forEach(b=>b.classList.toggle('active',b.textContent.includes(e[1])));
+ refreshUrl();
+ if(scroll)document.getElementById('playground').scrollIntoView({behavior:'smooth'});
+}
+const isBinary=u=>/\/(download|play|stream)\//.test(u)||u.includes('/api/ai/image')||u.includes('/api/tools/qr');
+document.getElementById('pgRun').onclick=async()=>{
+ const url=buildUrl(),out=document.getElementById('pgOut'),meta=document.getElementById('pgMeta');
+ out.style.display='block';out.textContent='Loading…';meta.innerHTML='';
+ const openBtn=document.getElementById('pgOpen');
+ openBtn.style.display=isBinary(url)?'':'none';openBtn.onclick=()=>window.open(url,'_blank');
+ const t0=performance.now();
+ try{
+  if(cur.method==='POST'){out.textContent='POST JSON {"image":"data:image/jpeg;base64,..."} to '+location.origin+url;return}
+  const r=await fetch(url,isBinary(url)?{headers:{Range:'bytes=0-1023'}}:{});
+  const ms=Math.round(performance.now()-t0);
+  if(isBinary(url)){
+   const buf=await r.arrayBuffer();
+   meta.innerHTML=`<span>Status <b>${r.status}</b></span><span>${ms}ms</span><span>${r.headers.get('content-type')||''}</span><span>${r.headers.get('content-disposition')||''}</span>`;
+   out.textContent='Binary stream OK — first '+buf.byteLength+' bytes received (Range test). Use Open / Download for the full file.';
+   return;
+  }
+  const t=await r.text();
+  meta.innerHTML=`<span>Status <b>${r.status}</b></span><span>${ms}ms</span><span>~${(t.length/1024).toFixed(1)}KB</span>`;
+  try{out.textContent=JSON.stringify(JSON.parse(t),null,2).slice(0,12000)}catch(e){out.textContent=t.slice(0,12000)}
+ }catch(e){out.textContent='Error: '+e.message}
+};
+document.getElementById('pgReset').onclick=()=>{const t=cur.title;for(const c of CATS){const i=c.eps.findIndex(e=>e[1]===t);if(i>=0)return loadEp(c.name,i)}};
+document.getElementById('pgCopy').onclick=e=>{navigator.clipboard.writeText(location.origin+buildUrl());e.target.textContent='Copied ✓';setTimeout(()=>e.target.textContent='Copy URL',1500)};
+loadEp('Movies',0,false);
+// health + uptime
+const t0=Date.now();setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);document.getElementById('uptime').textContent=Math.floor(s/60)+'m '+(s%60)+'s'},1000);
+const h0=performance.now();
+fetch('/api/health').then(r=>r.json()).then(d=>{
+ document.getElementById('health').textContent=d.status==='ok'?'Online':'Down';
+ document.getElementById('stripStatus').textContent=d.status==='ok'?'Online':'Down';
+ document.getElementById('respMs').textContent=Math.round(performance.now()-h0)+'ms';
+}).catch(()=>{document.getElementById('health').textContent='Down';document.getElementById('stripStatus').textContent='Down'});
 document.getElementById('q').addEventListener('input',e=>{
  const q=e.target.value.toLowerCase().trim();let any=false;
- document.querySelectorAll('.cat').forEach(sec=>{
-  let show=false;
+ document.querySelectorAll('.cat').forEach(sec=>{let show=false;
   sec.querySelectorAll('.card').forEach(card=>{const hit=!q||card.dataset.search.includes(q);card.style.display=hit?'':'none';if(hit)show=true});
   sec.style.display=show?'':'none';if(show)any=true});
  document.getElementById('empty').style.display=any?'none':'block';
