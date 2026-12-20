@@ -76,27 +76,45 @@ const PLANS={
  starter:{id:'starter',name:'Starter',price:300,days:30,quotaPerDay:0,unlimited:true,label:'Unlimited requests for 30 days'},
  unlimited:{id:'unlimited',name:'Unlimited',price:1000,days:365,quotaPerDay:0,unlimited:true,label:'Unlimited requests for 365 days'}
 };
-function effectiveQuota(rec){const p=PLANS[rec&&rec.plan];return p?p.quotaPerDay:((rec&&rec.quotaPerDay)||0)}
+// Internal only — never listed on /pricing or /api/keys/plans, never for sale.
+const TEST_PLAN={id:'test',name:'Test key',price:0,days:365,quotaPerDay:50,unlimited:false,internal:true,label:'Test key · 50 requests/day per IP'};
+const ALL_PLANS={...PLANS,test:TEST_PLAN};
+function effectiveQuota(rec){const p=ALL_PLANS[rec&&rec.plan];return p?p.quotaPerDay:((rec&&rec.quotaPerDay)||0)}
+function isRealPaidOrder(o){return !!(o&&PLANS[o.plan]&&/^BERA-(STARTER|UNLIMITED)-/.test(String(o.ref||''))&&(o.payhero===true||o.paid===true||o.paidAt))}
+function orderKind(o){if(isRealPaidOrder(o))return 'paid';if(o&&(o.plan==='test'||/^TEST/.test(String(o.ref||''))))return 'test';return 'manual'}
 const KEY_ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const usage=new Map(),orders=new Map(),keyCache=new Map();
 function newKey(){let s='';const b=bcrypto.randomBytes(6);for(let i=0;i<6;i++)s+=KEY_ALPHA[b[i]%KEY_ALPHA.length];return 'BERA-'+s}
 function keyHash(k){return bcrypto.createHash('sha256').update(String(k).trim().toUpperCase()).digest('hex')}
 async function blobGetJson(p){if(!blob)return null;try{const r=await blob.get(p,{access:'private',useCache:false});if(!r||!r.stream)return null;const t=await new Response(r.stream).text();return JSON.parse(t)}catch(e){console.error('blobGet',p,e.message);return null}}
 async function blobPutJson(p,obj){if(!blob)throw new Error('key storage not connected');await blob.put(p,JSON.stringify(obj),{access:'private',contentType:'application/json',addRandomSuffix:false,allowOverwrite:true})}
-async function issueKey(plan,phone,ref){
- for(let i=0;i<5;i++){const key=newKey(),h=keyHash(key);
-  if(await blobGetJson('keys/'+h+'.json'))continue;
-  const rec={key,plan,phone,ref,createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+PLANS[plan].days*864e5).toISOString(),quotaPerDay:PLANS[plan].quotaPerDay};
+async function issueKey(plan,phone,ref,opts={}){
+ for(let i=0;i<5;i++){const key=opts.key||newKey(),h=keyHash(key);
+  if(await blobGetJson('keys/'+h+'.json')){if(opts.key)throw new Error('key already exists');continue}
+  const rec={key,plan,phone,ref,createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+ALL_PLANS[plan].days*864e5).toISOString(),quotaPerDay:ALL_PLANS[plan].quotaPerDay,...(plan==='test'?{label:'Test key'}:{}),...(opts.paid?{}:{manual:true})};
   await blobPutJson('keys/'+h+'.json',rec);
-  await blobPutJson('orders/'+ref+'.json',{ref,plan,phone,key,paidAt:rec.createdAt});
+  if(opts.paid)await blobPutJson('orders/'+ref+'.json',{ref,plan,phone,key,paid:true,payhero:true,amount:PLANS[plan].price,paidAt:rec.createdAt});
+  else await blobPutJson('manual/'+ref+'.json',{ref,plan,phone,key,amount:0,kind:plan==='test'?'test':'manual',createdAt:rec.createdAt});
   return rec}
  throw new Error('could not issue key, retry')}
+// The site test key lives only in server env BERA_TEST_KEY; its record (hash-named
+// blob, plan 'test') is created on first use so it shows in admin and can be
+// revoked there. A revoked record is never resurrected.
+async function ensureTestKeyRecord(k){
+ const env=String(process.env.BERA_TEST_KEY||'').trim().toUpperCase();
+ if(!env||String(k||'').trim().toUpperCase()!==env)return null;
+ let rec=await blobGetJson('keys/'+keyHash(env)+'.json');
+ if(!rec){try{rec=await issueKey('test','TEST','TEST-KEY',{key:env})}catch(e){rec=await blobGetJson('keys/'+keyHash(env)+'.json')}}
+ if(rec)keyCache.set(env,{t:Date.now(),v:rec});
+ return rec}
+async function lookupKeyOrTest(k){return (await lookupKey(k))||(await ensureTestKeyRecord(k))}
 async function lookupKey(k){
  const key=String(k||'').trim().toUpperCase();if(!/^BERA-[A-Z2-9]{6}$/.test(key))return null;
  const c=keyCache.get(key);if(c&&Date.now()-c.t<60000)return c.v;
  const rec=await blobGetJson('keys/'+keyHash(key)+'.json');
  keyCache.set(key,{t:Date.now(),v:rec});return rec}
 function today(){return new Date().toISOString().slice(0,10)}
+function peekUsage(id){return usage.get(id+':'+today())||0}
 function countUsage(id,quota){
  const k=id+':'+today(),n=(usage.get(k)||0)+1;usage.set(k,n);
  return{used:n,quota:quota||null,remaining:quota?Math.max(0,quota-n):null,ok:!quota||n<=quota}}
@@ -121,7 +139,7 @@ async function keysRoute(req,res,u,p){
  if(p==='/api/keys/status'){
   const ref=u.searchParams.get('reference')||'';if(!ref)return json(res,400,{error:'reference required'});
   const done=await blobGetJson('orders/'+ref+'.json');
-  if(done)return json(res,200,{reference:ref,status:'paid',apiKey:done.key,plan:done.plan});
+  if(done&&isRealPaidOrder(done))return json(res,200,{reference:ref,status:'paid',apiKey:done.key,plan:done.plan});
   if(!payheroConfigured())return json(res,503,{error:'Payments not configured yet'});
   const r=await fetch('https://backend.payhero.co.ke/api/v2/transaction-status?reference='+enc(ref),{headers:{authorization:payheroAuth()},signal:AbortSignal.timeout(30000)});
   const d=await r.json().catch(()=>({}));
@@ -130,13 +148,13 @@ async function keysRoute(req,res,u,p){
   if(!paid)return json(res,200,{reference:ref,status:st?st.toLowerCase():'pending',payhero:d});
   const pend=await blobGetJson('pending/'+ref+'.json');const o=orders.get(ref)||pend||{plan:(ref.split('-')[1]||'').toLowerCase(),phone:u.searchParams.get('phone')||''};
   if(!PLANS[o.plan])return json(res,502,{error:'paid but plan unknown',payhero:d});
-  const rec=await issueKey(o.plan,o.phone,ref);
+  const rec=await issueKey(o.plan,o.phone,ref,{paid:true});
   return json(res,200,{reference:ref,status:'paid',apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:effectiveQuota(rec)||'unlimited'})}
  if(req.method==='POST'&&p==='/api/keys/admin-issue'){
   if(!process.env.BERA_ADMIN_KEY||req.headers['x-admin-key']!==process.env.BERA_ADMIN_KEY)return json(res,401,{error:'admin key required'});
-  const b=await readBody(req),plan=PLANS[b.plan];
-  if(!plan)return json(res,400,{error:'plan must be starter or unlimited'});
-  const rec=await issueKey(plan.id,normPhone(b.phone)||b.phone||'','MANUAL-'+Date.now().toString(36).toUpperCase());
+  const b=await readBody(req),plan=ALL_PLANS[b.plan];
+  if(!plan)return json(res,400,{error:'plan must be starter, unlimited or test'});
+  const rec=await issueKey(plan.id,normPhone(b.phone)||b.phone||'',(plan.id==='test'?'TEST-':'MANUAL-')+Date.now().toString(36).toUpperCase());
   return json(res,200,{apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:effectiveQuota(rec)||'unlimited'})}
  if(p==='/api/keys/admin-debug'){
   if(!process.env.BERA_ADMIN_KEY||req.headers['x-admin-key']!==process.env.BERA_ADMIN_KEY)return json(res,401,{error:'admin key required'});
@@ -145,24 +163,26 @@ async function keysRoute(req,res,u,p){
  if(p==='/api/keys/usage'){
   const k=req.headers['x-api-key']||u.searchParams.get('api_key')||String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
   if(!k)return json(res,401,{error:'Movie API key required',status:'no-key',pricing:'https://bera-api.vercel.app/pricing'});
-  const rec=await lookupKey(k);if(!rec)return json(res,401,{error:'invalid API key',status:'invalid',pricing:'https://bera-api.vercel.app/pricing'});
+  const rec=await lookupKeyOrTest(k);if(!rec)return json(res,401,{error:'invalid API key',status:'invalid',pricing:'https://bera-api.vercel.app/pricing'});
   if(rec.revoked)return json(res,401,{error:'API key revoked',status:'revoked',plan:rec.plan,pricing:'https://bera-api.vercel.app/pricing'});
   if(Date.now()>Date.parse(rec.expiresAt))return json(res,401,{error:'API key expired',status:'expired',plan:rec.plan,expiresAt:rec.expiresAt,pricing:'https://bera-api.vercel.app/pricing'});
-  const used=usage.get('key:'+rec.key+':'+today())||0,quota=effectiveQuota(rec);
-  return json(res,200,{apiKey:rec.key,plan:rec.plan,status:'active',expiresAt:rec.expiresAt,quotaPerDay:quota||'unlimited',unlimited:!quota,usedToday:used,remainingToday:quota?Math.max(0,quota-used):'unlimited'})}
+  const quota=effectiveQuota(rec);
+  const used=rec.plan==='test'?peekUsage('test:'+ipHash(ipOf(req))):peekUsage('key:'+rec.key);
+  return json(res,200,{apiKey:rec.key,plan:rec.plan,...(rec.plan==='test'?{label:'Test key'}:{}),status:'active',expiresAt:rec.expiresAt,quotaPerDay:quota||'unlimited',unlimited:!quota,usedToday:used,remainingToday:quota?Math.max(0,quota-used):'unlimited'})}
  return null}
 async function movieGate(req,res,u){
  const k=req.headers['x-api-key']||u.searchParams.get('api_key')||String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
  res.setHeader('x-bera-pricing','https://bera-api.vercel.app/pricing');
  if(!k){json(res,401,{error:'Movie API key required. Every /api/movies/* request needs a valid key: Starter KES 300/month unlimited requests, Unlimited KES 1000/year unlimited requests. Get a key at https://bera-api.vercel.app/pricing',pricing:'https://bera-api.vercel.app/pricing',keyFormat:'BERA-XXXXXX',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX)'});return false}
- const rec=await lookupKey(k);
- if(!rec||!PLANS[rec.plan]){json(res,401,{error:'invalid API key',pricing:'https://bera-api.vercel.app/pricing'});return false}
+ const rec=await lookupKeyOrTest(k);
+ if(!rec||!ALL_PLANS[rec.plan]){json(res,401,{error:'invalid API key',pricing:'https://bera-api.vercel.app/pricing'});return false}
  if(rec.revoked){json(res,401,{error:'API key revoked',pricing:'https://bera-api.vercel.app/pricing'});return false}
  if(Date.now()>Date.parse(rec.expiresAt)){json(res,401,{error:'API key expired',plan:rec.plan,expiresAt:rec.expiresAt,pricing:'https://bera-api.vercel.app/pricing'});return false}
- const c=countUsage('key:'+rec.key,effectiveQuota(rec));
+ const isTest=rec.plan==='test';
+ const c=countUsage(isTest?'test:'+ipHash(ipOf(req)):'key:'+rec.key,effectiveQuota(rec));
  res.setHeader('x-ratelimit-plan',rec.plan);res.setHeader('x-ratelimit-used',c.used);
  res.setHeader('x-ratelimit-limit',c.quota||'unlimited');res.setHeader('x-ratelimit-remaining',c.quota?c.remaining:'unlimited');
- if(!c.ok){json(res,429,{error:'daily quota reached for '+rec.plan+' plan',usedToday:c.used,quotaPerDay:c.quota,pricing:'https://bera-api.vercel.app/pricing'});return false}
+ if(!c.ok){json(res,429,{error:isTest?'Test key limit reached: 50 requests/day per IP. Get your own key for unlimited requests: Starter KES 300/month, Unlimited KES 1000/year — https://bera-api.vercel.app/pricing':'daily quota reached for '+rec.plan+' plan',plan:rec.plan,usedToday:c.used,quotaPerDay:c.quota,pricing:'https://bera-api.vercel.app/pricing'});return false}
  return true}
 // ---- Bera API admin panel: /admin login, usage, keys, payments, fraud ----
 function ajson(res,code,obj){const b=JSON.stringify({provider:'BERA TECH',creator:'Bruce Bera',success:code<400,...obj},null,2);res.writeHead(code,{'content-type':'application/json','cache-control':'no-store'});res.end(b)}
@@ -184,6 +204,8 @@ async function loadStats(){
  if(statsCache&&statsCache.date===d)return statsCache;
  const saved=blob?await blobGetJson('admin/stats-'+d+'.json'):null;
  statsCache=saved&&saved.date===d?saved:{date:d,total:0,byCategory:{},byStatus:{},byPlan:{},byKey:{},byIp:{},hours:Array(24).fill(0)};
+ for(const f of ['byCategory','byStatus','byPlan','byKey','byIp','endpoints','searchTerms','movieKinds'])statsCache[f]=statsCache[f]||{};
+ statsCache.lat=statsCache.lat||[];statsCache.hours=statsCache.hours||Array(24).fill(0);
  return statsCache}
 async function flushStats(force){
  if(!blob||!statsCache)return;
@@ -209,6 +231,15 @@ function logRequest(req,res,p,u){
    if(key)st.byKey[key]=(st.byKey[key]||0)+1;
    st.byIp[entry.ip]=(st.byIp[entry.ip]||0)+1;
    st.hours[new Date().getUTCHours()]++;
+   if(p.startsWith('/api/')&&p!=='/api/track'){
+    st.endpoints[p]=(st.endpoints[p]||0)+1;
+    if(st.lat.length<2000)st.lat.push(entry.ms);
+    if(p==='/api/movies/search'&&res.statusCode<400){st.movieKinds.search=(st.movieKinds.search||0)+1;
+     const q=String(u.searchParams.get('q')||'').toLowerCase().trim().slice(0,60);
+     if(q&&(st.searchTerms[q]||Object.keys(st.searchTerms).length<200))st.searchTerms[q]=(st.searchTerms[q]||0)+1}
+    else if(res.statusCode<400&&(/\/api\/movies\/(stream|play)\//.test(p)||p==='/api/movies/stream'))st.movieKinds.stream=(st.movieKinds.stream||0)+1;
+    else if(res.statusCode<400&&p.startsWith('/api/movies/download'))st.movieKinds.download=(st.movieKinds.download||0)+1;
+   }
    statsDirty++;flushStats(false);
    // fraud heuristics
    const now=Date.now(),bk=(key||entry.ip);
@@ -227,6 +258,83 @@ async function listBlobJson(prefix,cap){
  try{const l=await blob.list({prefix,limit:cap||500});
   const out=[];for(const b of l.blobs){const v=await blobGetJson(b.pathname);if(v)out.push(v)}
   return out}catch(e){return[]}}
+
+// ---- Visitor analytics: anonymous beacon, daily aggregates in Blob ----
+// History before this shipped is unknown; trackingSince is set on first beacon.
+// Best-effort on serverless: concurrent instances can overwrite each other's
+// daily aggregate writes, so counts are a floor, not exact.
+let analyticsCache=null,analyticsDate=null,recentCache=null,trackRate=new Map();
+function uaInfo(ua){
+ ua=String(ua||'');
+ const device=/iPad|Tablet/i.test(ua)?'tablet':/Mobi|Android|iPhone/i.test(ua)?'mobile':'desktop';
+ const browser=/Edg\//.test(ua)?'Edge':/OPR\/|Opera/.test(ua)?'Opera':/Chrome\//.test(ua)?'Chrome':/Firefox\//.test(ua)?'Firefox':/Safari\//.test(ua)?'Safari':'other';
+ const os=/Android/i.test(ua)?'Android':/iPhone|iPad|iOS/i.test(ua)?'iOS':/Windows/i.test(ua)?'Windows':/Mac OS/i.test(ua)?'macOS':/Linux/i.test(ua)?'Linux':'other';
+ return{device,browser,os}}
+function emptyDay(d){return{date:d,pageViews:0,visitors:{},sessions:{},newVisitors:0,returningVisitors:0,pages:{},referrers:{},countries:{},cities:{},devices:{},browsers:{},oses:{},pricingViews:0,buyClicks:0,buyAttempts:0}}
+async function loadAnalyticsDay(d){
+ if(analyticsCache&&analyticsDate===d)return analyticsCache;
+ const saved=blob?await blobGetJson('analytics/day-'+d+'.json'):null;
+ analyticsCache=saved&&saved.date===d?{...emptyDay(d),...saved}:emptyDay(d);analyticsDate=d;return analyticsCache}
+async function trackRoute(req,res){
+ if(req.method!=='POST')return json(res,405,{error:'POST only'});
+ const ipH=ipHash(ipOf(req)),now=Date.now();
+ const hits=(trackRate.get(ipH)||[]).filter(t=>now-t<60000);hits.push(now);trackRate.set(ipH,hits);
+ if(hits.length>60)return json(res,429,{error:'too many beacons'});
+ const b=await readBody(req);
+ const vid=String(b.vid||''),sid=String(b.sid||''),page=String(b.page||'').slice(0,200);
+ const event=['pageview','buy_click','buy_attempt'].includes(b.event)?b.event:'pageview';
+ if(!/^[A-Za-z0-9-]{8,64}$/.test(vid)||!/^[A-Za-z0-9-]{8,64}$/.test(sid)||!page.startsWith('/')||page.startsWith('/admin'))
+  return json(res,400,{error:'invalid beacon'});
+ let referrer='direct';try{if(b.referrer){const r=new URL(String(b.referrer));referrer=r.hostname===req.headers.host?'internal':r.hostname}}catch(e){}
+ const {device,browser,os}=uaInfo(req.headers['user-agent']);
+ const country=String(req.headers['x-vercel-ip-country']||'unknown').slice(0,8);
+ let city='';try{city=decodeURIComponent(String(req.headers['x-vercel-ip-city']||'')).slice(0,60)}catch(e){}
+ const vidH=bcrypto.createHash('sha256').update(vid).digest('hex').slice(0,16);
+ const sidH=bcrypto.createHash('sha256').update(sid).digest('hex').slice(0,16);
+ const day=await loadAnalyticsDay(today());
+ const isNewVisitor=!day.visitors[vidH];
+ if(event==='pageview'){
+  day.pageViews++;
+  if(isNewVisitor){if(Object.keys(day.visitors).length<5000)day.visitors[vidH]=b.newVisitor?1:2;
+   if(b.newVisitor)day.newVisitors++;else day.returningVisitors++}
+  if(Object.keys(day.sessions).length<5000)day.sessions[sidH]=1;
+  const bump=(o,k)=>{if(k&&(o[k]||Object.keys(o).length<200))o[k]=(o[k]||0)+1};
+  bump(day.pages,page.split('?')[0]);bump(day.referrers,referrer);bump(day.countries,country);
+  if(city)bump(day.cities,city);bump(day.devices,device);bump(day.browsers,browser);bump(day.oses,os);
+  if(page.startsWith('/pricing'))day.pricingViews++;
+ }else if(event==='buy_click')day.buyClicks++;
+ else day.buyAttempts++;
+ if(blob){
+  try{
+   if(!await blobGetJson('analytics/meta.json'))await blobPutJson('analytics/meta.json',{since:new Date().toISOString()});
+   await blobPutJson('analytics/day-'+day.date+'.json',day);
+   if(event==='pageview'){
+    if(!recentCache)recentCache=await blobGetJson('analytics/recent.json')||[];
+    recentCache.unshift({at:new Date().toISOString(),page:page.split('?')[0],country,city:city||undefined,device,browser,os,referrer,newVisitor:!!b.newVisitor,visitor:vidH,ip:ipH});
+    recentCache=recentCache.slice(0,200);
+    await blobPutJson('analytics/recent.json',recentCache);
+   }
+  }catch(e){console.error('analytics persist',e.message)}
+ }
+ return json(res,200,{tracked:true})}
+function topOf(obj,n){return Object.entries(obj||{}).sort((a,b)=>b[1]-a[1]).slice(0,n||10).map(([name,count])=>({name,count}))}
+async function analyticsSummary(days){
+ const now=Date.now(),rows=[];
+ for(let i=days-1;i>=0;i--){const d=new Date(now-i*864e5).toISOString().slice(0,10);
+  rows.push(d===today()?await loadAnalyticsDay(d):(blob?await blobGetJson('analytics/day-'+d+'.json'):null)||emptyDay(d))}
+ const agg=(list)=>{const vids=new Set(),sids=new Set();let pv=0,nv=0,rv=0,pricing=0,clicks=0,attempts=0;
+  for(const r of list){pv+=r.pageViews||0;nv+=r.newVisitors||0;rv+=r.returningVisitors||0;pricing+=r.pricingViews||0;clicks+=r.buyClicks||0;attempts+=r.buyAttempts||0;
+   Object.keys(r.visitors||{}).forEach(v=>vids.add(v));Object.keys(r.sessions||{}).forEach(v=>sids.add(v))}
+  return{visitors:vids.size,sessions:sids.size,pageViews:pv,newVisitors:nv,returningVisitors:rv,pricingViews:pricing,buyClicks:clicks,buyAttempts:attempts}};
+ const merge=(field)=>{const o={};for(const r of rows)for(const[k,v]of Object.entries(r[field]||{}))o[k]=(o[k]||0)+v;return o};
+ const meta=blob?await blobGetJson('analytics/meta.json'):null;
+ return{trackingSince:meta?meta.since:null,
+  note:'Visitor history before tracking started is unknown. Counts are best-effort on serverless (concurrent instances may overwrite daily aggregates); IPs and visitor IDs are stored hashed only.',
+  today:agg(rows.slice(-1)),last7d:agg(rows.slice(-7)),last30d:agg(rows),
+  chart:rows.map(r=>({date:r.date,visitors:Object.keys(r.visitors||{}).length,pageViews:r.pageViews||0})),
+  topPages:topOf(merge('pages')),topReferrers:topOf(merge('referrers')),topCountries:topOf(merge('countries')),
+  topCities:topOf(merge('cities')),topDevices:topOf(merge('devices')),topBrowsers:topOf(merge('browsers')),topOs:topOf(merge('oses'))}}
+
 async function adminRoute(req,res,u,p){
  if(p==='/api/admin/login'&&req.method==='POST'){
   if(!adminSecret())return ajson(res,503,{error:'Admin password not set. Add BERA_ADMIN_PASSWORD in Vercel project bera-api env, then redeploy.'});
@@ -242,6 +350,20 @@ async function adminRoute(req,res,u,p){
  if(!p.startsWith('/api/admin/'))return null;
  if(!isAdmin(req))return ajson(res,401,{error:'admin login required',login:'/admin'});
  if(p==='/api/admin/me')return ajson(res,200,{admin:true,paymentsConfigured:payheroConfigured(),blob:!!blob});
+ if(p==='/api/admin/analytics'){
+  const st=await loadStats();
+  const lat=[...(st.lat||[])].sort((a,b)=>a-b);
+  const paidOrders=(await listBlobJson('orders/')).filter(isRealPaidOrder);
+  const sum=await analyticsSummary(30);
+  const recent=recentCache||(blob?await blobGetJson('analytics/recent.json')||[]:[]);
+  return ajson(res,200,{...sum,
+   conversion:{paidOrders:paidOrders.length,pricingViews30d:sum.last30d.pricingViews,buyAttempts30d:sum.last30d.buyAttempts,
+    paidPerPricingView:sum.last30d.pricingViews?+(paidOrders.length/sum.last30d.pricingViews).toFixed(4):null},
+   apiToday:{requests:st.total,uniqueIps:Object.keys(st.byIp).length,byCategory:st.byCategory,byStatus:st.byStatus,byPlan:st.byPlan,
+    topEndpoints:topOf(st.endpoints,15),movieKinds:st.movieKinds,topSearchTerms:topOf(st.searchTerms,15),
+    latencyMs:{samples:lat.length,avg:lat.length?Math.round(lat.reduce((a,b)=>a+b,0)/lat.length):null,
+     p95:lat.length?lat[Math.min(lat.length-1,Math.floor(lat.length*0.95))]:null}},
+   recentVisits:recent.slice(0,50)})}
  if(p==='/api/admin/overview'){
   const st=await loadStats();await flushStats(true);
   const keys=await listBlobJson('keys/'),ordersList=await listBlobJson('orders/'),pending=await listBlobJson('pending/');
@@ -250,7 +372,7 @@ async function adminRoute(req,res,u,p){
   for(let i=13;i>=0;i--){const d=new Date(now-i*864e5).toISOString().slice(0,10);
    if(d===st.date){series.push({date:d,total:st.total});continue}
    const s=blob?await blobGetJson('admin/stats-'+d+'.json'):null;series.push({date:d,total:s?s.total:0})}
-  const revenue=ordersList.reduce((a,o)=>a+(PLANS[o.plan]?PLANS[o.plan].price:0),0);
+  const paidOrders=ordersList.filter(isRealPaidOrder);const manualOrders=await listBlobJson('manual/');const revenue=paidOrders.reduce((a,o)=>a+(o.amount||PLANS[o.plan].price),0);
   const fraudSaved=blob?await blobGetJson('admin/fraud.json')||[]:[];
   return ajson(res,200,{
    today:{date:st.date,total:st.total,byCategory:st.byCategory,byStatus:st.byStatus,byPlan:st.byPlan,hours:st.hours,
@@ -259,19 +381,20 @@ async function adminRoute(req,res,u,p){
    chart14d:series,
    keys:{total:keys.length,active:keys.filter(k=>!k.revoked&&Date.parse(k.expiresAt)>now).length,
     expired:keys.filter(k=>!k.revoked&&Date.parse(k.expiresAt)<=now).length,revoked:keys.filter(k=>k.revoked).length,
-    starter:keys.filter(k=>k.plan==='starter').length,unlimited:keys.filter(k=>k.plan==='unlimited').length},
-   payments:{paid:ordersList.length,pending:pending.filter(x=>!ordersList.some(o=>o.ref===x.ref)).length,revenueKES:revenue,configured:payheroConfigured()},
+    starter:keys.filter(k=>k.plan==='starter').length,unlimited:keys.filter(k=>k.plan==='unlimited').length,test:keys.filter(k=>k.plan==='test').length},
+   payments:{paid:paidOrders.length,manual:ordersList.length-paidOrders.length+manualOrders.length,pending:pending.filter(x=>!paidOrders.some(o=>o.ref===x.ref)).length,revenueKES:revenue,configured:payheroConfigured(),note:'Revenue counts only real PayHero-paid orders; manual/test keys are KES 0.'},
    fraud:{total:Math.max(fraudSaved.length,fraudEvents.length),recent:(fraudEvents.length?fraudEvents:fraudSaved).slice(0,10)},
+   analytics:await analyticsSummary(30),
    uptimeSeconds:Math.floor(process.uptime()),note:'Usage counters persist daily to Blob; per-instance bursts are best-effort on serverless.'})}
  if(p==='/api/admin/keys'){
   const st=await loadStats();const keys=await listBlobJson('keys/');const now=Date.now();
-  return ajson(res,200,{count:keys.length,keys:keys.map(k=>({...k,quotaPerDay:effectiveQuota(k)||'unlimited',status:k.revoked?'revoked':Date.parse(k.expiresAt)<=now?'expired':'active',
+  return ajson(res,200,{count:keys.length,keys:keys.map(k=>({...k,label:k.plan==='test'?'Test key':(k.manual?'manual':undefined),quotaPerDay:effectiveQuota(k)||'unlimited',status:k.revoked?'revoked':Date.parse(k.expiresAt)<=now?'expired':'active',
    usedToday:st.byKey[k.key]||usage.get('key:'+k.key+':'+today())||0,
    ipsToday:keyIps.get(k.key)?keyIps.get(k.key).size:0})).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))})}
  if(p==='/api/admin/keys/issue'&&req.method==='POST'){
-  const b=await readBody(req),plan=PLANS[b.plan];
-  if(!plan)return ajson(res,400,{error:'plan must be starter or unlimited'});
-  const rec=await issueKey(plan.id,normPhone(b.phone)||b.phone||'','ADMIN-'+Date.now().toString(36).toUpperCase());
+  const b=await readBody(req),plan=ALL_PLANS[b.plan];
+  if(!plan)return ajson(res,400,{error:'plan must be starter, unlimited or test'});
+  const rec=await issueKey(plan.id,normPhone(b.phone)||b.phone||'',(plan.id==='test'?'TEST-':'ADMIN-')+Date.now().toString(36).toUpperCase());
   return ajson(res,200,{apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:effectiveQuota(rec)||'unlimited'})}
  if((p==='/api/admin/keys/revoke'||p==='/api/admin/keys/reactivate')&&req.method==='POST'){
   const b=await readBody(req),key=String(b.key||'').trim().toUpperCase();
@@ -281,12 +404,15 @@ async function adminRoute(req,res,u,p){
   await blobPutJson('keys/'+keyHash(key)+'.json',rec);keyCache.delete(key);
   return ajson(res,200,{apiKey:key,revoked:rec.revoked})}
  if(p==='/api/admin/payments'){
-  const paid=await listBlobJson('orders/'),pending=await listBlobJson('pending/');
-  const paidRefs=new Set(paid.map(o=>o.ref));
-  const rows=[...paid.map(o=>({...o,status:'paid',amount:PLANS[o.plan]?PLANS[o.plan].price:0})),
-   ...pending.filter(x=>!paidRefs.has(x.ref)).map(x=>({...x,status:'pending'}))]
+  const allOrders=await listBlobJson('orders/'),manual=await listBlobJson('manual/'),pending=await listBlobJson('pending/');
+  const paid=allOrders.filter(isRealPaidOrder);
+  const manualRows=[...allOrders.filter(o=>!isRealPaidOrder(o)),...manual];
+  const doneRefs=new Set([...paid,...manualRows].map(o=>o.ref));
+  const rows=[...paid.map(o=>({...o,status:'paid',kind:'paid',amount:o.amount||PLANS[o.plan].price})),
+   ...manualRows.map(o=>({...o,status:orderKind(o),kind:orderKind(o),amount:0})),
+   ...pending.filter(x=>!doneRefs.has(x.ref)).map(x=>({...x,status:'pending',kind:'pending',amount:PLANS[x.plan]?PLANS[x.plan].price:0}))]
    .sort((a,b)=>String(b.paidAt||b.createdAt).localeCompare(String(a.paidAt||a.createdAt)));
-  return ajson(res,200,{count:rows.length,revenueKES:paid.reduce((a,o)=>a+(PLANS[o.plan]?PLANS[o.plan].price:0),0),configured:payheroConfigured(),payments:rows})}
+  return ajson(res,200,{count:rows.length,paidCount:paid.length,manualCount:manualRows.length,revenueKES:paid.reduce((a,o)=>a+(o.amount||PLANS[o.plan].price),0),configured:payheroConfigured(),note:'Revenue counts only real PayHero-paid orders; manual/test entries are KES 0.',payments:rows})}
  if(p==='/api/admin/fraud'){
   const saved=blob?await blobGetJson('admin/fraud.json')||[]:[];
   const seen=new Set(),all=[];
@@ -303,9 +429,29 @@ async function handler(req,res){
  try{
   if(p==='/'||p==='/index.html'||p==='/playground'){res.writeHead(200,{'content-type':'text/html'});return res.end(fs.readFileSync(path.join(__dirname,'public','index.html')))}
   if(p==='/admin'||p==='/admin.html'){res.writeHead(200,{'content-type':'text/html','cache-control':'no-store'});return res.end(fs.readFileSync(path.join(__dirname,'public','admin.html')))}
+  if(p==='/api/track')return trackRoute(req,res);
   if(p.startsWith('/api/admin/')){const r=await adminRoute(req,res,u,p);if(r!==null)return r}
   if(p==='/pricing'||p==='/pricing.html'){res.writeHead(200,{'content-type':'text/html'});return res.end(fs.readFileSync(path.join(__dirname,'public','pricing.html')))}
   if(p==='/movies'||p==='/movies.html'){res.writeHead(200,{'content-type':'text/html'});return res.end(fs.readFileSync(path.join(__dirname,'public','movies.html')))}
+  if(p==='/api/tryit/status'){
+   const own=req.headers['x-api-key']||'';
+   if(own){const rec=await lookupKeyOrTest(own);
+    if(!rec||rec.revoked||Date.now()>Date.parse(rec.expiresAt))return json(res,401,{error:'key not accepted',status:!rec?'invalid':rec.revoked?'revoked':'expired',pricing:'https://bera-api.vercel.app/pricing'});
+    const quota=effectiveQuota(rec),used=rec.plan==='test'?peekUsage('test:'+ipHash(ipOf(req))):peekUsage('key:'+rec.key);
+    return json(res,200,{mode:'own-key',plan:rec.plan,label:rec.plan==='test'?'Test key':rec.plan,limit:quota||'unlimited',usedToday:used,remainingToday:quota?Math.max(0,quota-used):'unlimited',expiresAt:rec.expiresAt})}
+   const used=peekUsage('test:'+ipHash(ipOf(req)));
+   return json(res,200,{mode:'test-key',plan:'test',label:'Test key · 50 requests/day',testKeyConfigured:!!process.env.BERA_TEST_KEY,limit:TEST_PLAN.quotaPerDay,usedToday:used,remainingToday:Math.max(0,TEST_PLAN.quotaPerDay-used),note:'Try-it uses the site Test key by default (50 requests/day per IP). Paste a Starter/Yearly key for unlimited.',pricing:'https://bera-api.vercel.app/pricing'})}
+  if(p==='/api/tryit'){
+   if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'GET only'});
+   const target=u.searchParams.get('path')||'';
+   let tu;try{tu=new URL(target,'http://x')}catch(e){return json(res,400,{error:'bad path'})}
+   if(!tu.pathname.startsWith('/api/movies/')||tu.pathname.includes('..'))return json(res,400,{error:'Try-it proxy only serves /api/movies/* paths'});
+   const own=req.headers['x-api-key']||'';
+   if(!own&&!process.env.BERA_TEST_KEY)return json(res,503,{error:'Test key not configured on server',pricing:'https://bera-api.vercel.app/pricing'});
+   req.headers['x-api-key']=own||process.env.BERA_TEST_KEY;
+   res.setHeader('x-bera-tryit',own?'own-key':'test-key');
+   req.url=tu.pathname+tu.search;
+   return handler(req,res)}
   if(p.startsWith('/api/keys/')){const r=await keysRoute(req,res,u,p);if(r!==null)return r}
   if(p==='/api/movies'||p.startsWith('/api/movies/')){if(!(await movieGate(req,res,u)))return}
   if(p==='/api/health')return json(res,200,{status:'ok',blob:!!blob,uptime_seconds:Math.floor(process.uptime())});

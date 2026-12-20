@@ -28,18 +28,25 @@ canvas{width:100%;height:180px}
 <p id="loginMsg" class="err"></p>
 <p class="muted" style="font-size:13px">Password is the <span class="mono">BERA_ADMIN_PASSWORD</span> set in Vercel env for project bera-api.</p>
 </section>
-<div id="dash" style="display:none"><p class="muted">Movie API is <b>key-only</b>: every /api/movies/* request needs a valid active key (Starter KES 300/mo, Unlimited KES 1000/year, both unlimited). No free/no-key movie access.</p>
+<div id="dash" style="display:none"><p class="muted">Movie API is <b>key-only</b>: every /api/movies/* request needs a valid active key (Starter KES 300/mo, Unlimited KES 1000/year, both unlimited; internal Test key 50/day per IP for the test screens, revocable below). No free/no-key plan for sale. Revenue counts only real PayHero payments — manual/test keys are KES 0.</p>
 <section class="card"><div class="row" style="justify-content:space-between"><h2>Overview</h2><button class="ghost small" onclick="loadAll()">Refresh</button></div>
 <div class="grid" id="stats"></div><p class="muted" id="note"></p></section>
 <section class="card"><h2>Requests — last 14 days</h2><canvas id="chart" width="1000" height="360"></canvas><p class="muted" id="cats"></p></section>
 <section class="card"><h2>Issue a key</h2><div class="row">
-<select id="plan"><option value="starter">Starter — KES 300/mo, unlimited requests</option><option value="unlimited">Unlimited — KES 1000/year, unlimited requests</option></select>
+<select id="plan"><option value="starter">Starter — KES 300/mo, unlimited requests</option><option value="unlimited">Unlimited — KES 1000/year, unlimited requests</option><option value="test">Test key — 50 requests/day per IP (internal, not for sale)</option></select>
 <input id="phone" placeholder="Phone (optional)"><button id="issueBtn">Issue key</button></div>
 <p id="issueMsg"></p></section>
 <section class="card"><div class="row" style="justify-content:space-between"><h2>API keys</h2><input id="keySearch" placeholder="Search key / phone / plan"></div>
 <div class="scroll"><table><thead><tr><th>Key</th><th>Plan</th><th>Status</th><th>Phone</th><th>Used today</th><th>IPs</th><th>Expires</th><th></th></tr></thead><tbody id="keys"></tbody></table></div></section>
 <section class="card"><h2>Payments</h2><p id="paySummary" class="muted"></p>
 <div class="scroll"><table><thead><tr><th>Reference</th><th>Plan</th><th>Amount</th><th>Phone</th><th>Status</th><th>Key</th><th>Date</th></tr></thead><tbody id="payments"></tbody></table></div></section>
+<section class="card"><h2>Visitors &amp; analytics</h2><p class="muted" id="anaNote"></p>
+<div class="grid" id="anaStats"></div>
+<h3 style="margin:18px 0 6px">Visitors — last 30 days</h3><canvas id="anaChart" width="1000" height="300"></canvas>
+<div class="grid" id="anaTops" style="margin-top:14px"></div>
+<h3 style="margin:18px 0 6px">API today</h3><p class="muted" id="anaApi"></p>
+<h3 style="margin:18px 0 6px">Recent visits</h3>
+<div class="scroll"><table><thead><tr><th>Time</th><th>Page</th><th>Country</th><th>Device</th><th>Browser</th><th>Referrer</th><th>Visitor</th></tr></thead><tbody id="anaRecent"></tbody></table></div></section>
 <section class="card"><h2>Fraud watch</h2><ul class="muted" id="rules"></ul>
 <div class="scroll"><table><thead><tr><th>Type</th><th>Detail</th><th>IP</th><th>When</th></tr></thead><tbody id="fraud"></tbody></table></div></section>
 <section class="card"><h2>Recent requests</h2><p class="muted" id="reqNote"></p>
@@ -58,7 +65,7 @@ function drawChart(series){const c=$('chart'),x=c.getContext('2d');x.clearRect(0
   x.fillText(s.total,i*w+w/2,312-h);x.fillText(s.date.slice(5),i*w+w/2,348)});}
 function renderKeys(){const q=$('keySearch').value.toLowerCase();
  $('keys').innerHTML=allKeys.filter(k=>JSON.stringify(k).toLowerCase().includes(q)).map(k=>`<tr>
- <td class="mono">${esc(k.key)}</td><td>${esc(k.plan)}</td><td><span class="pill ${esc(k.status)}">${esc(k.status)}</span></td>
+ <td class="mono">${esc(k.key)}</td><td>${esc(k.label||k.plan)}</td><td><span class="pill ${esc(k.status)}">${esc(k.status)}</span></td>
  <td>${esc(k.phone||'—')}</td><td>${esc(k.usedToday)} / ${esc(k.quotaPerDay||'unlimited')}</td><td>${esc(k.ipsToday)}</td>
  <td>${esc(String(k.expiresAt||'').slice(0,10))}</td>
  <td>${k.status==='revoked'?`<button class="ghost small" onclick="keyAction('reactivate','${esc(k.key)}')">Reactivate</button>`:`<button class="small" onclick="keyAction('revoke','${esc(k.key)}')">Revoke</button>`}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">No keys yet</td></tr>'}
@@ -68,14 +75,14 @@ async function loadAll(){
  const o=await api('/api/admin/overview');
  $('stats').innerHTML=[stat(o.today.total,'Requests today'),stat(o.today.uniqueIps,'Unique IPs today'),
   stat(o.keys.active,'Active keys'),stat(o.keys.total,'Total keys'),stat('KES '+o.payments.revenueKES,'Revenue'),
-  stat(o.payments.paid,'Paid orders'),stat(o.payments.pending,'Pending payments'),stat(o.fraud.total,'Fraud events')].join('');
+  stat(o.payments.paid,'Paid orders'),stat(o.payments.pending,'Pending payments'),stat(o.fraud.total,'Fraud events'),stat(o.analytics?o.analytics.today.visitors:'—','Visitors today'),stat(o.analytics?o.analytics.last30d.visitors:'—','Visitors 30d'),stat(o.analytics?o.analytics.today.pageViews:'—','Page views today'),stat(o.analytics?o.analytics.last30d.pricingViews:'—','Pricing views 30d')].join('');
  $('note').textContent=o.note+(o.payments.configured?'':' PayHero not configured yet — payments will show once credentials are set.');
  $('cats').textContent='Today by category: '+Object.entries(o.today.byCategory).map(([k,v])=>k+' '+v).join(' · ')+
   ' | by plan: '+Object.entries(o.today.byPlan).map(([k,v])=>k+' '+v).join(' · ');
  drawChart(o.chart14d);
  const k=await api('/api/admin/keys');allKeys=k.keys;renderKeys();
  const p=await api('/api/admin/payments');
- $('paySummary').textContent=p.count+' orders · revenue KES '+p.revenueKES+(p.configured?'':' · PayHero credentials not set in Vercel env yet');
+ $('paySummary').textContent=p.paidCount+' paid (PayHero) · '+p.manualCount+' manual/test (KES 0) · revenue KES '+p.revenueKES+(p.configured?'':' · PayHero credentials not set in Vercel env yet');
  $('payments').innerHTML=p.payments.map(x=>`<tr><td class="mono">${esc(x.ref)}</td><td>${esc(x.plan)}</td><td>KES ${esc(x.amount||0)}</td><td>${esc(x.phone||'—')}</td><td><span class="pill ${esc(x.status)}">${esc(x.status)}</span></td><td class="mono">${esc(x.key||'—')}</td><td>${esc(String(x.paidAt||x.createdAt||'').slice(0,16).replace('T',' '))}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">No payments yet</td></tr>';
  const f=await api('/api/admin/fraud');
  $('rules').innerHTML=f.rules.map(r=>'<li>'+esc(r)+'</li>').join('');
@@ -83,7 +90,37 @@ async function loadAll(){
  const r=await api('/api/admin/requests');$('reqNote').textContent=r.note;
  $('requests').innerHTML=r.requests.map(x=>`<tr><td>${esc(String(x.at).slice(11,19))}</td><td class="mono">${esc(x.path)}</td><td>${esc(x.status)}</td><td>${esc(x.ms)}</td><td>${esc(x.plan||'—')} ${x.key?'<span class="mono">'+esc(x.key)+'</span>':''}</td><td>${esc(x.ip)}</td></tr>`).join('')||'<tr><td colspan="6" class="muted">No requests on this instance yet</td></tr>';
 }
-async function showDash(){$('login').style.display='none';$('dash').style.display='block';$('logout').style.display='block';await loadAll()}
+
+function topList(title,rows){return '<div><h3 style="margin:0 0 8px">'+esc(title)+'</h3><p class="muted" style="line-height:1.8">'+(rows&&rows.length?rows.map(r=>esc(r.name)+' — <b>'+esc(r.count)+'</b>').join('<br>'):'No data yet')+'</p></div>'}
+async function loadAnalytics(){
+ try{
+  const a=await api('/api/admin/analytics');
+  $('anaNote').textContent=(a.trackingSince?'Tracking since '+String(a.trackingSince).slice(0,10)+'. ':'Tracking starts with the first visit after this deploy. ')+'History before tracking is unknown. '+a.note;
+  $('anaStats').innerHTML=[
+   stat(a.today.visitors,'Visitors today'),stat(a.last7d.visitors,'Visitors 7d'),stat(a.last30d.visitors,'Visitors 30d'),
+   stat(a.today.pageViews,'Page views today'),stat(a.last30d.pageViews,'Page views 30d'),
+   stat(a.today.sessions,'Sessions today'),stat(a.last30d.newVisitors,'New visitors 30d'),stat(a.last30d.returningVisitors,'Returning 30d'),
+   stat(a.last30d.pricingViews,'Pricing views 30d'),stat(a.last30d.buyClicks,'Buy clicks 30d'),stat(a.last30d.buyAttempts,'Buy attempts 30d'),
+   stat(a.conversion.paidOrders,'Paid orders (PayHero)'),
+   stat(a.conversion.paidPerPricingView===null?'—':(a.conversion.paidPerPricingView*100).toFixed(1)+'%','Paid / pricing view')
+  ].join('');
+  const c=$('anaChart'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);
+  const series=a.chart,max=Math.max(1,...series.map(s=>s.visitors)),w=c.width/series.length;
+  series.forEach((s,i)=>{const h=(s.visitors/max)*240;x.fillStyle='#2ee06f';x.fillRect(i*w+4,270-h,Math.max(2,w-8),h);
+   x.fillStyle='#9db4c6';x.font='18px system-ui';x.textAlign='center';x.fillText(s.visitors,i*w+w/2,262-h);x.fillText(s.date.slice(5),i*w+w/2,295)});
+  $('anaTops').innerHTML=[topList('Top pages',a.topPages),topList('Referrers',a.topReferrers),topList('Countries',a.topCountries),
+   topList('Devices',a.topDevices),topList('Browsers',a.topBrowsers),topList('OS',a.topOs)].join('');
+  const t=a.apiToday;
+  $('anaApi').innerHTML='Requests today <b>'+esc(t.requests)+'</b> · unique IPs <b>'+esc(t.uniqueIps)+'</b> · avg latency <b>'+esc(t.latencyMs.avg??'—')+'ms</b> · p95 <b>'+esc(t.latencyMs.p95??'—')+'ms</b> ('+esc(t.latencyMs.samples)+' samples)<br>'+
+   'Movie searches <b>'+esc(t.movieKinds.search||0)+'</b> · streams <b>'+esc(t.movieKinds.stream||0)+'</b> · downloads <b>'+esc(t.movieKinds.download||0)+'</b><br>'+
+   'Errors by status: '+Object.entries(t.byStatus).map(([k,v])=>esc(k)+' '+esc(v)).join(' · ')+'<br>'+
+   'Top endpoints: '+(t.topEndpoints.map(r=>esc(r.name)+' ('+esc(r.count)+')').join(' · ')||'none yet')+'<br>'+
+   'Top movie searches: '+(t.topSearchTerms.map(r=>esc(r.name)+' ('+esc(r.count)+')').join(' · ')||'none yet');
+  $('anaRecent').innerHTML=a.recentVisits.map(v=>`<tr><td>${esc(String(v.at).slice(5,16).replace('T',' '))}</td><td>${esc(v.page)}</td><td>${esc(v.country)}${v.city?' · '+esc(v.city):''}</td><td>${esc(v.device)}</td><td>${esc(v.browser)}</td><td>${esc(v.referrer)}</td><td>${v.newVisitor?'new':'returning'}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">No visits tracked yet</td></tr>';
+ }catch(e){$('anaNote').textContent='Analytics unavailable: '+e.message}
+}
+
+async function showDash(){$('login').style.display='none';$('dash').style.display='block';$('logout').style.display='block';await loadAll();loadAnalytics()}
 $('loginBtn').onclick=async()=>{try{await api('/api/admin/login',{method:'POST',body:JSON.stringify({password:$('pw').value})});showDash()}
  catch(e){$('loginMsg').textContent=e.message}};
 $('pw').addEventListener('keydown',e=>{if(e.key==='Enter')$('loginBtn').click()});

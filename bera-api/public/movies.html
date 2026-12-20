@@ -162,8 +162,8 @@ footer .fine{color:#5c6a8f;font-size:13px;letter-spacing:1px}
 <h2 class="sec" id="tryit">Try it</h2>
 <p class="secsub">Tap any endpoint to test it live and copy the full URL. You can edit the URL in the test panel — type any search title you want.</p>
 <div class="keybox" id="keybox">
-<h3>🔑 Movie API key</h3>
-<p>Every <b>/api/movies/*</b> endpoint needs a valid key — there is no free/no-key movie access. Paste your <b>BERA-XXXXXX</b> key once; it is saved only in this browser (localStorage) and Try-it sends it automatically as <code>x-api-key</code>. No key yet? <a href="/pricing">Get one — Starter KES 300/month or Unlimited KES 1,000/year, unlimited requests</a>. Music, AI and tools stay open without a key.</p>
+<h3>🔑 Movie API key — Test key active</h3>
+<p>Every <b>/api/movies/*</b> endpoint needs a valid key — direct calls without a key return 401, and there is no free/no-key plan for sale. On this test screen, Try-it runs the <b>real endpoints</b> with the site <b>Test key · 50 requests/day per IP</b> by default, so you can test everything now. Paste your own <b>BERA-XXXXXX</b> Starter/Yearly key to override with <b>unlimited</b> requests; it is saved only in this browser (localStorage) and sent automatically as <code>x-api-key</code>. <a href="/pricing">Get a key — Starter KES 300/month or Unlimited KES 1,000/year</a>. Music, AI and tools stay open without a key.</p>
 <div class="keyrow">
 <input id="apiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="BERA-XXXXXX" aria-label="Movie API key">
 <button class="btn" id="apiKeySave" type="button">Save key</button>
@@ -314,15 +314,20 @@ const BERA_KEY_LS='beraApiKey';
 function savedKey(){try{return (localStorage.getItem(BERA_KEY_LS)||'').trim().toUpperCase()}catch(_){return ''}}
 function isMovieUrl(u){return String(u).includes('/api/movies/')}
 function keyHeaders(u){const k=savedKey();return k&&isMovieUrl(u)?{'x-api-key':k}:{}}
-function openWithKey(u){const k=savedKey();if(k&&isMovieUrl(u)&&!/[?&]api_key=/.test(u))return u+(u.includes('?')?'&':'?')+'api_key='+encodeURIComponent(k);return u}
+function tryitUrl(u){try{const x=new URL(u,ORIGIN);return '/api/tryit?path='+encodeURIComponent(x.pathname+x.search)}catch(_){return u}}
+function openWithKey(u){const k=savedKey();if(!isMovieUrl(u))return u;if(k)return /[?&]api_key=/.test(u)?u:u+(u.includes('?')?'&':'?')+'api_key='+encodeURIComponent(k);return ORIGIN+tryitUrl(u)}
 async function refreshKeyState(){
  const el=document.getElementById('keyState'),inp=document.getElementById('apiKeyInput');if(!el)return;
  const k=savedKey();if(inp&&document.activeElement!==inp)inp.value=k;
- if(!k){el.innerHTML='🔒 <b>No key saved.</b> Movie Try-it calls will return 401 until you paste a key. <a href="/pricing">Get a key at /pricing</a>.';return}
+ if(!k){
+  try{const r=await fetch('/api/tryit/status');const d=await r.json();
+   el.innerHTML=d.testKeyConfigured?'🧪 <b>Test key · 50 requests/day</b> per IP — remaining today: <b>'+d.remainingToday+'</b> / '+d.limit+'. Real endpoints, no demo. Paste a Starter/Yearly key above for unlimited.':'⚠️ Test key not configured on the server yet. Paste your own key above, or <a href="/pricing">get one at /pricing</a>.';
+  }catch(e){el.textContent='⚠️ Could not check Test key status: '+e.message}
+  return}
  el.textContent='Checking key…';
  try{
   const r=await fetch('/api/keys/usage',{headers:{'x-api-key':k}});const d=await r.json().catch(()=>({}));
-  if(r.ok)el.innerHTML='✅ <b>Key active</b> — plan <b>'+d.plan+'</b>, unlimited requests, used today: '+d.usedToday+', expires '+String(d.expiresAt||'').slice(0,10)+'. Try-it sends it automatically.';
+  if(r.ok)el.innerHTML='✅ <b>Key active</b> — plan <b>'+d.plan+'</b>, '+(d.unlimited?'unlimited requests':'limit '+d.quotaPerDay+'/day, remaining today: '+d.remainingToday)+', used today: '+d.usedToday+', expires '+String(d.expiresAt||'').slice(0,10)+'. Try-it sends it automatically.';
   else el.innerHTML='⚠️ <b>Key not accepted</b> ('+(d.status||d.error||r.status)+'). Check the key, or <a href="/pricing">get/renew one at /pricing</a>.';
  }catch(e){el.textContent='⚠️ Could not check key: '+e.message}
 }
@@ -342,7 +347,9 @@ document.getElementById('modalTry').onclick=async()=>{
  mOpen.style.display=isBinary(url)?'':'none';
  const t0=performance.now();
  try{
-  const r=await fetch(url,{headers:{...keyHeaders(url),...(isBinary(url)?{Range:'bytes=0-1023'}:{})}});
+  const fetchUrl=isMovieUrl(url)&&!savedKey()?ORIGIN+tryitUrl(url):url;
+  const r=await fetch(fetchUrl,{headers:{...keyHeaders(url),...(isBinary(url)?{Range:'bytes=0-1023'}:{})}});
+  if(isMovieUrl(url))refreshKeyState();
   const ms=Math.round(performance.now()-t0);
   if(isBinary(url)){
    const buf=await r.arrayBuffer();
@@ -351,18 +358,35 @@ document.getElementById('modalTry').onclick=async()=>{
    return;
   }
   const t=await r.text();
-  mMeta.innerHTML=`Status <b>${r.status}</b> · ${ms}ms · ~${(t.length/1024).toFixed(1)}KB`+(r.headers.get('x-ratelimit-plan')?` · plan ${r.headers.get('x-ratelimit-plan')} (${r.headers.get('x-ratelimit-limit')||''})`:'')+(r.status===401&&isMovieUrl(url)?' · 🔒 movie key required — save your key above or get one at /pricing':'');
+  mMeta.innerHTML=`Status <b>${r.status}</b> · ${ms}ms · ~${(t.length/1024).toFixed(1)}KB`+(r.headers.get('x-ratelimit-plan')?` · plan ${r.headers.get('x-ratelimit-plan')} (${r.headers.get('x-ratelimit-limit')||''})`:'')+(r.status===401&&isMovieUrl(url)?' · 🔒 key not accepted — check your saved key or get one at /pricing':'');
   try{mResp.textContent=JSON.stringify(JSON.parse(t),null,2).slice(0,12000)}catch(_){mResp.textContent=t.slice(0,12000)}
  }catch(err){mResp.textContent='Error: '+err.message}
 };
 /* live badge */
 function refreshLiveBadge(){
- fetch('/api/movies/status',{headers:keyHeaders('/api/movies/status')}).then(async r=>{
+ fetch(savedKey()?'/api/movies/status':tryitUrl(ORIGIN+'/api/movies/status'),{headers:keyHeaders('/api/movies/status')}).then(async r=>{
   const b=document.getElementById('liveBadge');
-  if(r.status===401){b.textContent='● key required';return}
+  if(r.status===401){b.textContent='● key not accepted';return}
   const d=await r.json().catch(()=>({}));
   b.textContent=r.ok&&d.success!==false?'● live':'● down';
  }).catch(()=>{document.getElementById('liveBadge').textContent='● down'});
 }
 refreshLiveBadge();
-</script></body></html>
+</script><script>
+/* anonymous visitor beacon: no PII, hashed server-side */
+(function(){
+ try{
+  var vid=localStorage.getItem('beraVid'),isNew=false;
+  if(!vid){vid=(crypto.randomUUID?crypto.randomUUID():'v'+Date.now()+Math.random().toString(36).slice(2));localStorage.setItem('beraVid',vid);isNew=true}
+  var sid=sessionStorage.getItem('beraSid');
+  if(!sid){sid=(crypto.randomUUID?crypto.randomUUID():'s'+Date.now()+Math.random().toString(36).slice(2));sessionStorage.setItem('beraSid',sid)}
+  function send(event){
+   var body=JSON.stringify({vid:vid,sid:sid,page:location.pathname,referrer:document.referrer||'',newVisitor:isNew,event:event||'pageview'});
+   if(navigator.sendBeacon)navigator.sendBeacon('/api/track',new Blob([body],{type:'application/json'}));
+   else fetch('/api/track',{method:'POST',headers:{'content-type':'application/json'},body:body,keepalive:true}).catch(function(){});
+  }
+  window.beraTrackEvent=send;send('pageview');
+ }catch(e){}
+})();
+</script>
+</body></html>
