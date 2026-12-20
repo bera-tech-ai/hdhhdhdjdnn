@@ -100,6 +100,29 @@ h2{font-weight:800;letter-spacing:-.02em}
 .lyrline:hover{color:rgba(255,255,255,.75)}
 .lyrline.on{color:#fff;transform:scale(1.02)}
 .lyrline.past{color:rgba(255,255,255,.55)}
+
+:root{--base:#121212;--panel:#1f1f1f;--mut:#b3b3b3;--grn:#1ed760}
+body{background:#000}
+#main{background:linear-gradient(180deg,var(--hero,#2a2a2a),#121212 340px)}
+.panel{background:var(--base)} .card{background:#181818;border-radius:8px}
+#bottomnav button .ic{font-size:22px}
+@media(max-width:820px){
+ #player{position:fixed;left:8px;right:8px;bottom:70px;height:64px;border-radius:10px;background:#2a2a2a;padding:0 10px;z-index:50;box-shadow:0 8px 24px rgba(0,0,0,.6)}
+ #player img{width:44px;height:44px}.seekrow{bottom:66px;left:16px;right:16px}
+ #app{height:calc(100dvh - 62px)} .view{padding-bottom:170px}
+ #bottomnav{position:fixed;left:0;right:0;bottom:0;z-index:51}
+}
+#nowplaying{position:fixed;inset:0;z-index:75;background:linear-gradient(180deg,var(--np,#333),#121212 75%);overflow-y:auto;padding:20px 22px 40px}
+#nowplaying .art{width:min(88vw,420px);aspect-ratio:1;object-fit:cover;border-radius:10px;display:block;margin:18px auto;box-shadow:0 16px 48px rgba(0,0,0,.65)}
+.npbtns{display:flex;justify-content:space-between;align-items:center;max-width:460px;margin:14px auto}
+#npplay{width:64px;height:64px;border-radius:50%;background:#fff;color:#000;border:0;font-size:26px}
+.djcard{background:linear-gradient(135deg,#1e3264,#121212);border-radius:12px;padding:18px;margin:18px 0}
+.wave{display:flex;gap:3px;align-items:center;height:34px}.wave i{width:4px;background:var(--grn);border-radius:2px;animation:eq .7s infinite alternate}
+#videoscreen{position:fixed;inset:0;z-index:75;background:#000;overflow-y:auto;padding:14px 14px 120px}
+#videoscreen video{width:100%;aspect-ratio:16/9;background:#111;border-radius:10px}
+.sheet{position:fixed;left:8px;right:8px;bottom:70px;z-index:65;background:#282828;border-radius:14px;padding:10px;box-shadow:0 20px 60px rgba(0,0,0,.7)}
+.sheet button{display:flex;gap:14px;align-items:center;width:100%;background:none;border:0;color:#fff;padding:14px;font-size:16px;font-weight:700;text-align:left;border-radius:10px}
+.sheet button:hover{background:#3a3a3a}
 </style></head><body>
 <div id="app">
  <aside id="side">
@@ -126,11 +149,9 @@ h2{font-weight:800;letter-spacing:-.02em}
  <button data-nav="home" class="on"><span class="ic">⌂</span>Home</button>
  <button data-nav="search"><span class="ic">⌕</span>Search</button>
  <button data-nav="library"><span class="ic">☰</span>Library</button>
- <button data-nav="image"><span class="ic">▦</span>Image</button>
- <button data-nav="video"><span class="ic">▶</span>Videos</button>
- <button data-nav="tools"><span class="ic">⚒</span>Tools</button>
+ <button onclick="openCreate()"><span class="ic">＋</span>Create</button>
 </nav>
-<footer id="player">
+<footer id="player" onclick="if(!event.target.closest('button,input'))openNowPlaying()">
  <img id="part" alt=""><div id="pmeta"><div class="tt" id="ptitle">Nothing playing</div><div class="ts" id="partist">Pick a song</div></div>
  <button class="iconbtn" id="plike" onclick="toggleLikeCurrent()">♡</button>
  <div class="pcontrols"><div class="pbtns">
@@ -148,7 +169,7 @@ h2{font-weight:800;letter-spacing:-.02em}
  </div>
 </footer>
 <div id="queuepanel" class="hidden"></div><div id="lyricpanel" class="hidden"></div><div id="lyricscreen" class="hidden"></div>
-<div id="menu" class="hidden"></div><div id="toast" class="hidden"></div>
+<div id="nowplaying" class="hidden"></div><div id="videoscreen" class="hidden"></div><div id="createsheet" class="hidden"></div><div id="menu" class="hidden"></div><div id="toast" class="hidden"></div>
 <audio id="audio" preload="auto"></audio>
 <script>
 function hiRes(u){if(!u)return u;return u.replace(/\/(hqdefault|mqdefault|sddefault)\.jpg/,'/maxresdefault.jpg').replace(/=w\d+-h\d+[^&]*/,'=w1080-h1080').replace(/=s\d+[^&]*/,'=s1080');}
@@ -214,7 +235,7 @@ async function viewHome(){
   <div class="chips" style="margin-bottom:16px"><button class="chip" onclick="show('home')">All</button>
   <button class="chip" onclick="homeSection('charts')">Charts</button><button class="chip" onclick="homeSection('new')">New releases</button>
   <button class="chip" onclick="homeSection('moods')">Moods</button><button class="chip" onclick="show('image')">Image List</button></div>
-  <div class="quick">${quick}</div><div id="homebody"><p class="muted" style="margin-top:24px"><span class="spin">◌</span> Loading your music…</p></div></div>`);
+  <div class="quick">${quick}</div>${djCardHTML()}<div id="homebody"><p class="muted" style="margin-top:24px"><span class="spin">◌</span> Loading your music…</p></div></div>`);
  try{const [home,charts]=await Promise.allSettled([jget('/api/music/home'),jget('/api/music/charts')]);
   let html='';
   if(charts.status==='fulfilled')html+=(charts.value.shelves||[]).slice(0,2).map(shelfHTML).join('');
@@ -289,8 +310,8 @@ function openLocalPlaylist(i){pushHistory();const p=playlists[i];if(!p)return;re
  <div class="actions"><button class="bigplay" onclick="playFrom('localpl',0)">▶</button>
  <button class="ghostbtn" onclick="downloadList('localpl')">⬇ Download all</button>
  <button class="ghostbtn" onclick="deletePlaylist(${i})">Delete</button></div>${trackList(p.songs,'localpl')}</div>`);}
-function openDownloads(){pushHistory();
- setContent(`<div class="view"><h1>Downloads</h1>${downloads.length?downloads.map(x=>`<div class="track"><div class="idx">⬇</div><div class="meta"><div style="min-width:0"><div class="tt">${esc(x.title)}</div><div class="ts">${esc(x.at)}</div></div></div><span></span><a class="ghostbtn" style="text-decoration:none" href="${esc(x.url)}">Again</a></div>`).join(''):'<p class="muted">No downloads yet.</p>'}
+async function openDownloads(){pushHistory();const off=await idbAll().catch(()=>[]);window._off=off;reg(off.map(x=>x.song));
+ setContent(`<div class="view"><h1>Downloads</h1>${window._off&&window._off.length?'<h2>Downloaded in app (offline)</h2>'+window._off.map((x,i)=>`<div class="track" style="grid-template-columns:1fr auto"><div class="meta"><img src="${esc(thumb(x.song,544))}"><div style="min-width:0"><div class="tt">${esc(x.song.title)}</div><div class="ts">${esc(x.song.artist)} • offline</div></div></div><span><button class="greenbtn" onclick="playOffline(${i})">▶ Play</button> <button class="ghostbtn" onclick="delOffline('${x.song.id}')">Delete</button></span></div>`).join(''):''}${downloads.length?downloads.map(x=>`<div class="track"><div class="idx">⬇</div><div class="meta"><div style="min-width:0"><div class="tt">${esc(x.title)}</div><div class="ts">${esc(x.at)}</div></div></div><span></span><a class="ghostbtn" style="text-decoration:none" href="${esc(x.url)}">Again</a></div>`).join(''):'<p class="muted">No downloads yet.</p>'}
  <div class="actions"><button class="ghostbtn" onclick="downloads=[];store.set('beraDownloads',[]);renderLib();openDownloads()">Clear history</button></div></div>`);}
 function newPlaylist(){const name=prompt('Playlist name');if(!name)return;playlists.unshift({name,songs:[]});store.set('beraPlaylists',playlists);renderLib();toast('Playlist created');}
 function deletePlaylist(i){if(!confirm('Delete this playlist?'))return;playlists.splice(i,1);store.set('beraPlaylists',playlists);renderLib();show('library');}
@@ -317,7 +338,7 @@ audio.addEventListener('error',()=>{const s=queue[qIndex];if(!s)return;
  if(!audio.dataset.fallback){audio.dataset.fallback='1';toast('Trying backup stream…');
   audio.src=`/api/video/download/${s.id}?format=mp3&bitrate=128`;audio.play().catch(()=>{});}
  else{delete audio.dataset.fallback;$('playbtn').textContent='▶';toast('Could not play — try download instead');}});
-audio.addEventListener('ended',()=>{if(repeat===2){audio.currentTime=0;audio.play();}else nextTrack(true);});
+audio.addEventListener('ended',async()=>{if(repeat===2){audio.currentTime=0;audio.play();return;}const nx=queue[qIndex+1];if(nx)djSay('Next up, '+nx.title+' by '+nx.artist);if(!nx&&repeat===0&&autoplayOn()){await startRadio(queue[qIndex],true);return;}nextTrack(true);});
 function fmt(t){if(!isFinite(t))return'0:00';t=Math.floor(t);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
 audio.addEventListener('timeupdate',()=>{syncLyrics();$('cur').textContent=fmt(audio.currentTime);$('dur').textContent=fmt(audio.duration);
  if(audio.duration)$('seek').value=Math.round(audio.currentTime/audio.duration*1000);});
@@ -380,7 +401,7 @@ function syncLyrics(){if($('lyricscreen').classList.contains('hidden')||!lyrLine
 function record(title,url){downloads.unshift({title,url,at:new Date().toLocaleString()});downloads=downloads.slice(0,100);store.set('beraDownloads',downloads);renderLib();}
 async function downloadSong(s,fmt){
  const ext=fmt==='mp4'?'mp4':'mp3';
- const url=(fmt==='mp4'?`/api/download/${s.id}?format=mp4`:`/api/download/${s.id}`)+'&title='+encodeURIComponent(s.artist?s.artist+' - '+s.title:s.title);
+ const url=(fmt==='mp4'?`/api/download/${s.id}?format=mp4`:(quality()==='320'?`/api/video/download/${s.id}?format=mp3&bitrate=320`:`/api/download/${s.id}`))+'&title='+encodeURIComponent(s.artist?s.artist+' - '+s.title:s.title);
  record(s.title,url);
  if(window.BeraAndroid&&BeraAndroid.download){BeraAndroid.download(new URL(url,location.href).href,(s.title||'song')+'.'+ext);toast('⬇ Downloading '+s.title+' — check notification');return;}
  toast('⬇ Preparing '+s.title+'…');
@@ -388,7 +409,7 @@ async function downloadSong(s,fmt){
   const total=+r.headers.get('content-length')||0;const reader=r.body.getReader();const chunks=[];let got=0;
   while(true){const{done,value}=await reader.read();if(done)break;chunks.push(value);got+=value.length;
    if(total)toast('⬇ '+s.title+' '+Math.round(got/total*100)+'%');}
-  const blob=new Blob(chunks,{type:ext==='mp4'?'video/mp4':'audio/mpeg'});
+  const blob=new Blob(chunks,{type:ext==='mp4'?'video/mp4':'audio/mpeg'});if(ext==='mp3')idbPut(s,blob).catch(()=>{});djRemind('Download complete. '+s.title+' is saved in your library.');
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(s.title||'song')+'.'+ext;
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
   toast('✅ Downloaded '+s.title);
@@ -418,7 +439,7 @@ function openMenu(ev,id){ev.stopPropagation();const s=songRegistry[id];const m=$
   <button onclick="addToPlaylist('${id}');hideMenu()">＋ Add to playlist</button>
   <button onclick="downloadSong(songRegistry['${id}'],'mp3');hideMenu()">⬇ Download MP3</button>
   <button onclick="downloadSong(songRegistry['${id}'],'mp4');hideMenu()">⬇ Download MP4</button>
-  ${s&&s.artistId?`<button onclick="hideMenu();openArtist('${s.artistId}')">Go to artist</button>`:''}`;
+  <button onclick="hideMenu();startRadio(songRegistry['${id}'])">📻 Start radio</button><button onclick="hideMenu();shareSong(songRegistry['${id}'])">↗ Share</button>${s&&s.artistId?`<button onclick="hideMenu();openArtist('${s.artistId}')">Go to artist</button>`:''}`;
  m.classList.remove('hidden');
  m.style.left=Math.min(ev.clientX,innerWidth-240)+'px';m.style.top=Math.min(ev.clientY,innerHeight-320)+'px';}
 function hideMenu(){$('menu').classList.add('hidden');}
@@ -527,7 +548,7 @@ async function searchVideo(){const q=$('vq').value.trim();if(!q)return;
   $('vout').innerHTML=vids.length?vids.map(v=>{
    const mp4=`/api/video/download/${v.id}?format=mp4&quality=${quality}&title=${encodeURIComponent(v.title)}`;
    const mp3=`/api/video/download/${v.id}?format=mp3&bitrate=320&title=${encodeURIComponent(v.title)}`;
-   return `<div class="track" style="grid-template-columns:1fr auto"><div class="meta">
+   videoRegistry[v.id]={...v,quality};return `<div class="track" style="grid-template-columns:1fr auto;cursor:pointer" onclick="openVideo('${v.id}')"><div class="meta">
     <img src="${esc(hiRes(v.thumbnail||''))}" style="width:110px;height:62px" onerror="imgFallback(this)">
     <div style="min-width:0"><div class="tt">${esc(v.title)}</div><div class="ts">${esc(v.channel||'')} • ${esc(v.duration||'')} • ${esc(v.views||'')}</div></div></div>
     <span><a class="greenbtn" style="text-decoration:none;padding:9px 14px" href="${mp4}" onclick="record('${esc(v.title).replace(/'/g,'')}','${mp4}')">MP4 ${quality}p</a>
@@ -588,5 +609,140 @@ async function syncedLyrics(){$('lyout').innerHTML='<p class="muted">Loading…<
   const lines=(d.result&&d.result.lines)||[];
   $('lyout').innerHTML=`<pre style="white-space:pre-wrap;font-family:inherit;line-height:1.7">${esc(lines.map(l=>l.text).join('\n')||JSON.stringify(d,null,2).slice(0,1500))}</pre>`;
  }catch(e){$('lyout').innerHTML='<p class="err">'+esc(e.message)+'</p>';}}
+
+// ===== v1.2 Spotify exact + AI DJ + video + offline =====
+let videoRegistry={};
+const quality=()=>store.get('beraQuality','128');
+const autoplayOn=()=>store.get('beraAutoplay',true);
+const djOn=()=>store.get('beraDJ',false);
+function djCardHTML(){const hr=new Date().getHours();const g=hr<12?'Good morning':hr<18?'Good afternoon':'Good evening';
+ return `<div class="djcard"><div style="display:flex;justify-content:space-between;align-items:center"><b>🎙️ Bera AI DJ</b>
+ <button class="chip" onclick="toggleDJ()">${djOn()?'On':'Off'}</button></div>
+ <p class="muted">${g}, Bera. I can talk between songs, remind you, and take voice commands.</p>
+ <div class="wave">${'<i></i>'.repeat(24)}</div>
+ <div class="actions"><button class="greenbtn" onclick="djGreet()">▶ Hear DJ</button>
+ <button class="ghostbtn" onclick="voiceCommand()">🎤 Voice command</button>
+ <button class="ghostbtn" onclick="djRemind('Reminder set. I will announce downloads and next songs.')">🔔 Reminder</button></div></div>`;}
+function speak(t){if(!('speechSynthesis' in window)){toast(t);return;}
+ speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=1.02;u.pitch=1;
+ const v=speechSynthesis.getVoices().find(x=>/en[-_]/i.test(x.lang));if(v)u.voice=v;speechSynthesis.speak(u);}
+function djSay(t){if(djOn())speak(t);}
+function djRemind(t){toast(t);speak(t);}
+function djGreet(){const s=queue[qIndex];speak('Hello Bera, this is your Bera AI DJ. '+(s?('Now playing '+s.title+' by '+s.artist+'.'):'Pick a song and I will keep the music flowing.'));}
+function toggleDJ(){store.set('beraDJ',!djOn());toast('AI DJ '+(djOn()?'on':'off'));if(djOn())djGreet();show(currentView);}
+function voiceCommand(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){const q=prompt('Voice not supported here — type a command, e.g. play Juice WRLD');if(q)runCommand(q);return;}
+ const r=new SR();r.lang='en-US';toast('🎤 Listening… say: play … / pause / next / download');
+ r.onresult=e=>runCommand(e.results[0][0].transcript);r.onerror=()=>toast('Could not hear — try again');r.start();}
+function runCommand(c){c=c.toLowerCase().trim();toast('🎤 '+c);
+ if(c.startsWith('play '))show('search',c.slice(5));
+ else if(c.includes('pause'))audio.pause();
+ else if(c.includes('next'))nextTrack();
+ else if(c.includes('download'))downloadCurrent();
+ else if(c.includes('lyrics'))toggleLyrics();
+ else show('search',c);}
+function openCreate(){const s=$('createsheet');s.className='sheet';
+ s.innerHTML=`<button onclick="closeCreate();newPlaylist()">☰ New playlist</button>
+ <button onclick="closeCreate();show('image')">▦ Image List — upload song list</button>
+ <button onclick="closeCreate();show('video')">▶ Videos</button>
+ <button onclick="closeCreate();show('tools')">⚒ Tools</button>
+ <button onclick="closeCreate();toggleDJ()">🎙️ AI DJ ${djOn()?'off':'on'}</button>
+ <button onclick="closeCreate();openSettings()">⚙️ Settings — quality, sleep timer</button>
+ <button onclick="closeCreate()">✕ Close</button>`;}
+function closeCreate(){$('createsheet').className='hidden';}
+function openSettings(){pushHistory();setContent(`<div class="view"><h1>Settings</h1>
+ <h2>Download quality</h2><div class="chips">${['128','256','320'].map(q=>`<button class="chip" style="${quality()===q?'background:#1ed760;color:#000':''}" onclick="store.set('beraQuality','${q}');openSettings()">${q} kbps</button>`).join('')}</div>
+ <h2>Autoplay radio</h2><button class="chip" onclick="store.set('beraAutoplay',!autoplayOn());openSettings()">${autoplayOn()?'On — similar songs after queue':'Off'}</button>
+ <h2>Sleep timer</h2><div class="chips">${[5,15,30,60].map(m=>`<button class="chip" onclick="sleepTimer(${m})">${m} min</button>`).join('')}<button class="chip" onclick="sleepTimer(0)">Off</button></div>
+ <h2>AI DJ</h2><button class="chip" onclick="toggleDJ()">${djOn()?'On':'Off'}</button></div>`);}
+let sleepH;function sleepTimer(m){clearTimeout(sleepH);if(!m){toast('Sleep timer off');return;}
+ toast('Sleep timer '+m+' min');djRemind('Sleep timer set for '+m+' minutes.');
+ sleepH=setTimeout(()=>{audio.pause();djRemind('Sleep timer done. Music paused. Good night Bera.');},m*60000);}
+async function shareSong(s){const text=s.title+' — '+s.artist+' on Bera Songs';const url=location.href;
+ if(navigator.share){try{await navigator.share({title:text,text,url});}catch(e){}}
+ else{try{await navigator.clipboard.writeText(text+' '+url);toast('Link copied');}catch(e){toast(text);}}}
+async function startRadio(s,append){if(!s)return;toast('📻 Starting radio…');
+ try{const d=await jget('/api/radio/'+s.id,30000);
+  const songs=(d.queue||[]).map(x=>({id:x.videoId,title:x.title,artist:x.artist,thumbnail:'https://i.ytimg.com/vi/'+x.videoId+'/maxresdefault.jpg',duration:x.duration})).filter(x=>x.id&&x.id!==s.id);
+  if(!songs.length)throw new Error('empty');
+  reg(songs);if(append){queue.push(...songs);qIndex++;}else{queue=[s,...songs];qIndex=0;}
+  djSay('Radio started from '+s.title);playCurrent();
+ }catch(e){toast('Radio unavailable right now');}}
+function heroColor(img){let h=0;for(const c of String(img||'bera'))h=(h*31+c.charCodeAt(0))%360;return `hsl(${h},55%,32%)`;}
+function openNowPlaying(){const s=queue[qIndex];if(!s){toast('Play a song first');return;}
+ const n=$('nowplaying');n.classList.remove('hidden');n.style.setProperty('--np',heroColor(s.thumbnail));
+ n.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center">
+  <button class="iconbtn" style="font-size:24px" onclick="$('nowplaying').classList.add('hidden')">⌄</button>
+  <b class="small">NOW PLAYING</b><button class="iconbtn" onclick="shareSong(queue[qIndex])">↗</button></div>
+  <img class="art" src="${esc(thumb(s,1080))}" onerror="imgFallback(this)">
+  <div style="max-width:460px;margin:auto"><div style="display:flex;justify-content:space-between;align-items:center">
+   <div style="min-width:0"><div style="font-size:24px;font-weight:800">${esc(s.title)}</div><div class="muted">${esc(s.artist)}</div></div>
+   <button class="iconbtn ${liked.some(x=>x.id===s.id)?'liked':''}" style="font-size:26px" onclick="toggleLikeCurrent();openNowPlaying()">${liked.some(x=>x.id===s.id)?'♥':'♡'}</button></div>
+  <input type="range" id="npseek" min="0" max="1000" value="0" style="width:100%">
+  <div style="display:flex;justify-content:space-between" class="muted small"><span id="npcur">0:00</span><span id="npdur">0:00</span></div>
+  <div class="npbtns"><button class="pbtn ${shuffle?'on':''}" onclick="toggleShuffle();openNowPlaying()">⇄</button>
+   <button class="pbtn" style="font-size:30px" onclick="prevTrack();setTimeout(openNowPlaying,300)">⏮</button>
+   <button id="npplay" onclick="togglePlay();setTimeout(openNowPlaying,200)">${audio.paused?'▶':'⏸'}</button>
+   <button class="pbtn" style="font-size:30px" onclick="nextTrack();setTimeout(openNowPlaying,300)">⏭</button>
+   <button class="pbtn ${repeat?'on':''}" onclick="toggleRepeat();openNowPlaying()">↻</button></div>
+  <div class="actions" style="justify-content:center">
+   <button class="ghostbtn" onclick="$('nowplaying').classList.add('hidden');toggleLyrics()">🎤 Lyrics</button>
+   <button class="ghostbtn" onclick="downloadCurrent()">⬇ Download</button>
+   <button class="ghostbtn" onclick="startRadio(queue[qIndex])">📻 Radio</button>
+   <button class="ghostbtn" onclick="$('nowplaying').classList.add('hidden');toggleQueue()">☰ Queue</button></div></div>`;
+ const sk=$('npseek');sk.oninput=()=>{if(audio.duration)audio.currentTime=sk.value/1000*audio.duration;};}
+setInterval(()=>{const sk=$('npseek');if(sk&&audio.duration){sk.value=Math.round(audio.currentTime/audio.duration*1000);
+ $('npcur').textContent=fmt(audio.currentTime);$('npdur').textContent=fmt(audio.duration);}},500);
+// Video screen
+let curVideo=null;
+function openVideo(id){const v=videoRegistry[id];if(!v)return;curVideo=v;audio.pause();
+ const up=Object.values(videoRegistry).filter(x=>x.id!==id).slice(0,10);
+ const n=$('videoscreen');n.classList.remove('hidden');
+ n.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center">
+  <button class="iconbtn" style="font-size:24px" onclick="closeVideo()">⌄</button><b>Video</b>
+  <button class="iconbtn" onclick="shareSong({title:'${esc(v.title).replace(/'/g,'')}',artist:'${esc(v.channel||'').replace(/'/g,'')}'})">↗</button></div>
+  <video id="vplayer" controls autoplay playsinline poster="${esc(hiRes(v.thumbnail||''))}"
+   src="/api/video/download/${v.id}?format=mp4&quality=${v.quality||720}"></video>
+  <h2 style="margin:14px 0 4px">${esc(v.title)}</h2><div class="muted">${esc(v.channel||'')} • ${esc(v.duration||'')} • ${esc(v.views||'')}</div>
+  <div class="actions"><button class="greenbtn" onclick="switchToAudio()">🎵 Switch to audio</button>
+  <select class="f" style="width:auto" onchange="changeVideoQuality(this.value)">
+   ${[144,240,360,480,720,1080].map(q=>`<option ${String(v.quality||720)===String(q)?'selected':''}>${q}</option>`).join('')}</select>
+  <button class="ghostbtn" onclick="downloadVideo()">⬇ MP4</button>
+  <button class="ghostbtn" onclick="videoLyrics()">🎤 Lyrics</button></div>
+  <div id="vlyr"></div><h2>Up next</h2>
+  ${up.map(x=>`<div class="track" style="grid-template-columns:1fr auto;cursor:pointer" onclick="openVideo('${x.id}')">
+   <div class="meta"><img src="${esc(hiRes(x.thumbnail||''))}" style="width:110px;height:62px" onerror="imgFallback(this)">
+   <div style="min-width:0"><div class="tt">${esc(x.title)}</div><div class="ts">${esc(x.channel||'')} • ${esc(x.duration||'')}</div></div></div><span>▶</span></div>`).join('')}`;}
+function closeVideo(){const v=$('vplayer');if(v){v.pause();v.removeAttribute('src');v.load();}$('videoscreen').classList.add('hidden');}
+function changeVideoQuality(q){curVideo.quality=q;const v=$('vplayer');const t=v.currentTime;
+ v.src=`/api/video/download/${curVideo.id}?format=mp4&quality=${q}`;v.currentTime=t;v.play().catch(()=>{});toast('Quality '+q+'p');}
+function switchToAudio(){const v=curVideo;closeVideo();
+ const s={id:v.id,title:v.title,artist:v.channel||'',thumbnail:v.thumbnail||''};reg([s]);playSingle(v.id);}
+function downloadVideo(){const v=curVideo;const url=`/api/video/download/${v.id}?format=mp4&quality=${v.quality||720}&title=${encodeURIComponent(v.title)}`;
+ record(v.title,url);
+ if(window.BeraAndroid&&BeraAndroid.download)BeraAndroid.download(new URL(url,location.href).href,v.title+'.mp4');
+ else location.href=url;djRemind('Video download started.');}
+async function videoLyrics(){$('vlyr').innerHTML='<p class="muted">Loading lyrics…</p>';
+ try{const d=await jget('/api/synced-lyrics?title='+encodeURIComponent(curVideo.title)+'&artist='+encodeURIComponent(curVideo.channel||''),30000);
+  const lines=(d.result&&d.result.lines)||[];
+  $('vlyr').innerHTML=lines.length?lines.map(l=>`<div class="lyrline" style="font-size:20px" onclick="const v=document.getElementById('vplayer');v.currentTime=${l.time};v.play()">${esc(l.text)}</div>`).join('')
+   :'<p class="muted">No synced lyrics for this video.</p>';
+ }catch(e){$('vlyr').innerHTML='<p class="muted">No synced lyrics for this video.</p>';}}
+// Offline IndexedDB
+function idb(){return new Promise((ok,bad)=>{const r=indexedDB.open('beraSongs',1);
+ r.onupgradeneeded=()=>r.result.createObjectStore('songs',{keyPath:'id'});
+ r.onsuccess=()=>ok(r.result);r.onerror=()=>bad(r.error);});}
+async function idbPut(song,blob){const db=await idb();return new Promise((ok,bad)=>{
+ const tx=db.transaction('songs','readwrite');tx.objectStore('songs').put({id:song.id,song,blob});
+ tx.oncomplete=ok;tx.onerror=()=>bad(tx.error);});}
+async function idbAll(){const db=await idb();return new Promise((ok,bad)=>{
+ const rq=db.transaction('songs').objectStore('songs').getAll();
+ rq.onsuccess=()=>ok(rq.result||[]);rq.onerror=()=>bad(rq.error);});}
+async function delOffline(id){const db=await idb();db.transaction('songs','readwrite').objectStore('songs').delete(id);
+ setTimeout(openDownloads,300);toast('Removed offline copy');}
+function playOffline(i){const x=(window._off||[])[i];if(!x)return;const s=x.song;reg([s]);
+ queue=[s];qIndex=0;$('ptitle').textContent=s.title;$('partist').textContent=s.artist;$('part').src=thumb(s,1080);
+ audio.src=URL.createObjectURL(x.blob);audio.play().catch(()=>{});toast('▶ Offline: '+s.title);}
+
 renderLib();show('home');
 </script></body></html>

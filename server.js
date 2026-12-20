@@ -90,6 +90,7 @@ const server=http.createServer(async(req,res)=>{
     if(p.startsWith('/api/music/artist/'))return proxyJson(res,`https://ytm.xcasper.tech/api/artist/${enc(p.split('/').pop())}`);
     if(p.startsWith('/api/music/album/'))return proxyJson(res,`https://ytm.xcasper.tech/api/album/${enc(p.split('/').pop())}`);
     if(p.startsWith('/api/music/playlist/'))return proxyJson(res,`https://ytm.xcasper.tech/api/playlist/${enc(p.split('/').pop())}`);
+    if(p.startsWith('/api/radio/')){const id=enc(p.split('/').pop());return proxyJson(res,`https://ytm.xcasper.tech/api/next?videoId=${id}&playlistId=RDAMVM${id}`);}
     if(p.startsWith('/api/music/lyrics/'))return proxyJson(res,`https://ytm.xcasper.tech/api/lyrics/${enc(p.split('/').pop())}`);
     if(p.startsWith('/api/stream/')||p.startsWith('/api/download/')){
       const rawId=p.split('/').pop();const id=enc(rawId);const f=u.searchParams.get('format');

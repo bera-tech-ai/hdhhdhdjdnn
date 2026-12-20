@@ -29,7 +29,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(true);
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
-        s.setUserAgentString(s.getUserAgentString() + " BeraSongs/1.1");
+        s.setUserAgentString(s.getUserAgentString() + " BeraSongs/1.2");
         web.addJavascriptInterface(new Bridge(), "BeraAndroid");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
