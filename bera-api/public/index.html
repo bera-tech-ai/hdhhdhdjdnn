@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BERA API — Free APIs by Bera Tech</title><style>
+*{box-sizing:border-box}body{margin:0;background:#0a0a0f;color:#fff;font-family:Inter,system-ui,sans-serif}header{padding:64px 24px 32px;max-width:980px;margin:auto}
+.logo{font-size:13px;letter-spacing:3px;color:#1ed760;font-weight:800}h1{font-size:clamp(40px,8vw,72px);margin:12px 0;line-height:1.02}h1 span{color:#1ed760}
+p.sub{color:#b3b3b3;font-size:18px;max-width:640px}.pill{display:inline-block;background:#1f1f1f;border:1px solid #2a2a2a;padding:8px 14px;border-radius:999px;margin:4px 4px 0 0;font-size:13px}
+main{max-width:980px;margin:auto;padding:24px}.card{background:#14141c;border:1px solid #23232f;border-radius:16px;padding:20px;margin:14px 0}
+.method{color:#1ed760;font-weight:800;font-family:monospace}code{font-family:monospace;color:#e8e8ff;word-break:break-all}.desc{color:#b3b3b3;margin:8px 0}
+button{background:#1ed760;color:#000;border:0;padding:10px 20px;border-radius:999px;font-weight:800;cursor:pointer}input{background:#1f1f1f;color:#fff;border:1px solid #333;padding:10px 14px;border-radius:999px;width:min(420px,100%)}
+pre{background:#050508;border-radius:12px;padding:14px;overflow:auto;max-height:320px;color:#c8f7d4;font-size:12px;display:none}footer{color:#777;text-align:center;padding:40px}
+</style></head><body><header><div class="logo">BERA TECH</div><h1>BERA <span>API</span></h1>
+<p class="sub">Free APIs for everyone. Music catalogue, synced lyrics, downloads, video search, AI chat and OCR. No API key, no sign-up.</p>
+<span class="pill">No key</span><span class="pill">CORS open</span><span class="pill">JSON</span><span class="pill">By Bruce Bera</span></header>
+<main id="eps"></main><footer>© Bera Tech — Bruce Bera</footer>
+<script>
+const EPS=[
+['GET','/api/health','API status'],
+['GET','/api/music/search?q=lucid+dreams','Search songs, artists, albums, playlists'],
+['GET','/api/music/suggestions?q=lucid','Search suggestions'],
+['GET','/api/music/home','Home shelves'],
+['GET','/api/music/charts','Charts'],
+['GET','/api/music/explore','Explore'],
+['GET','/api/music/new-releases','New releases'],
+['GET','/api/music/moods','Moods & genres'],
+['GET','/api/music/artist/UCbn0GRdgsQtl9hlV-IqxFGg','Artist page by browse ID'],
+['GET','/api/music/album/MPREb_example','Album by browse ID'],
+['GET','/api/music/playlist/VLPL_example','Playlist by browse ID'],
+['GET','/api/video/search?q=juice+wrld','Video search'],
+['GET','/api/lyrics?title=Lucid+Dreams&artist=Juice+WRLD','Synced lyrics, line timestamps'],
+['GET','/api/stream/mzB1VGEGcSU','Stream MP3 audio'],
+['GET','/api/download/mzB1VGEGcSU?title=Lucid+Dreams','Download MP3'],
+['GET','/api/ai/chat?q=Hello','AI chat'],
+['POST','/api/ocr','OCR — JSON body {"image":"data:image/jpeg;base64,..."}'],
+];
+document.getElementById('eps').innerHTML=EPS.map((e,i)=>`<div class="card"><span class="method">${e[0]}</span> <code>${e[1]}</code><div class="desc">${e[2]}</div>${e[0]==='GET'&&!e[1].includes('/stream/')&&!e[1].includes('/download/')?`<button onclick="tryIt(${i})">Try it</button><pre id="r${i}"></pre>`:''}</div>`).join('');
+async function tryIt(i){const pre=document.getElementById('r'+i);pre.style.display='block';pre.textContent='Loading…';
+ try{const r=await fetch(EPS[i][1]);pre.textContent=(await r.text()).slice(0,4000)}catch(e){pre.textContent=String(e)}}
+</script></body></html>
