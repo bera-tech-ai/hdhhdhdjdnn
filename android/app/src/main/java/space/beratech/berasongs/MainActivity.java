@@ -13,7 +13,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> fileCb;
     private static final int FILE_REQ = 42;
-    public static final String DEFAULT_URL = "https://observed-tribunal-antibodies-daisy.trycloudflare.com";
+    public static final String DEFAULT_URL = "https://bera-songs.vercel.app";
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);

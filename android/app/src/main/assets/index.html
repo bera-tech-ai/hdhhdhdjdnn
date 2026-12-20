@@ -177,7 +177,7 @@ body{background:#000}
 <audio id="audio" preload="auto"></audio>
 <script>
 // Bera Songs bundled-app bootstrap: UI ships inside APK, API goes to server.
-window.BERA_SERVER=(window.BeraAndroid&&BeraAndroid.serverUrl&&BeraAndroid.serverUrl())||localStorage.getItem('beraServer')||(location.protocol==='file:'||location.hostname==='appassets.androidplatform.net'?'https://observed-tribunal-antibodies-daisy.trycloudflare.com':'');
+window.BERA_SERVER=(window.BeraAndroid&&BeraAndroid.serverUrl&&BeraAndroid.serverUrl())||localStorage.getItem('beraServer')||(location.protocol==='file:'||location.hostname==='appassets.androidplatform.net'?'https://bera-songs.vercel.app':'');
 window.apiUrl=u=>typeof u==='string'&&u.startsWith('/api/')?window.BERA_SERVER+u:u;
 (function(){const f=window.fetch.bind(window);window.fetch=(u,o)=>f(window.apiUrl(u),o);
  const d=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src');

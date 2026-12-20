@@ -34,7 +34,7 @@ async function proxyJson(res, url, opts, retries=0) {
   }
 }
 
-const CACHE=path.join(__dirname,'.cache'); try{fs.mkdirSync(CACHE,{recursive:true});}catch(e){}
+const CACHE=process.env.VERCEL?'/tmp/bera-cache':path.join(__dirname,'.cache'); try{fs.mkdirSync(CACHE,{recursive:true});}catch(e){}
 function safeName(n){return String(n||'song').replace(/[^\w \-().]/g,'').trim().slice(0,80)||'song';}
 function serveFile(req,res,file,type,downloadName){
   const size=fs.statSync(file).size; const range=req.headers.range;
@@ -79,8 +79,8 @@ async function proxyStream(req,res,url,downloadName){
 function readBody(req){return new Promise((resolve,reject)=>{let s=0;const c=[];req.on('data',d=>{s+=d.length;if(s>15*1024*1024){reject(new Error('too large'));req.destroy();}c.push(d);});req.on('end',()=>resolve(Buffer.concat(c).toString()));req.on('error',reject);});}
 const enc=encodeURIComponent;
 
-const server=http.createServer(async(req,res)=>{
-  const u=new URL(req.url,'http://x'); const p=u.pathname;
+async function handler(req,res){
+  const u=new URL(req.url,'http://x'); let p=u.pathname; if(u.searchParams.get('__path')){p='/api/'+u.searchParams.get('__path');u.searchParams.delete('__path');}
   res.setHeader('access-control-allow-origin','*');
   res.setHeader('access-control-allow-headers','content-type,range');
   res.setHeader('access-control-expose-headers','content-length,content-range,content-disposition');
@@ -155,5 +155,6 @@ const server=http.createServer(async(req,res)=>{
     fs.readFile(fp,(e,data)=>{ if(e){res.writeHead(404);return res.end('Not found');}
       res.writeHead(200,{'content-type':MIME[path.extname(fp)]||'application/octet-stream','cache-control':'no-cache'});res.end(data);});
   }catch(e){res.writeHead(500,{'content-type':'application/json'});res.end(JSON.stringify({success:false,error:String(e.message||e)}));}
-});
-server.listen(PORT,()=>console.log(`Bera Songs on http://localhost:${PORT}`));
+}
+if(require.main===module){http.createServer(handler).listen(PORT,()=>console.log(`Bera Songs on http://localhost:${PORT}`));}
+module.exports=handler;
