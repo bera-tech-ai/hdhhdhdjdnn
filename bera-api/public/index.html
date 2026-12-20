@@ -61,13 +61,14 @@ const CATS=[
 ['GET','Deezer Search','/api/deezer/search?q=juice+wrld','Deezer catalogue with 30s previews.'],
 ['GET','Deezer Chart','/api/deezer/chart','Deezer top tracks.'],
 ['GET','iTunes Search','/api/itunes/search?q=juice+wrld','Apple catalogue with previews.']]},
-{name:'Movies',icon:'🍿',desc:'MovieBox movies, TV, drama, anime, kids, sports + TMDB discover.',eps:[
+{name:'Movies',icon:'🍿',desc:'Direct MovieBox movies/TV + TMDB-id play/download. Search first for subjectId, or use TMDB id routes.',eps:[
 ['GET','Movie Search','/api/movies/search?q=avatar','Search movies and TV.'],
 ['GET','Movie Trending','/api/movies/trending','Trending now.'],
 ['GET','Movie Hot','/api/movies/hot','Hot movies and shows.'],
-['GET','Movie Detail','/api/movies/detail?subjectId=8906247916759695608','Details by subjectId from search.'],
-['GET','Movie Stream','/api/movies/stream?subjectId=8906247916759695608','Stream links.'],
-['GET','Download Links','/api/movies/download-links?subjectId=8906247916759695608','Download qualities.'],
+['GET','Wednesday S1E1 Download','/api/movies/download/tv/119051/1/1','TMDB id 119051, season 1 episode 1. Saves Wednesday S01E01.mp4.'],
+['GET','Fight Club Download','/api/movies/download/movie/550','TMDB id 550. Saves Fight Club.mp4.'],
+['GET','Movie Stream','/api/movies/stream/movie/550','Stream links by TMDB id.'],
+['GET','Episode Stream','/api/movies/stream/tv/119051/1/1','Episode stream links.'],
 ['GET','Anime','/api/movies/anime','Anime tab.'],
 ['GET','Kids','/api/movies/kids','Kids tab.'],
 ['GET','Drama','/api/movies/drama','Short dramas home.'],

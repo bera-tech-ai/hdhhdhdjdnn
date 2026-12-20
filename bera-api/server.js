@@ -67,7 +67,7 @@ async function streamAudio(req,res,id,download,title,artist){
 
 const crypto=require('crypto');
 async function getJson(url,opts={}){const r=await fetch(url,{headers:{'user-agent':UA,accept:'application/json',...(opts.headers||{})},signal:AbortSignal.timeout(opts.timeout||20000),method:opts.method||'GET',body:opts.body});const t=await r.text();let d;try{d=JSON.parse(t)}catch(e){d={raw:t.slice(0,500)}}if(!r.ok)throw new Error('upstream HTTP '+r.status+' '+String(d.error||d.message||'').slice(0,120));return d}
-async function proxyBinary(res,url,ctype,filename){const r=await fetch(url,{headers:{'user-agent':UA},signal:AbortSignal.timeout(55000)});if(!r.ok)throw new Error('upstream HTTP '+r.status);res.writeHead(200,{'content-type':ctype||r.headers.get('content-type')||'application/octet-stream','access-control-allow-origin':'*',...(filename?{'content-disposition':`attachment; filename="${filename.replace(/[^\x20-\x7e]/g,'')}"; filename*=UTF-8''${enc(filename)}`}:{})});for await(const ch of r.body)res.write(ch);res.end()}
+async function proxyBinary(res,url,ctype,filename,opts={}){const r=await fetch(url,{headers:{'user-agent':UA,...(opts.referer?{referer:opts.referer}:{}),...(opts.range?{range:opts.range}:{})},signal:AbortSignal.timeout(opts.timeout||55000)});if(!r.ok&&r.status!==206)throw new Error('upstream HTTP '+r.status);res.writeHead(r.status===206?206:200,{'content-type':ctype||r.headers.get('content-type')||'application/octet-stream','access-control-allow-origin':'*','accept-ranges':'bytes',...(r.headers.get('content-length')?{'content-length':r.headers.get('content-length')}:{}),...(r.headers.get('content-range')?{'content-range':r.headers.get('content-range')}:{}),...(filename?{'content-disposition':`${opts.inline?'inline':'attachment'}; filename="${filename.replace(/[^\x20-\x7e]/g,'')}"; filename*=UTF-8''${enc(filename)}`}:{})});for await(const ch of r.body)res.write(ch);res.end()}
 function stripTags(x){return String(x||'').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").trim()}
 
 async function handler(req,res){
@@ -94,7 +94,7 @@ async function handler(req,res){
   const dl=p.match(/^\/api\/(download|stream)\/([A-Za-z0-9_-]{11})$/);
   if(dl)return streamAudio(req,res,dl[2],dl[1]==='download',u.searchParams.get('title'),u.searchParams.get('artist'));
   if(p==='/api/ai/chat'){const q=u.searchParams.get('q')||u.searchParams.get('prompt')||'';if(!q)return json(res,400,{error:'q required'});
-   const r=await fetch('https://text.pollinations.ai/'+enc(q),{signal:AbortSignal.timeout(30000)});const t=await r.text();if(!r.ok)throw new Error('AI HTTP '+r.status);return json(res,200,{prompt:q,response:t.trim()})}
+   const r=await fetch('https://text.pollinations.ai/'+enc(q),{signal:AbortSignal.timeout(15000)});const t=await r.text();if(!r.ok)throw new Error('AI HTTP '+r.status);return json(res,200,{prompt:q,response:t.trim()})}
   if(req.method==='POST'&&p==='/api/ocr'){let b='';for await(const c of req)b+=c;const {image}=JSON.parse(b||'{}');if(!image)return json(res,400,{error:'image data URI required'});
    const form=new URLSearchParams({apikey:'helloworld',base64Image:image,OCREngine:'2',scale:'true'});
    const r=await fetch('https://api.ocr.space/parse/image',{method:'POST',body:form,signal:AbortSignal.timeout(40000)});const d=await r.json();
@@ -184,47 +184,133 @@ async function handler(req,res){
   const qur=p.match(/^\/api\/faith\/quran\/(\d{1,3})$/);
   if(qur){const d=await getJson(`https://api.alquran.cloud/v1/surah/${qur[1]}/en.asad`);return json(res,200,{number:d.data.number,name:d.data.englishName,translation:d.data.englishNameTranslation,ayahs:d.data.ayahs.map(a=>({number:a.numberInSurah,text:a.text}))})}
 
-  // Movies: MovieBox catalogue + TMDB catalogue (proxied, provider fields stripped)
-  const mb=async(path)=>{const d=await cached('mb:'+path,300000,()=>getJson('https://movieapi.xcasper.tech'+path,{timeout:45000}));const {provider,creator,code,...rest}=d;return rest};
-  const cine=async(path)=>{const d=await cached('cine:'+path,300000,()=>getJson('https://cine.xcasper.tech'+path,{timeout:45000}));return d.result??d};
-  const movieName=async(type,id,season,episode,override)=>{if(override)return safeName(override)+'.mp4';try{const d=await cine(`/api/${type}/${id}`);const t=safeName(d.title||d.name||'');if(t)return t+(type==='tv'&&season?` S${String(season).padStart(2,'0')}E${String(episode).padStart(2,'0')}`:'')+'.mp4'}catch(e){}return 'movie.mp4'};
+  // Movies: DIRECT MovieBox/Aoneroom BFF (h5-api.aoneroom.com) + Wikidata TMDB-id lookup. No third-party movie proxy.
+  const MB='https://h5-api.aoneroom.com/wefeed-h5api-bff';
+  const MBH={'user-agent':UA,referer:'https://moviebox.ph/',origin:'https://moviebox.ph','x-client-info':'{"timezone":"Africa/Nairobi"}','x-request-lang':'en','content-type':'application/json',accept:'application/json'};
+  let mbToken=global.__mbToken||'';
+  async function mbReq(path,opts={},retry=true){
+   const url=MB+path+(path.includes('?')?'&':'?')+'host=moviebox.ph';
+   const r=await fetch(url,{method:opts.method||'GET',body:opts.body,headers:{...MBH,...(mbToken?{authorization:'Bearer '+mbToken}:{}),...(opts.headers||{})},signal:AbortSignal.timeout(15000)});
+   const xu=r.headers.get('x-user');if(xu){try{const t=JSON.parse(xu).token;if(t){mbToken=t;global.__mbToken=t}}catch(e){}}
+   const txt=await r.text();let d;try{d=JSON.parse(txt)}catch(e){throw new Error('MovieBox non-JSON HTTP '+r.status)}
+   if((r.status===401||/invalid token/i.test(d.message||''))&&retry){mbToken='';global.__mbToken='';await mbReq('/home',{},false);return mbReq(path,opts,false)}
+   if(!r.ok||(d.code!==undefined&&d.code!==0))throw new Error('MovieBox HTTP '+r.status+' '+(d.message||''));
+   return d.data??d;
+  }
+  const mbSearch=(kw,page=1,per=24)=>cached(`mbs:${kw}:${page}:${per}`,300000,()=>mbReq('/subject/search',{method:'POST',body:JSON.stringify({keyword:kw,page:+page,perPage:per})}));
+  const mbHome=()=>cached('mbhome',300000,()=>mbReq('/home'));
+  function mbItem(x){return{subjectId:x.subjectId,id:x.subjectId,detailPath:x.detailPath,title:x.title,type:x.subjectType===2?'tv':'movie',subjectType:x.subjectType,year:(x.releaseDate||'').slice(0,4)||null,releaseDate:x.releaseDate||null,rating:x.imdbRatingValue||x.rating||null,cover:x.cover?.url||x.cover||null,description:x.description||'',genre:x.genre||null,duration:x.duration||null}}
+  function mbItems(d){return(d?.items||d?.list||[]).map(mbItem)}
+  async function tmdbMeta(type,id,titleOverride,yearOverride){
+   if(titleOverride)return{title:titleOverride,year:yearOverride||null,tmdbId:id,type};
+   return cached(`wd:${type}:${id}`,86400000,async()=>{
+    const prop=type==='tv'?'P4983':type==='person'?'P4985':'P4947';
+    const sparql=`SELECT ?title ?date WHERE { ?item wdt:${prop} "${id}". OPTIONAL{?article schema:about ?item; schema:isPartOf <https://en.wikipedia.org/>; schema:name ?title} OPTIONAL{?item wdt:P577 ?date} } LIMIT 5`;
+    const d=await getJson('https://query.wikidata.org/sparql?query='+enc(sparql),{headers:{accept:'application/sparql-results+json','user-agent':'BeraAPI/1.0 (https://bera-api.vercel.app)'},timeout:20000});
+    const b=(d.results?.bindings||[]).find(x=>x.title?.value);
+    if(!b)throw new Error('TMDB id '+id+' not found in Wikidata; pass ?title=Name&year=YYYY');
+    const title=b.title.value.replace(/\s*\((film|TV series|television series|miniseries)\)$/i,'').trim();
+    const years=(d.results.bindings||[]).map(x=>x.date?.value?.slice(0,4)).filter(Boolean).sort();
+    return{title,year:years[0]||null,tmdbId:id,type};
+   });
+  }
+  const normT=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  async function matchSubject(meta,season){
+   const d=await mbSearch(meta.title,1,24);const items=d?.items||[];
+   const want=normT(meta.title);let best=null,bestScore=-1;
+   for(const x of items){
+    const t=normT(x.title);let sc=0;
+    if(t===want)sc+=50;else if(t.startsWith(want+' s'))sc+=45;else if(t.startsWith(want))sc+=30;else if(t.includes(want))sc+=10;else continue;
+    if(meta.type==='tv'&&x.subjectType===2)sc+=20;if(meta.type==='movie'&&x.subjectType===1)sc+=20;
+    const y=(x.releaseDate||'').slice(0,4);if(meta.year&&y===String(meta.year))sc+=25;else if(meta.year&&y&&Math.abs(+y-+meta.year)<=1)sc+=5;
+    if(season&&new RegExp('s'+season+'$').test(t))sc+=15;
+    if(sc>bestScore){bestScore=sc;best=x}
+   }
+   if(!best)throw new Error('No MovieBox match for "'+meta.title+'"');
+   return best;
+  }
+  async function mbPlay(subject,se,ep){
+   const domain=String(await cached('mbdomain',300000,()=>mbReq('/media-player/get-domain'))||'https://netfilm.world').replace(/\/$/,'');
+   const referer=`${domain}/spa/videoPlayPage/movies/${subject.detailPath}?id=${subject.subjectId}&type=/movie/detail&detailSe=${se}&detailEp=${ep}&lang=en`;
+   const data=await mbReq(`/subject/play?subjectId=${enc(subject.subjectId)}&se=${se}&ep=${ep}&detailPath=${enc(subject.detailPath)}`,{headers:{referer}});
+   const streams=(data.streams||[]).filter(s=>s.url&&!s.vipLocked).map(s=>({quality:String(s.resolutions||''),format:s.format||'MP4',url:s.url,size:s.size?+s.size:null,duration:s.duration||null,codec:s.codecName||null})).sort((a,b)=>+a.quality-+b.quality);
+   if(!streams.length)throw new Error('No playable streams on MovieBox for this title/episode');
+   return{streams,referer,hasResource:!!data.hasResource};
+  }
+  function pickStream(streams,quality){
+   if(quality){const exact=streams.find(s=>s.quality===String(quality));if(exact)return exact}
+   return streams.filter(s=>+s.quality<=720).pop()||streams[streams.length-1];
+  }
+  async function resolveMovie(type,id,season,episode,params){
+   const meta=await tmdbMeta(type,id,params.get('title'),params.get('year'));
+   const subject=await matchSubject(meta,season);
+   const se=type==='tv'?+(season||1):0,ep=type==='tv'?+(episode||1):0;
+   const play=await mbPlay(subject,se,ep);
+   const name=safeName(meta.title)+(type==='tv'?` S${String(se).padStart(2,'0')}E${String(ep).padStart(2,'0')}`:'')+'.mp4';
+   return{meta,subject:mbItem(subject),se,ep,name,...play};
+  }
+  async function serveMovie(res,r,quality,inline,range){
+   const s=pickStream(r.streams,quality);
+   try{return await proxyBinary(res,s.url,'video/mp4',r.name,{inline,range,referer:r.referer,timeout:10000})}
+   catch(e){ // CDN refuses datacenter IPs (426/429): hand the signed URL to the user's device, which fetches it direct
+    res.writeHead(302,{location:s.url,'access-control-allow-origin':'*','x-bera-filename':r.name,'x-bera-note':'CDN direct from your device'});return res.end()}
+  }
   if(p.startsWith('/api/movies/')){
    const sub=p.slice(12),page=u.searchParams.get('page')||'1';
-   if(sub==='search'){const kw=u.searchParams.get('q')||u.searchParams.get('keyword')||'';if(!kw)return json(res,400,{error:'q required'});return json(res,200,{source:'moviebox',...(await mb(`/api/search?keyword=${enc(kw)}&page=${enc(page)}&perPage=24`))})}
-   if(sub==='suggest')return json(res,200,{source:'moviebox',...(await mb('/api/search/suggest?keyword='+enc(q)))});
-   if(sub==='trending'){if(u.searchParams.get('source')==='tmdb')return json(res,200,{source:'tmdb',result:await cine('/api/trending')});return json(res,200,{source:'moviebox',...(await mb(`/api/trending?page=0&perPage=18`))})}
-   if(sub==='hot')return json(res,200,{source:'moviebox',...(await mb('/api/hot'))});
-   if(sub==='home'){if(u.searchParams.get('source')==='tmdb')return json(res,200,{source:'tmdb',result:await cine('/api/home')});return json(res,200,{source:'moviebox',...(await mb('/api/homepage'))})}
-   if(sub==='detail'){const id=u.searchParams.get('subjectId')||u.searchParams.get('id');if(!id)return json(res,400,{error:'subjectId required'});return json(res,200,{source:'moviebox',...(await mb('/api/detail?subjectId='+enc(id)))})}
-   if(sub==='stream'){const id=u.searchParams.get('subjectId')||u.searchParams.get('id');if(!id)return json(res,400,{error:'subjectId required'});return json(res,200,{source:'moviebox',...(await mb('/api/bff/stream?subjectId='+enc(id)))})}
-   if(sub==='download-links'){const id=u.searchParams.get('subjectId')||u.searchParams.get('id');if(!id)return json(res,400,{error:'subjectId required'});return json(res,200,{source:'moviebox',...(await mb('/api/download-links?subjectId='+enc(id)))})}
-   const dl=sub.match(/^download\/(\d+)$/);if(dl)return proxyBinary(res,`https://movieapi.xcasper.tech/api/cdn/download/${dl[1]}?quality=${enc(u.searchParams.get('quality')||'720')}`,'video/mp4',(u.searchParams.get('title')||'movie')+'.mp4');
-   const tab=sub.match(/^(movie|tv|anime|kids|nollywood)$/);if(tab)return json(res,200,{source:'moviebox',category:tab[1],...(await mb(`/api/app-tabs/${tab[1]}?pageNum=${enc(page)}&pageSize=20`))});
-   if(sub==='drama')return json(res,200,{source:'moviebox',...(await mb('/api/dramabox/homepage'))});
-   if(sub==='drama/search')return json(res,200,{source:'moviebox',...(await mb('/api/dramabox/search?keyword='+enc(q)))});
-   if(sub==='kdrama')return json(res,200,{source:'moviebox',...(await mb(`/api/kdrama?page=${enc(page)}&perPage=28`))});
-   if(sub==='sports')return json(res,200,{source:'moviebox',...(await mb('/api/live/mobile/matches?leagueId=0&sortStartTime=0&pageSize=20&getDirection=0'))});
-   if(sub==='sports/leagues')return json(res,200,{source:'moviebox',...(await mb('/api/live/leagues'))});
-   if(sub==='discover')return json(res,200,{source:'tmdb',result:await cine(`/api/discover?type=${enc(u.searchParams.get('type')||'movie')}&page=${enc(page)}`)});
-   if(sub==='tmdb/trending')return json(res,200,{source:'tmdb',result:await cine('/api/movies?kind=popular&page='+enc(page))});
-   if(sub==='tmdb/search')return json(res,200,{source:'tmdb',result:await cine('/api/search?q='+enc(q))});
-   if(sub==='genres')return json(res,200,{source:'tmdb',result:await cine('/api/genres?type='+enc(u.searchParams.get('type')||'movie'))});
-   if(sub==='providers')return json(res,200,{source:'tmdb',result:await cine('/api/providers?type='+enc(u.searchParams.get('type')||'movie'))});
-
-   if(sub==='status')return json(res,200,{source:'tmdb',result:await cine('/api/status')});
-   if(sub==='top10')return json(res,200,{source:'tmdb',result:await cine('/api/top10')});
-   if(sub==='bulletin')return json(res,200,{source:'tmdb',result:await cine('/api/bulletin')});
-   if(sub==='lists')return json(res,200,{source:'tmdb',result:await cine('/api/lists')});
-   const lst=sub.match(/^lists\/([\w-]+)$/);if(lst)return json(res,200,{source:'tmdb',result:await cine(`/api/lists/${lst[1]}?limit=${enc(u.searchParams.get('limit')||'25')}&offset=${enc(u.searchParams.get('offset')||'0')}`)});
-   if(sub==='series')return json(res,200,{source:'tmdb',result:await cine('/api/series?kind='+enc(u.searchParams.get('kind')||'popular')+'&page='+enc(page))});
-   if(sub==='list')return json(res,200,{source:'tmdb',result:await cine('/api/movies?kind='+enc(u.searchParams.get('kind')||'popular')+'&page='+enc(page))});
-   const season=sub.match(/^tv\/(\d+)\/season\/(\d+)$/);if(season)return json(res,200,{source:'tmdb',result:await cine(`/api/tv/${season[1]}/season/${season[2]}`)});
-   const ins=sub.match(/^insights\/(movie|tv)\/(\d+)$/);if(ins)return json(res,200,{source:'tmdb',result:await cine(`/api/insights/${ins[1]}/${ins[2]}`)});
-   const stm=sub.match(/^stream\/(movie|tv)\/(\d+)(?:\/(\d+)\/(\d+))?$/);if(stm)return json(res,200,{source:'tmdb',result:await cine('/api/stream/'+stm[1]+'/'+stm[2]+(stm[3]?`/${stm[3]}/${stm[4]}`:''))});
-   const playtv=sub.match(/^play\/tv\/(\d+)\/(\d+)\/(\d+)$/);if(playtv)return proxyBinary(res,`https://cine.xcasper.tech/api/play/tv/${playtv[1]}/${playtv[2]}/${playtv[3]}`,'video/mp4',await movieName('tv',playtv[1],playtv[2],playtv[3],u.searchParams.get('title')));
-   const dlm=sub.match(/^download\/(?:(movie|tv)\/)?(\d+)(?:\/(\d+)\/(\d+))?$/);if(dlm&&dlm[1])return proxyBinary(res,'https://cine.xcasper.tech/api/download/'+(dlm[1]==='tv'?`tv/${dlm[2]}/${dlm[3]}/${dlm[4]}`:dlm[2]),'video/mp4',await movieName(dlm[1],dlm[2],dlm[3],dlm[4],u.searchParams.get('title')));
-   const tm=sub.match(/^(movie|tv|person)\/(\d+)$/);if(tm)return json(res,200,{source:'tmdb',result:await cine(`/api/${tm[1]}/${tm[2]}`)});
-   const play=sub.match(/^play\/(\d+)$/);if(play)return proxyBinary(res,'https://cine.xcasper.tech/api/play/'+play[1],'video/mp4',await movieName('movie',play[1],null,null,u.searchParams.get('title')));
+   if(sub==='search'||sub==='tmdb/search'){const kw=u.searchParams.get('q')||u.searchParams.get('keyword')||'';if(!kw)return json(res,400,{error:'q required'});const d=await mbSearch(kw,page,24);return json(res,200,{source:'moviebox-direct',query:kw,total:d?.pager?.totalCount??null,results:mbItems(d),note:'Use subjectId with /api/movies/download/:subjectId, or TMDB id routes /api/movies/download/movie/:tmdbId and /api/movies/download/tv/:tmdbId/:season/:episode'})}
+   if(sub==='suggest'){const d=await mbReq('/subject/search-suggest',{method:'POST',body:JSON.stringify({keyword:q,perPage:10})});const items=(d?.items||d?.list||[]).map(x=>x.subject?.title||x.word||x.title||x.keyword).filter(Boolean);return json(res,200,{source:'moviebox-direct',query:q,suggestions:[...new Set(items)]})}
+   if(sub==='home'||sub==='trending'||sub==='hot'||sub==='top10'||sub==='list'||sub==='series'||sub==='discover'){
+    const home=await mbHome();const rows=[];
+    for(const op of home?.operatingList||[]){const items=(op.subjects||op.list||op.items||[]).map(mbItem);if(items.length)rows.push({title:op.title||op.name||'Row',items})}
+    const flat=rows.flatMap(r=>r.items);const seen=new Set();const uniq=flat.filter(x=>!seen.has(x.subjectId)&&(seen.add(x.subjectId),true));
+    if(sub==='top10')return json(res,200,{source:'moviebox-direct',results:uniq.slice(0,10)});
+    if(sub==='home')return json(res,200,{source:'moviebox-direct',rows});
+    return json(res,200,{source:'moviebox-direct',results:uniq.slice(0,50)});
+   }
+   if(sub==='status')return json(res,200,{source:'moviebox-direct',status:'ok',upstream:'h5-api.aoneroom.com'});
+   if(sub==='genres')return json(res,200,{source:'static',genres:['Action','Adventure','Animation','Comedy','Crime','Documentary','Drama','Family','Fantasy','Horror','Mystery','Romance','Sci-Fi','Thriller','War','Western']});
+   if(sub==='providers')return json(res,200,{source:'static',providers:[{id:8,name:'Netflix'},{id:9,name:'Amazon Prime Video'},{id:337,name:'Disney Plus'},{id:350,name:'Apple TV+'},{id:15,name:'Hulu'},{id:1899,name:'HBO Max'}]});
+   if(sub==='bulletin')return json(res,200,{source:'bera',items:[{title:'Bera API Movies: direct MovieBox, no third-party proxy'}]});
+   if(sub==='lists'||/^lists\/[\w-]+$/.test(sub)){const home=await mbHome();const rows=(home?.operatingList||[]).map(op=>({title:op.title||op.name,slug:normT(op.title||op.name||'').replace(/ /g,'-'),items:(op.subjects||[]).map(mbItem)})).filter(r=>r.items.length);
+    if(sub==='lists')return json(res,200,{source:'moviebox-direct',lists:rows.map(({title,slug,items})=>({title,slug,count:items.length}))});
+    const slug=sub.slice(6);const row=rows.find(r=>r.slug===slug)||rows[0];return json(res,200,{source:'moviebox-direct',...row})}
+   if(sub==='detail'){const id=u.searchParams.get('subjectId')||u.searchParams.get('id');const slug=u.searchParams.get('detailPath');if(!slug&&!id)return json(res,400,{error:'detailPath or subjectId required'});
+    if(slug){const d=await mbReq('/detail?detailPath='+enc(slug));return json(res,200,{source:'moviebox-direct',result:d})}
+    const d=await mbSearch(u.searchParams.get('q')||'',1,24).catch(()=>null);const x=(d?.items||[]).find(i=>String(i.subjectId)===String(id));
+    if(x){const det=await mbReq('/detail?detailPath='+enc(x.detailPath));return json(res,200,{source:'moviebox-direct',subject:mbItem(x),result:det})}
+    return json(res,400,{error:'pass detailPath (from search results) for detail'})}
+   if(sub==='stream'||sub==='download-links'){const id=u.searchParams.get('subjectId')||u.searchParams.get('id');const slug=u.searchParams.get('detailPath');
+    if(!id||!slug)return json(res,400,{error:'subjectId and detailPath required (from search), season/episode optional'});
+    const play=await mbPlay({subjectId:id,detailPath:slug},+(u.searchParams.get('season')||0),+(u.searchParams.get('episode')||0));
+    return json(res,200,{source:'moviebox-direct',subjectId:id,streams:play.streams})}
+   const tab=sub.match(/^(movie|tv|anime|kids|nollywood|kdrama)$/);
+   if(tab){const kw={movie:'movie',tv:'series',anime:'anime',kids:'kids',nollywood:'nollywood',kdrama:'korean drama'}[tab[1]];const d=await mbSearch(kw,page,24);return json(res,200,{source:'moviebox-direct',category:tab[1],results:mbItems(d)})}
+   if(sub==='drama'||sub==='drama/search'){const d=await mbSearch(q||'short drama',page,24);return json(res,200,{source:'moviebox-direct',results:mbItems(d)})}
+   if(sub==='sports'||sub==='sports/leagues')return json(res,501,{error:'sports not available direct yet'});
+   const stm=sub.match(/^stream\/(movie|tv)\/(\d+)(?:\/(\d+)\/(\d+))?$/);
+   if(stm){const r=await resolveMovie(stm[1],stm[2],stm[3],stm[4],u.searchParams);return json(res,200,{source:'moviebox-direct',title:r.meta.title,year:r.meta.year,tmdbId:stm[2],type:stm[1],season:r.se||undefined,episode:r.ep||undefined,subject:r.subject,filename:r.name,streams:r.streams})}
+   const playtv=sub.match(/^play\/tv\/(\d+)\/(\d+)\/(\d+)$/);
+   if(playtv){const r=await resolveMovie('tv',playtv[1],playtv[2],playtv[3],u.searchParams);return serveMovie(res,r,u.searchParams.get('quality'),true,req.headers.range)}
+   const dlm=sub.match(/^download\/(movie|tv)\/(\d+)(?:\/(\d+)\/(\d+))?$/);
+   if(dlm){const r=await resolveMovie(dlm[1],dlm[2],dlm[3],dlm[4],u.searchParams);return serveMovie(res,r,u.searchParams.get('quality'),false,req.headers.range)}
+   const play=sub.match(/^play\/(\d+)$/);
+   if(play){const r=await resolveMovie('movie',play[1],null,null,u.searchParams);return serveMovie(res,r,u.searchParams.get('quality'),true,req.headers.range)}
+   const dlsub=sub.match(/^download\/(\d{15,})$/);
+   if(dlsub){const slug=u.searchParams.get('detailPath');if(!slug)return json(res,400,{error:'detailPath required for subjectId download (from search results)'});
+    const se=+(u.searchParams.get('season')||0),ep=+(u.searchParams.get('episode')||0);
+    const play2=await mbPlay({subjectId:dlsub[1],detailPath:slug},se,ep);const s=pickStream(play2.streams,u.searchParams.get('quality'));
+    const name=safeName(u.searchParams.get('title')||'movie')+(se?` S${String(se).padStart(2,'0')}E${String(ep).padStart(2,'0')}`:'')+'.mp4';
+    return serveMovie(res,{streams:play2.streams,referer:play2.referer,name},u.searchParams.get('quality'),false,req.headers.range)}
+   const seasonM=sub.match(/^tv\/(\d+)\/season\/(\d+)$/);
+   if(seasonM){const meta=await tmdbMeta('tv',seasonM[1],u.searchParams.get('title'),u.searchParams.get('year'));const subject=await matchSubject(meta,seasonM[2]);
+    let det=null;try{det=await mbReq('/detail?detailPath='+enc(subject.detailPath))}catch(e){}
+    return json(res,200,{source:'moviebox-direct',title:meta.title,season:+seasonM[2],subject:mbItem(subject),detail:det})}
+   const ins=sub.match(/^insights\/(movie|tv)\/(\d+)$/);
+   if(ins){const meta=await tmdbMeta(ins[1],ins[2],u.searchParams.get('title'),u.searchParams.get('year'));return json(res,200,{source:'wikidata',...meta})}
+   const tm=sub.match(/^(movie|tv|person)\/(\d+)$/);
+   if(tm){const meta=await tmdbMeta(tm[1],tm[2],u.searchParams.get('title'),u.searchParams.get('year'));
+    let subject=null;if(tm[1]!=='person'){try{subject=mbItem(await matchSubject(meta,null))}catch(e){}}
+    return json(res,200,{source:'wikidata+moviebox-direct',...meta,subject,download:tm[1]==='tv'?`/api/movies/download/tv/${tm[2]}/1/1`:tm[1]==='movie'?`/api/movies/download/movie/${tm[2]}`:undefined})}
   }
 
   return json(res,404,{error:'not found',docs:'/'});
