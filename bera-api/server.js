@@ -373,17 +373,45 @@ async function handler(req,res){
    const sub=p.slice(12),page=u.searchParams.get('page')||'1';
    if(sub==='search'||sub==='tmdb/search'){const kw=u.searchParams.get('q')||u.searchParams.get('keyword')||'';if(!kw)return json(res,400,{error:'q required'});const d=await mbSearch(kw,page,24);return json(res,200,{source:'moviebox-direct',query:kw,total:d?.pager?.totalCount??null,results:mbItems(d),note:'Use subjectId with /api/movies/download/:subjectId, or TMDB id routes /api/movies/download/movie/:tmdbId and /api/movies/download/tv/:tmdbId/:season/:episode'})}
    if(sub==='suggest'){const d=await mbReq('/subject/search-suggest',{method:'POST',body:JSON.stringify({keyword:q,perPage:10})});const items=(d?.items||d?.list||[]).map(x=>x.subject?.title||x.word||x.title||x.keyword).filter(Boolean);return json(res,200,{source:'moviebox-direct',query:q,suggestions:[...new Set(items)]})}
-   if(sub==='home'||sub==='trending'||sub==='hot'||sub==='top10'||sub==='list'||sub==='series'||sub==='discover'){
+   if(sub==='discover'){
+    const type=u.searchParams.get('type')==='tv'?'tv':'movie';
+    const prov=u.searchParams.get('provider')||'';
+    const PROVIDERS={'8':'Netflix','9':'Amazon Prime Video','337':'Disney Plus','350':'Apple TV+','15':'Hulu','1899':'HBO Max','2303':'Paramount Plus','2616':'Paramount Plus','386':'Peacock Premium','283':'Crunchyroll','43':'Starz','526':'AMC+','34':'MGM Plus','520':'Discovery+','99':'Shudder','151':'BritBox','258':'Criterion Channel','11':'MUBI','188':'YouTube Premium','207':'The Roku Channel','73':'Tubi TV','300':'Pluto TV'};
+    const provName=PROVIDERS[String(prov).split('|')[0]]||'';
+    // Real TMDB discover when a key is configured
+    if(process.env.TMDB_API_KEY&&prov){
+     const d=await getJson(`https://api.themoviedb.org/3/discover/${type}?api_key=${enc(process.env.TMDB_API_KEY)}&with_watch_providers=${enc(prov)}&watch_region=${enc(u.searchParams.get('region')||'KE')}&page=${enc(page)}&sort_by=popularity.desc`);
+     return json(res,200,{source:'tmdb-discover',type,provider:provName||prov,providerId:prov,page:+page,totalPages:d.total_pages,totalResults:d.total_results,results:(d.results||[]).map(x=>({id:x.id,tmdbId:x.id,title:x.title||x.name,type,year:(x.release_date||x.first_air_date||'').slice(0,4)||null,rating:x.vote_average,cover:x.poster_path?'https://image.tmdb.org/t/p/w500'+x.poster_path:null,description:x.overview||''}))});
+    }
+    if(provName){
+     // No TMDB key: real per-provider catalogue via MovieBox provider search,
+     // type-filtered. Each provider returns its own distinct rows.
+     const kw=type==='tv'?provName+' series':provName;
+     const pages=await Promise.all([1,2,3].map(pg=>mbSearch(kw,pg,24).catch(()=>null)));
+     const d=pages[0];
+     const want=type==='tv'?2:1;
+     const seenP=new Set();
+     const results=pages.flatMap(x=>mbItems(x)).filter(x=>x.subjectType===want&&!seenP.has(x.subjectId)&&(seenP.add(x.subjectId),true)).slice(0,50);
+     return json(res,200,{source:'moviebox-provider-search',type,provider:provName,providerId:prov,page:+page,total:d?.pager?.totalCount??null,count:results.length,results,note:'Provider catalogue rows; set TMDB_API_KEY for TMDB watch-provider discover'});
+    }
+    const home=await mbHome();const rows=[];
+    for(const op of home?.operatingList||[]){const items=(op.subjects||op.list||op.items||[]).map(mbItem).filter(x=>x.type===type);if(items.length)rows.push(...items)}
+    const seen=new Set();const uniq=rows.filter(x=>!seen.has(x.subjectId)&&(seen.add(x.subjectId),true));
+    return json(res,200,{source:'moviebox-direct',type,page:+page,results:uniq.slice(0,50)});
+   }
+   if(sub==='home'||sub==='trending'||sub==='hot'||sub==='top10'||sub==='list'||sub==='series'){
     const home=await mbHome();const rows=[];
     for(const op of home?.operatingList||[]){const items=(op.subjects||op.list||op.items||[]).map(mbItem);if(items.length)rows.push({title:op.title||op.name||'Row',items})}
     const flat=rows.flatMap(r=>r.items);const seen=new Set();const uniq=flat.filter(x=>!seen.has(x.subjectId)&&(seen.add(x.subjectId),true));
     if(sub==='top10')return json(res,200,{source:'moviebox-direct',results:uniq.slice(0,10)});
     if(sub==='home')return json(res,200,{source:'moviebox-direct',rows});
+    if(sub==='series')return json(res,200,{source:'moviebox-direct',results:uniq.filter(x=>x.type==='tv').slice(0,50)});
+    if(sub==='list')return json(res,200,{source:'moviebox-direct',results:uniq.filter(x=>x.type==='movie').slice(0,50)});
     return json(res,200,{source:'moviebox-direct',results:uniq.slice(0,50)});
    }
    if(sub==='status')return json(res,200,{source:'moviebox-direct',status:'ok',upstream:'h5-api.aoneroom.com'});
    if(sub==='genres')return json(res,200,{source:'static',genres:['Action','Adventure','Animation','Comedy','Crime','Documentary','Drama','Family','Fantasy','Horror','Mystery','Romance','Sci-Fi','Thriller','War','Western']});
-   if(sub==='providers')return json(res,200,{source:'static',providers:[{id:8,name:'Netflix'},{id:9,name:'Amazon Prime Video'},{id:337,name:'Disney Plus'},{id:350,name:'Apple TV+'},{id:15,name:'Hulu'},{id:1899,name:'HBO Max'}]});
+   if(sub==='providers')return json(res,200,{source:'static',count:21,providers:[[8,'Netflix'],[9,'Amazon Prime Video'],[337,'Disney Plus'],[350,'Apple TV+'],[15,'Hulu'],[1899,'HBO Max'],['2303|2616','Paramount Plus'],[386,'Peacock Premium'],[283,'Crunchyroll'],[43,'Starz'],[526,'AMC+'],[34,'MGM Plus'],[520,'Discovery+'],[99,'Shudder'],[151,'BritBox'],[258,'Criterion Channel'],[11,'MUBI'],[188,'YouTube Premium'],[207,'The Roku Channel'],[73,'Tubi TV'],[300,'Pluto TV']].map(([id,name])=>({id,name,discover:`/api/movies/discover?type=${u.searchParams.get('type')==='tv'?'tv':'movie'}&provider=${id}&page=1`}))});
    if(sub==='bulletin')return json(res,200,{source:'bera',items:[{title:'Bera API Movies: direct MovieBox, no third-party proxy'}]});
    if(sub==='lists'||/^lists\/[\w-]+$/.test(sub)){const home=await mbHome();const rows=(home?.operatingList||[]).map(op=>({title:op.title||op.name,slug:normT(op.title||op.name||'').replace(/ /g,'-'),items:(op.subjects||[]).map(mbItem)})).filter(r=>r.items.length);
     if(sub==='lists')return json(res,200,{source:'moviebox-direct',lists:rows.map(({title,slug,items})=>({title,slug,count:items.length}))});
