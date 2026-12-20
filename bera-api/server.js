@@ -249,7 +249,34 @@ async function handler(req,res){
    const name=safeName(meta.title)+(type==='tv'?` S${String(se).padStart(2,'0')}E${String(ep).padStart(2,'0')}`:'')+'.mp4';
    return{meta,subject:mbItem(subject),se,ep,name,type,tmdbId:id,...play};
   }
-  async function hlsSegments(r){
+  async function vidrockSegments(r){
+   const apiUrl=r.type==='tv'?`https://vidrock.net/api/tv/${r.tmdbId}/${r.se}/${r.ep}`:`https://vidrock.net/api/movie/${r.tmdbId}`;
+   const api=await getJson(apiUrl,{timeout:20000});
+   const KEY=Buffer.from('7f3e9c2a8b5d1f4e6a9c3b7d2e5f8a1c4b6d9e2f5a8c1b4d7e9f2a5c8b1d4e7f','hex');
+   const dec=x=>{const e=Buffer.from(x,'base64url');const d=crypto.createDecipheriv('aes-256-gcm',KEY,e.subarray(0,12));d.setAuthTag(e.subarray(e.length-16));return Buffer.concat([d.update(e.subarray(12,e.length-16)),d.final()]).toString('utf8')};
+   const order=['Lyra','Elara','Atlas'];
+   const entries=Object.entries(api).filter(([,v])=>v&&v.url).sort((a,b)=>(order.indexOf(a[0])<0?99:order.indexOf(a[0]))-(order.indexOf(b[0])<0?99:order.indexOf(b[0])));
+   let lastErr=null;
+   for(const [name,v] of entries){
+    try{
+     const plUrl=dec(v.url);if(!plUrl.includes('.m3u8'))continue;
+     const hdrs={'user-agent':UA,origin:'https://vidrock.net',referer:'https://vidrock.net/'};
+     let pl=await (await fetch(plUrl,{headers:hdrs,signal:AbortSignal.timeout(20000)})).text();
+     if(pl.includes('#EXT-X-STREAM-INF')){
+      const lines=pl.split('\n');let best=null,bestH=0;
+      for(let i=0;i<lines.length;i++){if(lines[i].startsWith('#EXT-X-STREAM-INF')){const hm=lines[i].match(/RESOLUTION=\d+x(\d+)/);const hh=hm?+hm[1]:0;const uri=(lines[i+1]||'').trim();if(uri&&hh<=720&&hh>=bestH){best=uri;bestH=hh}}}
+      if(!best)continue;
+      pl=await (await fetch(new URL(best,plUrl),{headers:hdrs,signal:AbortSignal.timeout(20000)})).text();
+     }
+     const segs=pl.split('\n').map(x=>x.trim()).filter(x=>x&&!x.startsWith('#')).map(x=>new URL(x,plUrl).href);
+     if(segs.length<5)continue;
+     return{segs,embed:'https://vidrock.net/',server:name};
+    }catch(e){lastErr=e}
+   }
+   throw lastErr||new Error('vidrock: no usable source');
+  }
+ async function hlsSegments(r){
+   try{return await vidrockSegments(r)}catch(e){}
    // Direct HLS provider (videm.buzz embed -> api.php play mint), same class of
    // source Casper remuxes. MovieBox CDN 429s datacenter IPs, this does not.
    const embed=r.type==='tv'?`https://videm.buzz/embed/tv/${r.tmdbId}/${r.se}/${r.ep}`:`https://videm.buzz/embed/movie/${r.tmdbId}`;
