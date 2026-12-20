@@ -31,14 +31,35 @@ function shelves(data){const out=[];(function walk(o){if(!o||typeof o!=='object'
  const c=o.musicCarouselShelfRenderer;if(c){out.push({title:runs(c.header?.musicCarouselShelfBasicHeaderRenderer?.title),items:parseItems(c.contents||[])})}
  for(const v of Object.values(o))walk(v)})(data);return out.filter(s=>s.items.length)}
 async function browse(id){return cached('b:'+id,600000,()=>innertube('browse',{browseId:id}))}
-async function streamAudio(req,res,id,download,title){
+
+async function videoMeta(id){
+ return cached('meta:'+id,86400000,async()=>{
+  try{const d=await innertube('next',{videoId:id});let found=null;
+   (function w(o){if(!o||typeof o!=='object'||found)return;const v=o.playlistPanelVideoRenderer;
+    if(v&&(v.selected||v.navigationEndpoint?.watchEndpoint?.videoId===id))found=v;
+    for(const x of Object.values(o))w(x)})(d);
+   if(found)return{title:runs(found.title),artist:runs(found.longBylineText).split('•')[0].trim()}}catch(e){}
+  try{const d=await innertube('player',{videoId:id},false);const v=d.videoDetails||{};
+   if(v.title)return{title:v.title,artist:(v.author||'').replace(/ - Topic$/,'')}}catch(e){}
+  return{title:'',artist:''};
+ });
+}
+function safeName(x){return String(x||'').replace(/[\\/:*?"<>|\u0000-\u001f]/g,'').replace(/\s+/g,' ').trim().slice(0,120)}
+async function fileName(id,title,artist){
+ if(title)return safeName(artist?artist+' - '+title:title);
+ const m=await videoMeta(id);
+ const name=safeName((artist||m.artist)?(artist||m.artist)+' - '+m.title:m.title);
+ return name||id;
+}
+async function streamAudio(req,res,id,download,title,artist){
+ const fname=await fileName(id,title,artist);
  const key=`audio/${id}.mp3`;
- if(blob){try{const m=await blob.head(key);if(m?.url){const r=await fetch(m.url,{headers:req.headers.range?{range:req.headers.range}:{}});res.writeHead(r.status,{'content-type':'audio/mpeg','accept-ranges':'bytes','x-bera-cache':'blob','access-control-allow-origin':'*',...(r.headers.get('content-range')?{'content-range':r.headers.get('content-range')}:{}),...(download?{'content-disposition':`attachment; filename="${(title||id).replace(/"/g,'')}.mp3"`}:{})});for await(const ch of r.body)res.write(ch);return res.end()}}catch(e){}}
+ if(blob){try{const m=await blob.head(key);if(m?.url){const r=await fetch(m.url,{headers:req.headers.range?{range:req.headers.range}:{}});res.writeHead(r.status,{'content-type':'audio/mpeg','accept-ranges':'bytes','x-bera-cache':'blob','access-control-allow-origin':'*',...(r.headers.get('content-range')?{'content-range':r.headers.get('content-range')}:{}),...{'content-disposition':`${download?'attachment':'inline'}; filename="${fname}.mp3"; filename*=UTF-8''${enc(fname+'.mp3')}`}});for await(const ch of r.body)res.write(ch);return res.end()}}catch(e){}}
  // TubeAPI converter route (s4 measured fastest/working 2026-12-20), raced
  const urls=[`https://ytm.xcasper.tech/api/s4/${enc(id)}`,`https://ytv.xcasper.tech/api/s4/${enc(id)}`,`https://ytv.xcasper.tech/api/download/${enc(id)}?format=mp3&bitrate=128`];
  const tries=urls.map(u=>fetch(u,{headers:{'user-agent':UA},signal:AbortSignal.timeout(55000)}).then(r=>{if(!r.ok||!(r.headers.get('content-type')||'').includes('audio'))throw new Error('converter '+r.status);return r}));
  let r;try{r=await Promise.any(tries)}catch(e){return json(res,502,{error:'All converters failed, retry'})}
- res.writeHead(200,{'content-type':'audio/mpeg','accept-ranges':'bytes','x-bera-cache':'miss','access-control-allow-origin':'*',...(download?{'content-disposition':`attachment; filename="${(title||id).replace(/"/g,'')}.mp3"`}:{})});
+ res.writeHead(200,{'content-type':'audio/mpeg','accept-ranges':'bytes','x-bera-cache':'miss','access-control-allow-origin':'*',...{'content-disposition':`${download?'attachment':'inline'}; filename="${fname}.mp3"; filename*=UTF-8''${enc(fname+'.mp3')}`}});
  const chunks=[];for await(const ch of r.body){chunks.push(ch);res.write(ch)}res.end();
  if(blob){try{await blob.put(key,Buffer.concat(chunks),{access:'public',contentType:'audio/mpeg',addRandomSuffix:false,allowOverwrite:true})}catch(e){}}
 }
@@ -64,7 +85,7 @@ async function handler(req,res){
    const lines=(d.syncedLyrics||'').split('\n').map(l=>{const mm=l.match(/\[(\d+):([\d.]+)\]\s*(.*)/);return mm?{time:+mm[1]*60+ +mm[2],text:mm[3]}:null}).filter(Boolean);
    return json(res,200,{title:d.trackName,artist:d.artistName,album:d.albumName,duration:d.duration,source:'lrclib',synced:lines,plain:d.plainLyrics})}
   const dl=p.match(/^\/api\/(download|stream)\/([A-Za-z0-9_-]{11})$/);
-  if(dl)return streamAudio(req,res,dl[2],dl[1]==='download',u.searchParams.get('title'));
+  if(dl)return streamAudio(req,res,dl[2],dl[1]==='download',u.searchParams.get('title'),u.searchParams.get('artist'));
   if(p==='/api/ai/chat'){const q=u.searchParams.get('q')||u.searchParams.get('prompt')||'';if(!q)return json(res,400,{error:'q required'});
    const r=await fetch('https://text.pollinations.ai/'+enc(q),{signal:AbortSignal.timeout(30000)});const t=await r.text();if(!r.ok)throw new Error('AI HTTP '+r.status);return json(res,200,{prompt:q,response:t.trim()})}
   if(req.method==='POST'&&p==='/api/ocr'){let b='';for await(const c of req)b+=c;const {image}=JSON.parse(b||'{}');if(!image)return json(res,400,{error:'image data URI required'});

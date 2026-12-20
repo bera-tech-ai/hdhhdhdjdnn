@@ -1,36 +1,106 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BERA API — Free APIs by Bera Tech</title><style>
-*{box-sizing:border-box}body{margin:0;background:#0a0a0f;color:#fff;font-family:Inter,system-ui,sans-serif}header{padding:64px 24px 32px;max-width:980px;margin:auto}
-.logo{font-size:13px;letter-spacing:3px;color:#1ed760;font-weight:800}h1{font-size:clamp(40px,8vw,72px);margin:12px 0;line-height:1.02}h1 span{color:#1ed760}
-p.sub{color:#b3b3b3;font-size:18px;max-width:640px}.pill{display:inline-block;background:#1f1f1f;border:1px solid #2a2a2a;padding:8px 14px;border-radius:999px;margin:4px 4px 0 0;font-size:13px}
-main{max-width:980px;margin:auto;padding:24px}.card{background:#14141c;border:1px solid #23232f;border-radius:16px;padding:20px;margin:14px 0}
-.method{color:#1ed760;font-weight:800;font-family:monospace}code{font-family:monospace;color:#e8e8ff;word-break:break-all}.desc{color:#b3b3b3;margin:8px 0}
-button{background:#1ed760;color:#000;border:0;padding:10px 20px;border-radius:999px;font-weight:800;cursor:pointer}input{background:#1f1f1f;color:#fff;border:1px solid #333;padding:10px 14px;border-radius:999px;width:min(420px,100%)}
-pre{background:#050508;border-radius:12px;padding:14px;overflow:auto;max-height:320px;color:#c8f7d4;font-size:12px;display:none}footer{color:#777;text-align:center;padding:40px}
-</style></head><body><header><div class="logo">BERA TECH</div><h1>BERA <span>API</span></h1>
-<p class="sub">Free APIs for everyone. Music catalogue, synced lyrics, downloads, video search, AI chat and OCR. No API key, no sign-up.</p>
-<span class="pill">No key</span><span class="pill">CORS open</span><span class="pill">JSON</span><span class="pill">By Bruce Bera</span></header>
-<main id="eps"></main><footer>© Bera Tech — Bruce Bera</footer>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BERA API — Free APIs by Bera Tech</title>
+<meta name="description" content="BERA API — free music, video, lyrics, AI, OCR and downloader APIs by Bera Tech. No API key, no sign-up.">
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#07070b;color:#fff;font-family:Inter,system-ui,-apple-system,sans-serif}
+a{color:#1ed760;text-decoration:none}
+.top{position:sticky;top:0;z-index:9;background:rgba(7,7,11,.88);backdrop-filter:blur(14px);border-bottom:1px solid #1c1c26;padding:14px 24px;display:flex;gap:16px;align-items:center;justify-content:space-between}
+.logo{font-weight:900;letter-spacing:2px}.logo span{color:#1ed760}
+.top nav{display:flex;gap:14px;flex-wrap:wrap;font-size:14px}.top nav a{color:#b3b3b3}.top nav a:hover{color:#fff}
+header{max-width:1080px;margin:auto;padding:72px 24px 28px}
+.kicker{color:#1ed760;font-weight:800;letter-spacing:3px;font-size:13px}
+h1{font-size:clamp(44px,8vw,84px);line-height:1;margin:14px 0}h1 span{color:#1ed760}
+.sub{color:#b3b3b3;font-size:19px;max-width:680px;line-height:1.55}
+.pills{margin:22px 0}.pill{display:inline-block;background:#16161f;border:1px solid #262633;padding:8px 15px;border-radius:999px;margin:0 6px 8px 0;font-size:13px;color:#ddd}
+.search{width:100%;max-width:640px;background:#14141d;border:1px solid #2a2a38;color:#fff;padding:16px 20px;border-radius:999px;font-size:16px;outline:none}
+.search:focus{border-color:#1ed760}
+.stats{display:flex;gap:14px;flex-wrap:wrap;margin-top:26px}.stat{background:#101018;border:1px solid #22222f;border-radius:16px;padding:16px 20px;min-width:140px}
+.stat b{font-size:26px;color:#1ed760;display:block}.stat span{color:#999;font-size:13px}
+main{max-width:1080px;margin:auto;padding:10px 24px 40px}
+.cat{margin:44px 0 6px}.cat h2{font-size:30px;margin:0}.cat p{color:#999;margin:8px 0 18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px}
+.card{background:linear-gradient(180deg,#14141d,#0e0e15);border:1px solid #23232f;border-radius:18px;padding:20px;transition:.2s}
+.card:hover{border-color:#1ed76066;transform:translateY(-2px)}
+.method{display:inline-block;font-family:monospace;font-weight:900;font-size:12px;padding:4px 10px;border-radius:999px;background:#1ed76022;color:#1ed760}
+.method.post{background:#ffb02022;color:#ffb020}
+.card h3{margin:12px 0 6px;font-size:18px}.desc{color:#a8a8b3;font-size:14px;line-height:1.5;min-height:42px}
+code{display:block;background:#050508;border:1px solid #1c1c26;border-radius:12px;padding:12px;font-family:ui-monospace,monospace;font-size:12.5px;color:#c8f7d4;word-break:break-all;margin:12px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button{background:#1ed760;color:#000;border:0;padding:10px 20px;border-radius:999px;font-weight:800;cursor:pointer;font-size:14px}
+button.ghost{background:#1f1f2a;color:#fff;border:1px solid #2e2e3d}
+button:active{transform:scale(.97)}
+pre{background:#050508;border:1px solid #1c1c26;border-radius:12px;padding:14px;overflow:auto;max-height:300px;color:#c8f7d4;font-size:12px;display:none;white-space:pre-wrap;word-break:break-word}
+.empty{color:#888;text-align:center;padding:50px;display:none}
+footer{color:#777;text-align:center;padding:44px 24px;border-top:1px solid #1c1c26}
+@media(max-width:640px){.top nav{display:none}header{padding-top:44px}}
+</style></head><body>
+<div class="top"><div class="logo">BERA <span>API</span></div><nav id="nav"></nav></div>
+<header>
+<div class="kicker">BERA TECH · FREE APIS FOR EVERYONE</div>
+<h1>BERA <span>API</span></h1>
+<p class="sub">Music catalogue, synced lyrics, streaming &amp; downloads, video search, AI chat and OCR — one free API. No API key, no sign-up, CORS open.</p>
+<div class="pills"><span class="pill">No key</span><span class="pill">CORS open</span><span class="pill">JSON</span><span class="pill">By Bruce Bera</span></div>
+<input class="search" id="q" type="search" placeholder="Search endpoints… e.g. lyrics, download, charts">
+<div class="stats"><div class="stat"><b id="nEps">–</b><span>Endpoints</span></div><div class="stat"><b id="nCats">–</b><span>Categories</span></div><div class="stat"><b>Free</b><span>No sign-up</span></div><div class="stat"><b id="health">…</b><span>API status</span></div></div>
+</header>
+<main id="main"></main><div class="empty" id="empty">No endpoints match your search.</div>
+<footer>© Bera Tech — Bruce Bera · BERA API</footer>
 <script>
-const EPS=[
-['GET','/api/health','API status'],
-['GET','/api/music/search?q=lucid+dreams','Search songs, artists, albums, playlists'],
-['GET','/api/music/suggestions?q=lucid','Search suggestions'],
-['GET','/api/music/home','Home shelves'],
-['GET','/api/music/charts','Charts'],
-['GET','/api/music/explore','Explore'],
-['GET','/api/music/new-releases','New releases'],
-['GET','/api/music/moods','Moods & genres'],
-['GET','/api/music/artist/UCbn0GRdgsQtl9hlV-IqxFGg','Artist page by browse ID'],
-['GET','/api/music/album/MPREb_example','Album by browse ID'],
-['GET','/api/music/playlist/VLPL_example','Playlist by browse ID'],
-['GET','/api/video/search?q=juice+wrld','Video search'],
-['GET','/api/lyrics?title=Lucid+Dreams&artist=Juice+WRLD','Synced lyrics, line timestamps'],
-['GET','/api/stream/mzB1VGEGcSU','Stream MP3 audio'],
-['GET','/api/download/mzB1VGEGcSU?title=Lucid+Dreams','Download MP3'],
-['GET','/api/ai/chat?q=Hello','AI chat'],
-['POST','/api/ocr','OCR — JSON body {"image":"data:image/jpeg;base64,..."}'],
+const CATS=[
+{name:'Music',icon:'🎵',desc:'Songs, artists, albums, playlists, charts and discovery.',eps:[
+['GET','Music Search','/api/music/search?q=lucid+dreams','Search songs, artists, albums and playlists.'],
+['GET','Search Suggestions','/api/music/suggestions?q=lucid','Live search suggestions as you type.'],
+['GET','Home Shelves','/api/music/home','Home shelves and recommendations.'],
+['GET','Charts','/api/music/charts','Top songs and chart shelves.'],
+['GET','Explore','/api/music/explore','Explore new music.'],
+['GET','New Releases','/api/music/new-releases','Latest albums and singles.'],
+['GET','Moods & Genres','/api/music/moods','Moods and genre categories.'],
+['GET','Artist','/api/music/artist/UCbn0GRdgsQtl9hlV-IqxFGg','Artist page by browse ID.'],
+['GET','Album','/api/music/album/MPREb_example','Album by browse ID.'],
+['GET','Playlist','/api/music/playlist/VLPL_example','Playlist by browse ID.']]},
+{name:'Video',icon:'🎬',desc:'Video search with thumbnails and durations.',eps:[
+['GET','Video Search','/api/video/search?q=juice+wrld','Search videos by keyword.']]},
+{name:'Lyrics',icon:'🎤',desc:'Synced, line-by-line lyrics with timestamps.',eps:[
+['GET','Synced Lyrics','/api/lyrics?title=Lucid+Dreams&artist=Juice+WRLD','Synced lyrics lines with time in seconds, plus plain text.']]},
+{name:'Downloaders',icon:'⬇️',desc:'Stream and download MP3 audio. Downloads save as Artist - Title.mp3.',eps:[
+['GET','Stream MP3','/api/stream/mzB1VGEGcSU','Stream audio by video ID.'],
+['GET','Download MP3','/api/download/mzB1VGEGcSU','Download MP3 — filename is Artist - Title automatically.'],
+['GET','Download (custom name)','/api/download/mzB1VGEGcSU?title=Lucid+Dreams&artist=Juice+WRLD','Override the filename with ?title= and ?artist=.']]},
+{name:'AI',icon:'🤖',desc:'AI chat, free with no key.',eps:[
+['GET','AI Chat','/api/ai/chat?q=Hello','Ask the AI anything with ?q=.']]},
+{name:'OCR',icon:'📷',desc:'Read text from images — song lists, screenshots, documents.',eps:[
+['POST','OCR Extract','/api/ocr','JSON body {"image":"data:image/jpeg;base64,..."} returns extracted text.']]},
+{name:'Tools',icon:'🛠️',desc:'Status and utilities.',eps:[
+['GET','Health','/api/health','API status and uptime.']]}
 ];
-document.getElementById('eps').innerHTML=EPS.map((e,i)=>`<div class="card"><span class="method">${e[0]}</span> <code>${e[1]}</code><div class="desc">${e[2]}</div>${e[0]==='GET'&&!e[1].includes('/stream/')&&!e[1].includes('/download/')?`<button onclick="tryIt(${i})">Try it</button><pre id="r${i}"></pre>`:''}</div>`).join('');
-async function tryIt(i){const pre=document.getElementById('r'+i);pre.style.display='block';pre.textContent='Loading…';
- try{const r=await fetch(EPS[i][1]);pre.textContent=(await r.text()).slice(0,4000)}catch(e){pre.textContent=String(e)}}
+const main=document.getElementById('main'),nav=document.getElementById('nav');
+let total=0;
+nav.innerHTML=CATS.map(c=>`<a href="#cat-${c.name}">${c.icon} ${c.name}</a>`).join('');
+main.innerHTML=CATS.map(c=>{total+=c.eps.length;return `<section class="cat" id="cat-${c.name}">
+<h2>${c.icon} ${c.name}</h2><p>${c.desc}</p><div class="grid">${c.eps.map(e=>`
+<article class="card" data-search="${(c.name+' '+e[1]+' '+e[2]+' '+e[3]).toLowerCase()}">
+<span class="method ${e[0]==='POST'?'post':''}">${e[0]}</span><h3>${e[1]}</h3><div class="desc">${e[3]}</div>
+<code>${e[2]}</code><div class="row">
+<button onclick="tryIt(this,'${e[0]}','${e[2]}')">Try it</button>
+<button class="ghost" onclick="copyUrl(this,'${e[2]}')">Copy URL</button></div>
+<pre></pre></article>`).join('')}</div></section>`}).join('');
+document.getElementById('nEps').textContent=total;
+document.getElementById('nCats').textContent=CATS.length;
+fetch('/api/health').then(r=>r.json()).then(d=>document.getElementById('health').textContent=d.status==='ok'?'Online':'Down').catch(()=>document.getElementById('health').textContent='Down');
+async function tryIt(btn,method,url){
+ const pre=btn.closest('.card').querySelector('pre');pre.style.display='block';
+ if(url.includes('/api/stream/')||url.includes('/api/download/')){pre.textContent='Opening audio…';window.open(url,'_blank');return}
+ if(method==='POST'){pre.textContent='POST JSON {"image":"data:image/jpeg;base64,..."} to '+url;return}
+ pre.textContent='Loading…';
+ try{const r=await fetch(url);const t=await r.text();pre.textContent=t.slice(0,4000)}catch(e){pre.textContent='Error: '+e.message}
+}
+function copyUrl(btn,url){navigator.clipboard.writeText(location.origin+url);btn.textContent='Copied ✓';setTimeout(()=>btn.textContent='Copy URL',1500)}
+document.getElementById('q').addEventListener('input',e=>{
+ const q=e.target.value.toLowerCase().trim();let any=false;
+ document.querySelectorAll('.cat').forEach(sec=>{
+  let show=false;
+  sec.querySelectorAll('.card').forEach(card=>{const hit=!q||card.dataset.search.includes(q);card.style.display=hit?'':'none';if(hit)show=true});
+  sec.style.display=show?'':'none';if(show)any=true});
+ document.getElementById('empty').style.display=any?'none':'block';
+});
 </script></body></html>
