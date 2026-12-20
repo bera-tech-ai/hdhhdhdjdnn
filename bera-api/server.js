@@ -219,9 +219,14 @@ async function handler(req,res){
    const clean=String(title||'').replace(/\s+S\d+(-S?\d+)?$/i,'').replace(/\s*\(\d{4}\)$/,'').trim();
    return cached('wdc:'+type+':'+normT(clean),86400000,async()=>{
     const prop=type==='movie'?'P4947':'P4983';
-    const sparql=`SELECT ?label ?tmdb WHERE { ?item wdt:${prop} ?tmdb; rdfs:label ?label. FILTER(LANG(?label)="en"&&CONTAINS(LCASE(?label),${JSON.stringify(clean.toLowerCase())})) } LIMIT 20`;
-    const d=await getJson('https://query.wikidata.org/sparql?query='+enc(sparql),{headers:{accept:'application/sparql-results+json','user-agent':'BeraAPI/1.0 (https://bera-api.vercel.app)'},timeout:20000});
-    const rows=(d.results?.bindings||[]).map(x=>({label:x.label.value,tmdb:x.tmdb.value}));
+    const wd=q=>getJson('https://query.wikidata.org/sparql?query='+enc(q),{headers:{accept:'application/sparql-results+json','user-agent':'BeraAPI/1.0 (https://bera-api.vercel.app)'},timeout:12000});
+    // Exact-label lookup first (~1s); CONTAINS scan takes 20s+ and timed out play/download.
+    let d=await wd(`SELECT ?tmdb WHERE { ?item wdt:${prop} ?tmdb; rdfs:label ${JSON.stringify(clean)}@en. } LIMIT 5`).catch(()=>null);
+    let rows=(d?.results?.bindings||[]).map(x=>({label:clean,tmdb:x.tmdb.value}));
+    if(!rows.length){
+     d=await wd(`SELECT ?label ?tmdb WHERE { ?item wdt:${prop} ?tmdb; rdfs:label ?label. FILTER(LANG(?label)="en"&&CONTAINS(LCASE(?label),${JSON.stringify(clean.toLowerCase())})) } LIMIT 20`);
+     rows=(d.results?.bindings||[]).map(x=>({label:x.label.value,tmdb:x.tmdb.value}));
+    }
     rows.sort((a,b)=>((normT(a.label)===normT(clean)?0:1)-(normT(b.label)===normT(clean)?0:1))||a.label.length-b.label.length);
     return[...new Set(rows.map(x=>x.tmdb))].slice(0,6);
    });
