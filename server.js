@@ -29,12 +29,45 @@ async function proxyJson(res, url, opts, retries=0) {
   }
 }
 
-async function proxyStream(res,url){
+const CACHE=path.join(__dirname,'.cache'); try{fs.mkdirSync(CACHE,{recursive:true});}catch(e){}
+function safeName(n){return String(n||'song').replace(/[^\w \-().]/g,'').trim().slice(0,80)||'song';}
+function serveFile(req,res,file,type,downloadName){
+  const size=fs.statSync(file).size; const range=req.headers.range;
+  const h={'content-type':type,'accept-ranges':'bytes','cache-control':'public, max-age=86400'};
+  if(downloadName)h['content-disposition']=`attachment; filename="${safeName(downloadName)}"`;
+  if(range){const m=/bytes=(\d*)-(\d*)/.exec(range);let a=m&&m[1]?+m[1]:0;let b=m&&m[2]?+m[2]:size-1;
+    if(a>=size){res.writeHead(416,{'content-range':`bytes */${size}`});return res.end();}
+    b=Math.min(b,size-1);h['content-range']=`bytes ${a}-${b}/${size}`;h['content-length']=b-a+1;
+    res.writeHead(206,h);return fs.createReadStream(file,{start:a,end:b}).pipe(res);}
+  h['content-length']=size;res.writeHead(200,h);fs.createReadStream(file).pipe(res);
+}
+const inflight=new Map();
+async function cachedStream(req,res,url,cacheKey,type,downloadName){
+  const file=path.join(CACHE,cacheKey.replace(/[^\w.-]/g,'_'));
+  if(fs.existsSync(file)&&fs.statSync(file).size>10000)return serveFile(req,res,file,type,downloadName);
   try{
-    const r=await fetch(url,{headers:{'user-agent':'BeraSongs/1.0'},signal:AbortSignal.timeout(120000)});
+    if(!inflight.has(cacheKey)){
+      inflight.set(cacheKey,(async()=>{
+        const r=await fetch(url,{headers:{'user-agent':'BeraSongs/1.0'},signal:AbortSignal.timeout(180000)});
+        if(!r.ok||!r.body)throw new Error('upstream '+r.status);
+        const tmp=file+'.part';const ws=fs.createWriteStream(tmp);
+        const {Readable}=require('stream');
+        await new Promise((ok,bad)=>{Readable.fromWeb(r.body).pipe(ws);ws.on('finish',ok);ws.on('error',bad);});
+        if(fs.statSync(tmp).size<10000)throw new Error('empty file');
+        fs.renameSync(tmp,file);
+      })().finally(()=>inflight.delete(cacheKey)));
+    }
+    await inflight.get(cacheKey);
+    return serveFile(req,res,file,type,downloadName);
+  }catch(e){ if(!res.headersSent){res.writeHead(502,{'content-type':'application/json'});res.end(JSON.stringify({success:false,error:'Stream busy, try again'}));} }
+}
+async function proxyStream(req,res,url,downloadName){
+  try{
+    const r=await fetch(url,{headers:{'user-agent':'BeraSongs/1.0'},signal:AbortSignal.timeout(180000)});
     if(!r.ok||!r.body){res.writeHead(502,{'content-type':'application/json'});return res.end(JSON.stringify({success:false,error:'Download busy, try again'}));}
-    const h={'content-type':r.headers.get('content-type')||'application/octet-stream'};
-    const cd=r.headers.get('content-disposition'); if(cd)h['content-disposition']=cd;
+    const h={'content-type':r.headers.get('content-type')||'application/octet-stream','accept-ranges':'bytes'};
+    if(downloadName)h['content-disposition']=`attachment; filename="${safeName(downloadName)}"`;
+    else{const cd=r.headers.get('content-disposition');if(cd)h['content-disposition']=cd;}
     const cl=r.headers.get('content-length'); if(cl)h['content-length']=cl;
     res.writeHead(200,h);
     const {Readable}=require('stream'); Readable.fromWeb(r.body).pipe(res);
@@ -58,9 +91,14 @@ const server=http.createServer(async(req,res)=>{
     if(p.startsWith('/api/music/album/'))return proxyJson(res,`https://ytm.xcasper.tech/api/album/${enc(p.split('/').pop())}`);
     if(p.startsWith('/api/music/playlist/'))return proxyJson(res,`https://ytm.xcasper.tech/api/playlist/${enc(p.split('/').pop())}`);
     if(p.startsWith('/api/music/lyrics/'))return proxyJson(res,`https://ytm.xcasper.tech/api/lyrics/${enc(p.split('/').pop())}`);
-    if(p.startsWith('/api/stream/')){const id=enc(p.split('/').pop());const f=u.searchParams.get('format');return proxyStream(res,`https://ytm.xcasper.tech/api/download/${id}${f?`?format=${enc(f)}`:''}`);}
-    if(p.startsWith('/api/video/download/')){const id=enc(p.split('/').pop());const qs=u.searchParams.toString();return proxyStream(res,`https://ytv.xcasper.tech/api/download/${id}${qs?`?${qs}`:''}`);}
-    if(p.startsWith('/api/audiomack/download/'))return proxyStream(res,`https://am.xcasper.tech/api/download/${enc(p.split('/').pop())}`);
+    if(p.startsWith('/api/stream/')||p.startsWith('/api/download/')){
+      const rawId=p.split('/').pop();const id=enc(rawId);const f=u.searchParams.get('format');
+      const dl=p.startsWith('/api/download/')||u.searchParams.get('dl')==='1';
+      const title=u.searchParams.get('title')||rawId;
+      if(f==='mp4')return proxyStream(req,res,`https://ytm.xcasper.tech/api/download/${id}?format=mp4`,dl?title+'.mp4':null);
+      return cachedStream(req,res,`https://ytm.xcasper.tech/api/download/${id}`,rawId+'.mp3','audio/mpeg',dl?title+'.mp3':null);}
+    if(p.startsWith('/api/video/download/')){const id=enc(p.split('/').pop());const qs=u.searchParams.toString();const fmt=u.searchParams.get('format')||'mp4';const title=u.searchParams.get('title');return proxyStream(req,res,`https://ytv.xcasper.tech/api/download/${id}?${qs}`,title?title+'.'+fmt:null);}
+    if(p.startsWith('/api/audiomack/download/'))return proxyStream(req,res,`https://am.xcasper.tech/api/download/${enc(p.split('/').pop())}`,(u.searchParams.get('title')||'song')+'.mp3');
     if(p==='/api/video/search')return proxyJson(res,`https://ytv.xcasper.tech/api/search?q=${enc(u.searchParams.get('q')||'')}`);
     if(p==='/api/audiomack/search')return proxyJson(res,`https://am.xcasper.tech/api/search?q=${enc(u.searchParams.get('q')||'')}`);
     if(p==='/api/synced-lyrics')return proxyJson(res,`https://lyricsdev.xcasper.tech/api/lyrics?title=${enc(u.searchParams.get('title')||'')}&artist=${enc(u.searchParams.get('artist')||'')}`);

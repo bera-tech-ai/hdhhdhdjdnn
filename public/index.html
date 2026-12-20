@@ -89,7 +89,17 @@ h2{font-weight:800;letter-spacing:-.02em}
 .skel{background:linear-gradient(100deg,#1a1a1a 40%,#2a2a2a 50%,#1a1a1a 60%);background-size:200% 100%;animation:shimmer 1.2s infinite;border-radius:8px;min-height:120px}
 @keyframes shimmer{to{background-position:-200% 0}}
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#4d4d4d;border-radius:8px}
-@media(max-width:760px){h1{font-size:26px}.view{padding:6px 14px 120px}}
+@media(max-width:760px){h1{font-size:26px}.view{padding:6px 14px 120px}.playfab{opacity:1;transform:none;width:44px;height:44px}.shelf{grid-auto-columns:46vw}.card{padding:12px}.track{grid-template-columns:1fr auto}.track .idx,.track .dur{display:none}}
+.card img{width:100%;aspect-ratio:1;object-fit:cover}
+.dlbtn{color:#1ed760!important;font-size:19px}
+.eq{display:inline-flex;gap:2px;align-items:flex-end;height:14px}.eq i{width:3px;background:#1ed760;animation:eq 0.8s infinite alternate}.eq i:nth-child(2){animation-delay:.2s}.eq i:nth-child(3){animation-delay:.4s}@keyframes eq{from{height:4px}to{height:14px}}
+#lyricscreen{position:fixed;inset:0;z-index:80;background:linear-gradient(180deg,#3b2d8f,#121212 70%);overflow-y:auto;padding:24px 22px 140px}
+#lyricscreen .lhead{display:flex;gap:14px;align-items:center;margin-bottom:28px}
+#lyricscreen .lhead img{width:64px;height:64px;border-radius:8px;object-fit:cover}
+.lyrline{font-size:clamp(24px,6vw,38px);font-weight:800;line-height:1.35;color:rgba(255,255,255,.35);padding:8px 0;cursor:pointer;transition:color .25s,transform .25s;transform-origin:left}
+.lyrline:hover{color:rgba(255,255,255,.75)}
+.lyrline.on{color:#fff;transform:scale(1.02)}
+.lyrline.past{color:rgba(255,255,255,.55)}
 </style></head><body>
 <div id="app">
  <aside id="side">
@@ -137,11 +147,12 @@ h2{font-weight:800;letter-spacing:-.02em}
   <span class="muted">🔊</span><input type="range" id="vol" min="0" max="100" value="90" style="width:90px;flex:none">
  </div>
 </footer>
-<div id="queuepanel" class="hidden"></div><div id="lyricpanel" class="hidden"></div>
+<div id="queuepanel" class="hidden"></div><div id="lyricpanel" class="hidden"></div><div id="lyricscreen" class="hidden"></div>
 <div id="menu" class="hidden"></div><div id="toast" class="hidden"></div>
 <audio id="audio" preload="auto"></audio>
 <script>
-function hiRes(u){if(!u)return u;return u.replace('hqdefault','maxresdefault').replace('mqdefault','maxresdefault').replace(/=w\d+-h\d+/,'=w544-h544').replace(/=s\d+/,'=s544');}
+function hiRes(u){if(!u)return u;return u.replace(/\/(hqdefault|mqdefault|sddefault)\.jpg/,'/maxresdefault.jpg').replace(/=w\d+-h\d+[^&]*/,'=w1080-h1080').replace(/=s\d+[^&]*/,'=s1080');}
+function imgFallback(el){if(el.dataset.fb)return;el.dataset.fb=1;el.src=el.src.replace('maxresdefault','hqdefault');}
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -158,17 +169,17 @@ async function jget(u,timeoutMs=60000){const c=new AbortController();const h=set
 function normSong(s){if(!s)return null;const id=s.videoId||(s.type==='song'?s.id:null);if(!id)return null;
  return {id,title:s.title||'Song',artist:(s.artists&&s.artists.map(a=>a.name||a).join(', '))||s.artist||s.channel||s.subtitle||'',artistId:(s.artists&&s.artists[0]&&s.artists[0].id)||'',thumbnail:s.thumbnail||'',duration:s.duration||'',album:s.album||''};}
 function songsFrom(items){return (items||[]).map(normSong).filter(Boolean);}
-function thumb(s,size){let t=s.thumbnail||'';if(size&&t.includes('googleusercontent'))t=t.replace(/=w\d+-h\d+/,'=w'+size+'-h'+size);return t;}
+function thumb(s,size){let t=(s&&s.thumbnail)||'';if(!t)return '';t=hiRes(t);if(size&&t.includes('googleusercontent'))t=t.replace(/=w1080-h1080/,'=w'+size+'-h'+size);return t;}
 let songRegistry={};
 function reg(songs){songs.forEach(s=>songRegistry[s.id]=s);return songs;}
 function trackRow(s,i,list){const isCur=queue[qIndex]&&queue[qIndex].id===s.id;const isLiked=liked.some(x=>x.id===s.id);
- return `<div class="track ${isCur?'playing':''}" ondblclick="playFrom('${list}',${i})">
+ return `<div class="track ${isCur?'playing':''}" onclick="playFrom('${list}',${i})" style="cursor:pointer">
   <div class="idx">${isCur&&!audio.paused?'♫':i+1}</div>
-  <div class="meta"><img src="${esc(thumb(s,544))}" onerror="this.style.visibility='hidden'">
+  <div class="meta"><img src="${esc(thumb(s,544))}" onerror="imgFallback(this)">
    <div style="min-width:0"><div class="tt">${esc(s.title)}</div><div class="ts">${s.artistId?`<a href="#" onclick="event.preventDefault();openArtist('${s.artistId}')">${esc(s.artist)}</a>`:esc(s.artist)}${s.album?' • '+esc(s.album):''}</div></div></div>
   <span class="muted small">${esc(s.duration||'')}</span>
-  <span><button class="iconbtn ${isLiked?'liked':''}" onclick="toggleLike('${s.id}')">${isLiked?'♥':'♡'}</button>
-  <button class="iconbtn" onclick="playFrom('${list}',${i})">▶</button>
+  <span onclick="event.stopPropagation()"><button class="iconbtn ${isLiked?'liked':''}" title="Like" onclick="toggleLike('${s.id}')">${isLiked?'♥':'♡'}</button>
+  <button class="iconbtn dlbtn" title="Download MP3" onclick="downloadSong(songRegistry['${s.id}'],'mp3')">⬇</button>
   <button class="iconbtn" onclick="openMenu(event,'${s.id}')">•••</button></span></div>`;}
 let lists={};
 function trackList(songs,name){lists[name]=reg(songs);return songs.map((s,i)=>trackRow(s,i,name)).join('')||'<p class="muted">Nothing here yet.</p>';}
@@ -181,7 +192,7 @@ function cardHTML(item){const type=item.type||'song';const s=normSong(item);
  else if(type==='playlist')click=`openPlaylist('${item.browseId||item.id}')`;
  else if(s)click=`playSingle('${s.id}')`;
  if(s)reg([s]);
- return `<button class="card" onclick="${click}"><img class="${round?'roundimg':''}" src="${esc(thumb(item,300))}" onerror="this.style.visibility='hidden'">
+ return `<button class="card" onclick="${click}"><img class="${round?'roundimg':''}" src="${esc(thumb(item,1080))}" onerror="imgFallback(this)">
   ${s?'<span class="playfab">▶</span>':''}<div class="t">${esc(title)}</div><div class="s">${esc(sub)}</div></button>`;}
 function shelfHTML(sh){const items=(sh.items||[]).filter(i=>i.title||i.name);if(!items.length)return'';
  return `<h2>${esc(sh.title||'')}</h2><div class="shelf">${items.map(cardHTML).join('')}</div>`;}
@@ -246,25 +257,25 @@ function renderLib(){const el=$('liblist');if(!el)return;reg([...liked,...recent
  el.innerHTML=`<div class="librow" onclick="openLiked()"><span class="ph">♥</span><div><div class="tt">Liked Songs</div><div class="ts">Playlist • ${liked.length} songs</div></div></div>`
  +playlists.map((p,i)=>`<div class="librow" onclick="openLocalPlaylist(${i})"><span class="ph">☰</span><div><div class="tt">${esc(p.name)}</div><div class="ts">Playlist • ${p.songs.length} songs</div></div></div>`).join('')
  +`<div class="librow" onclick="openDownloads()"><span class="ph">⬇</span><div><div class="tt">Downloads</div><div class="ts">${downloads.length} downloads</div></div></div>`;}
-function detailHero(img,title,sub,round){return `<div class="hero"><img class="${round?'roundimg':''}" src="${esc(hiRes(img||''))}" onerror="this.style.visibility='hidden'">
+function detailHero(img,title,sub,round){return `<div class="hero"><img class="${round?'roundimg':''}" src="${esc(hiRes(img||''))}" onerror="imgFallback(this)">
  <div><div class="small muted">${esc(sub.split('•')[0]||'')}</div><h1>${esc(title)}</h1><div class="muted">${esc(sub)}</div></div></div>`;}
 async function openArtist(id){pushHistory();loading('Loading artist…');
  try{const d=await jget('/api/music/artist/'+encodeURIComponent(id));
   const shelves=(d.shelves||[]).map(sh=>{const songs=songsFrom(sh.items);
    if(songs.length&&(sh.items||[]).every(i=>i.type==='song'))return `<h2>${esc(sh.title||'Popular')}</h2>${trackList(songs,'artist-'+Math.random())}`;
    return shelfHTML(sh);}).join('');
-  setContent(`<div class="view">${detailHero(thumb(d,400),d.name||'Artist',d.subtitle||'Artist',true)}${shelves}</div>`);
+  setContent(`<div class="view">${detailHero(thumb(d,1080),d.name||'Artist',d.subtitle||'Artist',true)}${shelves}</div>`);
  }catch(e){failView(e);}}
 async function openAlbum(id){pushHistory();loading('Loading album…');
  try{const d=await jget('/api/music/album/'+encodeURIComponent(id));const songs=songsFrom(d.tracks);
   songs.forEach(s=>{if(!s.thumbnail)s.thumbnail=d.thumbnail;});
-  setContent(`<div class="view">${detailHero(thumb(d,400),d.title||'Album',d.subtitle||'Album')}
+  setContent(`<div class="view">${detailHero(thumb(d,1080),d.title||'Album',d.subtitle||'Album')}
    <div class="actions"><button class="bigplay" onclick="playFrom('album',0)">▶</button>
    <button class="ghostbtn" onclick="downloadList('album')">⬇ Download all</button></div>${trackList(songs,'album')}</div>`);
  }catch(e){failView(e);}}
 async function openPlaylist(id){pushHistory();loading('Loading playlist…');
  try{const d=await jget('/api/music/playlist/'+encodeURIComponent(id));const songs=songsFrom(d.tracks);
-  setContent(`<div class="view">${detailHero(thumb(d,400),d.title||'Playlist',d.subtitle||'Playlist')}
+  setContent(`<div class="view">${detailHero(thumb(d,1080),d.title||'Playlist',d.subtitle||'Playlist')}
    <div class="actions"><button class="bigplay" onclick="playFrom('playlist',0)">▶</button>
    <button class="ghostbtn" onclick="downloadList('playlist')">⬇ Download all</button></div>${trackList(songs,'playlist')}</div>`);
  }catch(e){failView(e);}}
@@ -287,17 +298,19 @@ function deletePlaylist(i){if(!confirm('Delete this playlist?'))return;playlists
 function playFrom(list,i){const songs=lists[list];if(!songs||!songs[i])return;queue=[...songs];qIndex=i;playCurrent();}
 function playSingle(id){const s=songRegistry[id];if(!s)return;queue=[s];qIndex=0;playCurrent();}
 function playCurrent(){const s=queue[qIndex];if(!s)return;
- $('ptitle').textContent=s.title;$('partist').textContent=s.artist;$('part').src=thumb(s,150);
+ $('ptitle').textContent=s.title;$('partist').textContent=s.artist;$('part').src=thumb(s,1080);
  $('plike').textContent=liked.some(x=>x.id===s.id)?'♥':'♡';$('plike').className='iconbtn '+(liked.some(x=>x.id===s.id)?'liked':'');
- $('playbtn').textContent='◌';
+ $('playbtn').textContent='◌';delete audio.dataset.fallback;
+ toast('▶ '+s.title+' — loading…');
  audio.src=`/api/stream/${s.id}`;
  audio.play().catch(()=>{});
+ const nx=queue[qIndex+1];if(nx)setTimeout(()=>{fetch('/api/stream/'+nx.id,{headers:{Range:'bytes=0-1'}}).catch(()=>{});},4000);
  recent=[s,...recent.filter(x=>x.id!==s.id)].slice(0,30);store.set('beraRecent',recent);
  if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:s.title,artist:s.artist,artwork:s.thumbnail?[{src:s.thumbnail}]:[]});
   navigator.mediaSession.setActionHandler('play',()=>audio.play());navigator.mediaSession.setActionHandler('pause',()=>audio.pause());
   navigator.mediaSession.setActionHandler('nexttrack',nextTrack);navigator.mediaSession.setActionHandler('previoustrack',prevTrack);}
- renderQueue();}
-audio.addEventListener('playing',()=>$('playbtn').textContent='⏸');
+ renderQueue();if(!$('lyricscreen').classList.contains('hidden')&&lyrSongId!==s.id){$('lyricscreen').classList.add('hidden');toggleLyrics();}}
+audio.addEventListener('playing',()=>{$('playbtn').textContent='⏸';toast('▶ '+((queue[qIndex]||{}).title||''));});
 audio.addEventListener('pause',()=>$('playbtn').textContent='▶');
 audio.addEventListener('waiting',()=>$('playbtn').textContent='◌');
 audio.addEventListener('error',()=>{const s=queue[qIndex];if(!s)return;
@@ -306,7 +319,7 @@ audio.addEventListener('error',()=>{const s=queue[qIndex];if(!s)return;
  else{delete audio.dataset.fallback;$('playbtn').textContent='▶';toast('Could not play — try download instead');}});
 audio.addEventListener('ended',()=>{if(repeat===2){audio.currentTime=0;audio.play();}else nextTrack(true);});
 function fmt(t){if(!isFinite(t))return'0:00';t=Math.floor(t);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
-audio.addEventListener('timeupdate',()=>{$('cur').textContent=fmt(audio.currentTime);$('dur').textContent=fmt(audio.duration);
+audio.addEventListener('timeupdate',()=>{syncLyrics();$('cur').textContent=fmt(audio.currentTime);$('dur').textContent=fmt(audio.duration);
  if(audio.duration)$('seek').value=Math.round(audio.currentTime/audio.duration*1000);});
 $('seek').addEventListener('input',e=>{if(audio.duration)audio.currentTime=e.target.value/1000*audio.duration;});
 $('vol').addEventListener('input',e=>audio.volume=e.target.value/100);
@@ -328,17 +341,58 @@ function renderQueue(){const p=$('queuepanel');if(p.classList.contains('hidden')
  +(queue.length?queue.map((s,i)=>`<div class="track ${i===qIndex?'playing':''}" style="grid-template-columns:1fr auto" onclick="qIndex=${i};playCurrent()">
    <div class="meta"><img src="${esc(thumb(s,544))}"><div style="min-width:0"><div class="tt">${esc(s.title)}</div><div class="ts">${esc(s.artist)}</div></div></div>
    <span class="muted">${i===qIndex?'♫':''}</span></div>`).join(''):'<p class="muted">Queue is empty.</p>');}
-async function toggleLyrics(){const p=$('lyricpanel');p.classList.toggle('hidden');$('queuepanel').classList.add('hidden');
- if(p.classList.contains('hidden'))return;const s=queue[qIndex];
- p.innerHTML='<h2 style="margin-top:0">Lyrics</h2>'+(s?'<p class="muted">Loading…</p>':'<p class="muted">Play a song first.</p>');
+let lyrLines=[],lyrIdx=-1,lyrSongId=null;
+async function toggleLyrics(){const scr=$('lyricscreen');
+ if(!scr.classList.contains('hidden')){scr.classList.add('hidden');return;}
+ const s=queue[qIndex];scr.classList.remove('hidden');
+ scr.innerHTML=`<div class="lhead"><img src="${esc(s?thumb(s,1080):'')}" onerror="imgFallback(this)">
+  <div style="flex:1;min-width:0"><div class="tt">${esc(s?s.title:'Lyrics')}</div><div class="ts">${esc(s?s.artist:'Play a song first')}</div></div>
+  <button class="iconbtn" style="font-size:24px" onclick="toggleLyrics()">⌄</button></div>
+  <div id="lyrbody"><p class="muted">${s?'<span class="spin">◌</span> Loading synced lyrics…':'Play a song first.'}</p></div>`;
  if(!s)return;
- try{const d=await jget('/api/music/lyrics/'+s.id);const r=d.result||d;
-  p.innerHTML=`<div style="display:flex;justify-content:space-between"><h2 style="margin:0">${esc(s.title)}</h2><button class="iconbtn" onclick="toggleLyrics()">✕</button></div>
-   <pre style="white-space:pre-wrap;font-family:inherit;line-height:1.7">${esc(r.lyrics||r.text||'No lyrics found.')}</pre>`;}
- catch(e){p.innerHTML='<h2>Lyrics</h2><p class="err">'+esc(e.message)+'</p>';}}
+ if(lyrSongId===s.id&&lyrLines.length){renderLyrics();return;}
+ lyrLines=[];lyrIdx=-1;
+ try{const d=await jget('/api/synced-lyrics?title='+encodeURIComponent(s.title)+'&artist='+encodeURIComponent(s.artist||''),30000);
+  const lines=(d.result&&d.result.lines)||[];
+  if(lines.length&&typeof lines[0].time==='number'){lyrLines=lines;lyrSongId=s.id;renderLyrics();return;}
+  throw new Error('no synced');
+ }catch(e){
+  try{const d=await jget('/api/music/lyrics/'+s.id,30000);const text=d.lyrics||(d.result&&d.result.lyrics)||'';
+   const plain=text.split(/\r?\n/).filter(x=>x.trim());
+   if(!plain.length)throw new Error('none');
+   const dur=audio.duration&&isFinite(audio.duration)?audio.duration:240;
+   lyrLines=plain.map((t,i)=>({time:Math.round(i/plain.length*dur*10)/10,text:t,approx:true}));
+   lyrSongId=s.id;renderLyrics(true);
+  }catch(e2){const b=$('lyrbody');if(b)b.innerHTML='<p class="err">No lyrics found for this song.</p>';}
+ }}
+function renderLyrics(approx){const b=$('lyrbody');if(!b)return;
+ b.innerHTML=(approx?'<p class="muted small">Approximate timing — synced lyrics not available for this song.</p>':'')
+ +lyrLines.map((l,i)=>`<div class="lyrline" id="lyr${i}" onclick="seekLyric(${i})">${esc(l.text)}</div>`).join('')
+ +'<div style="height:40vh"></div>';lyrIdx=-1;syncLyrics();}
+function seekLyric(i){const l=lyrLines[i];if(!l)return;audio.currentTime=l.time;audio.play().catch(()=>{});syncLyrics();}
+function syncLyrics(){if($('lyricscreen').classList.contains('hidden')||!lyrLines.length)return;
+ const t=audio.currentTime;let idx=-1;
+ for(let i=0;i<lyrLines.length;i++){if(lyrLines[i].time<=t)idx=i;else break;}
+ if(idx===lyrIdx)return;lyrIdx=idx;
+ lyrLines.forEach((l,i)=>{const el=$('lyr'+i);if(!el)return;
+  el.classList.toggle('on',i===idx);el.classList.toggle('past',i<idx);});
+ const cur=$('lyr'+idx);if(cur)cur.scrollIntoView({behavior:'smooth',block:'center'});}
 function record(title,url){downloads.unshift({title,url,at:new Date().toLocaleString()});downloads=downloads.slice(0,100);store.set('beraDownloads',downloads);renderLib();}
-function downloadSong(s,fmt){const url=fmt==='mp4'?`/api/stream/${s.id}?format=mp4`:`/api/stream/${s.id}`;
- record(s.title,url);const a=document.createElement('a');a.href=url;document.body.appendChild(a);a.click();a.remove();toast('Downloading '+s.title);}
+async function downloadSong(s,fmt){
+ const ext=fmt==='mp4'?'mp4':'mp3';
+ const url=(fmt==='mp4'?`/api/download/${s.id}?format=mp4`:`/api/download/${s.id}`)+'&title='+encodeURIComponent(s.artist?s.artist+' - '+s.title:s.title);
+ record(s.title,url);
+ if(window.BeraAndroid&&BeraAndroid.download){BeraAndroid.download(new URL(url,location.href).href,(s.title||'song')+'.'+ext);toast('⬇ Downloading '+s.title+' — check notification');return;}
+ toast('⬇ Preparing '+s.title+'…');
+ try{const r=await fetch(url);if(!r.ok)throw new Error('HTTP '+r.status);
+  const total=+r.headers.get('content-length')||0;const reader=r.body.getReader();const chunks=[];let got=0;
+  while(true){const{done,value}=await reader.read();if(done)break;chunks.push(value);got+=value.length;
+   if(total)toast('⬇ '+s.title+' '+Math.round(got/total*100)+'%');}
+  const blob=new Blob(chunks,{type:ext==='mp4'?'video/mp4':'audio/mpeg'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(s.title||'song')+'.'+ext;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  toast('✅ Downloaded '+s.title);
+ }catch(e){toast('⚠️ Download failed — retry');}}
 function downloadCurrent(){const s=queue[qIndex];if(s)downloadSong(s,'mp3');else toast('Play a song first');}
 async function downloadList(name){const songs=lists[name]||[];if(!songs.length)return;
  if(!confirm(`Download ${songs.length} songs one by one? Keep this tab open.`))return;
@@ -471,10 +525,10 @@ async function searchVideo(){const q=$('vq').value.trim();if(!q)return;
  try{const d=await jget('/api/video/search?q='+encodeURIComponent(q));const quality=$('quality').value;
   const vids=(d.results||[]).filter(x=>x.id);
   $('vout').innerHTML=vids.length?vids.map(v=>{
-   const mp4=`/api/video/download/${v.id}?format=mp4&quality=${quality}`;
-   const mp3=`/api/video/download/${v.id}?format=mp3&bitrate=320`;
+   const mp4=`/api/video/download/${v.id}?format=mp4&quality=${quality}&title=${encodeURIComponent(v.title)}`;
+   const mp3=`/api/video/download/${v.id}?format=mp3&bitrate=320&title=${encodeURIComponent(v.title)}`;
    return `<div class="track" style="grid-template-columns:1fr auto"><div class="meta">
-    <img src="${esc(hiRes(v.thumbnail||''))}" style="width:110px;height:62px" onerror="this.style.visibility='hidden'">
+    <img src="${esc(hiRes(v.thumbnail||''))}" style="width:110px;height:62px" onerror="imgFallback(this)">
     <div style="min-width:0"><div class="tt">${esc(v.title)}</div><div class="ts">${esc(v.channel||'')} • ${esc(v.duration||'')} • ${esc(v.views||'')}</div></div></div>
     <span><a class="greenbtn" style="text-decoration:none;padding:9px 14px" href="${mp4}" onclick="record('${esc(v.title).replace(/'/g,'')}','${mp4}')">MP4 ${quality}p</a>
     <a class="ghostbtn" style="text-decoration:none;padding:8px 12px" href="${mp3}">MP3</a></span></div>`;}).join('')
@@ -518,7 +572,7 @@ async function searchAudiomack(){const q=$('amq').value.trim();if(!q)return;
  try{const d=await jget('/api/audiomack/search?q='+encodeURIComponent(q));
   const songs=(d.results||[]).filter(x=>x.type==='song');
   $('amout').innerHTML=songs.length?songs.map(s=>`<div class="track" style="grid-template-columns:1fr auto">
-   <div class="meta"><img src="${esc(hiRes(s.cover||s.thumbnail||''))}" onerror="this.style.visibility='hidden'">
+   <div class="meta"><img src="${esc(hiRes(s.cover||s.thumbnail||''))}" onerror="imgFallback(this)">
    <div style="min-width:0"><div class="tt">${esc(s.title)}</div><div class="ts">${esc(s.artist||'')} ${esc(s.duration||'')}</div></div></div>
    <a class="greenbtn" style="text-decoration:none;padding:9px 14px" href="/api/audiomack/download/${s.id}">MP3</a></div>`).join('')
    :'<p class="muted">No Audiomack results.</p>';

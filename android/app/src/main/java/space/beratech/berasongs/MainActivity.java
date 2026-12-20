@@ -29,7 +29,8 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(true);
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
-        s.setUserAgentString(s.getUserAgentString() + " BeraSongs/1.0");
+        s.setUserAgentString(s.getUserAgentString() + " BeraSongs/1.1");
+        web.addJavascriptInterface(new Bridge(), "BeraAndroid");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
 
@@ -68,6 +69,7 @@ public class MainActivity extends Activity {
                 DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
                 req.setMimeType(mime);
                 String name = URLUtil.guessFileName(url, cd, mime);
+                if (!name.contains(".")) name = name + (mime != null && mime.contains("video") ? ".mp4" : ".mp3");
                 req.setTitle(name);
                 req.setDescription("Bera Songs download");
                 req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
@@ -85,6 +87,27 @@ public class MainActivity extends Activity {
         setContentView(root);
         if (b != null) web.restoreState(b); else web.loadUrl(serverUrl());
         try { startService(new Intent(this, PlaybackService.class)); } catch (Exception ignored) {}
+    }
+
+    public class Bridge {
+        @JavascriptInterface public void download(String url, String filename) {
+            runOnUiThread(() -> {
+                try {
+                    String name = filename.replaceAll("[^\\w \\-.()]", "").trim();
+                    if (name.isEmpty()) name = "song.mp3";
+                    DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+                    req.setTitle(name);
+                    req.setDescription("Bera Songs");
+                    req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                    req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+                    req.setAllowedOverMetered(true);
+                    ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(req);
+                    Toast.makeText(MainActivity.this, "Downloading " + name, Toast.LENGTH_LONG).show();
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Download failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            });
+        }
     }
 
     String serverUrl() {
