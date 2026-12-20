@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BERA MOVIES API — Movie &amp; TV Discovery by Bera Tech</title>
-<meta name="description" content="BERA MOVIES API — search, trending rows, Top 10, themed lists, detail, cast, trailers and stream/download routes. No key for lists & Top 10.">
+<meta name="description" content="BERA MOVIES API — search, trending rows, Top 10, themed lists, detail, cast, trailers and stream/download routes. API key required for every endpoint.">
 <style>
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;background:#050914;color:#e8ecf4;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -80,12 +80,19 @@ footer .fine{color:#5c6a8f;font-size:13px;letter-spacing:1px}
 .resp{background:#04070f;border:1px solid #16203a;border-radius:12px;padding:16px;margin-top:18px;min-height:110px;max-height:380px;overflow:auto;color:#c9d6f2;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;white-space:pre-wrap;word-break:break-word}
 .mmeta{color:#8b98bb;font-size:13px;margin-top:12px}
 .mmeta b{color:#2ee06f}
+
+.keybox{background:#0b1328;border:1px solid #ff3b3055;border-radius:16px;padding:18px;margin:0 0 22px}
+.keybox h3{margin:0 0 6px;font-size:17px}.keybox p{color:#93a2c4;font-size:14px;line-height:1.6;margin:0 0 12px}
+.keyrow{display:flex;gap:10px;flex-wrap:wrap}
+.keyrow input{flex:1;min-width:220px;background:#04070f;border:1px solid #26355c;color:#e8d44d;border-radius:12px;padding:13px 16px;font-family:ui-monospace,Menlo,monospace;font-size:15px;letter-spacing:1px;outline:none;text-transform:uppercase}
+.keyrow input:focus{border-color:#ff3b30}
+.keystate{margin-top:12px;font-size:14px;color:#aeb9d4;line-height:1.6}.keystate a{color:#ff3b30}
 </style></head><body>
 
 <div class="topbar">
 <button class="burger" id="burger" aria-label="Open navigation">☰</button>
 <div class="wordmark">BERA <b>MOVIES</b> API</div>
-<nav class="right"><a href="/">BERA API</a><a href="/#playground">Playground</a><a href="#tryit">Docs</a></nav>
+<nav class="right"><a href="/">BERA API</a><a href="/pricing">Pricing</a><a href="#tryit">Docs</a></nav>
 </div>
 
 <div class="scrim" id="scrim"></div>
@@ -134,11 +141,11 @@ footer .fine{color:#5c6a8f;font-size:13px;letter-spacing:1px}
 <div class="wrap" id="top">
 <header class="hero">
 <h1>BERA <b>MOVIES</b> API</h1>
-<p class="strap">Movies and TV, one clean API. Search, trending rows, Top 10, themed lists, detail, cast, trailers and stream/download routes.</p>
+<p class="strap">Movies and TV, one clean API. Search, trending rows, Top 10, themed lists, detail, cast, trailers and stream/download routes. Every endpoint needs an API key — <a href="/pricing">Starter KES 300/month or Unlimited KES 1,000/year, unlimited requests</a>. Paste your key in Try-it below.</p>
 <div class="badges">
 <span class="badge" id="epCount">24 endpoints</span>
 <span class="badge">JSON</span>
-<span class="badge">No key for lists &amp; Top 10</span>
+<span class="badge">🔑 API key required</span>
 <span class="badge">Stream resolver</span>
 <span class="badge live" id="liveBadge">● checking</span>
 </div>
@@ -154,6 +161,17 @@ footer .fine{color:#5c6a8f;font-size:13px;letter-spacing:1px}
 
 <h2 class="sec" id="tryit">Try it</h2>
 <p class="secsub">Tap any endpoint to test it live and copy the full URL. You can edit the URL in the test panel — type any search title you want.</p>
+<div class="keybox" id="keybox">
+<h3>🔑 Movie API key</h3>
+<p>Every <b>/api/movies/*</b> endpoint needs a valid key — there is no free/no-key movie access. Paste your <b>BERA-XXXXXX</b> key once; it is saved only in this browser (localStorage) and Try-it sends it automatically as <code>x-api-key</code>. No key yet? <a href="/pricing">Get one — Starter KES 300/month or Unlimited KES 1,000/year, unlimited requests</a>. Music, AI and tools stay open without a key.</p>
+<div class="keyrow">
+<input id="apiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="BERA-XXXXXX" aria-label="Movie API key">
+<button class="btn" id="apiKeySave" type="button">Save key</button>
+<button class="btn ghost" id="apiKeyClear" type="button">Remove</button>
+</div>
+<div class="keystate" id="keyState">Checking key…</div>
+</div>
+
 <div id="epList"></div>
 
 <h2 class="sec" id="tvdownload">TV episode download &amp; streaming</h2>
@@ -173,7 +191,9 @@ GET <span class="origin"></span>/api/movies/download/tv/119051/1/1</code>
 </div>
 
 <h2 class="sec">Example</h2>
-<div class="example"><code>GET <span class="origin"></span>/api/movies/search?q=Wednesday
+<div class="example"><code># Every movie endpoint needs your key header:
+curl -H "x-api-key: BERA-XXXXXX" <span class="origin"></span>/api/movies/search?q=Wednesday
+GET <span class="origin"></span>/api/movies/search?q=Wednesday
 GET <span class="origin"></span>/api/movies/top10?type=all
 GET <span class="origin"></span>/api/movies/lists/oscar-nominees-best-picture?limit=25
 GET <span class="origin"></span>/api/movies/movie/550
@@ -286,14 +306,43 @@ document.getElementById('modalCopy').onclick=async e=>{
  try{await navigator.clipboard.writeText(mUrl.value);e.target.textContent='Copied ✓'}catch(_){mUrl.select();document.execCommand('copy');e.target.textContent='Copied ✓'}
  setTimeout(()=>e.target.textContent='Copy',1500);
 };
-mOpen.onclick=()=>window.open(mUrl.value,'_blank');
+mOpen.onclick=()=>window.open(openWithKey(mUrl.value),'_blank');
 mUrl.addEventListener('input',()=>{mOpen.style.display=isBinary(mUrl.value)?'':'none'});
+
+/* movie API key (localStorage only, never embedded) */
+const BERA_KEY_LS='beraApiKey';
+function savedKey(){try{return (localStorage.getItem(BERA_KEY_LS)||'').trim().toUpperCase()}catch(_){return ''}}
+function isMovieUrl(u){return String(u).includes('/api/movies/')}
+function keyHeaders(u){const k=savedKey();return k&&isMovieUrl(u)?{'x-api-key':k}:{}}
+function openWithKey(u){const k=savedKey();if(k&&isMovieUrl(u)&&!/[?&]api_key=/.test(u))return u+(u.includes('?')?'&':'?')+'api_key='+encodeURIComponent(k);return u}
+async function refreshKeyState(){
+ const el=document.getElementById('keyState'),inp=document.getElementById('apiKeyInput');if(!el)return;
+ const k=savedKey();if(inp&&document.activeElement!==inp)inp.value=k;
+ if(!k){el.innerHTML='🔒 <b>No key saved.</b> Movie Try-it calls will return 401 until you paste a key. <a href="/pricing">Get a key at /pricing</a>.';return}
+ el.textContent='Checking key…';
+ try{
+  const r=await fetch('/api/keys/usage',{headers:{'x-api-key':k}});const d=await r.json().catch(()=>({}));
+  if(r.ok)el.innerHTML='✅ <b>Key active</b> — plan <b>'+d.plan+'</b>, unlimited requests, used today: '+d.usedToday+', expires '+String(d.expiresAt||'').slice(0,10)+'. Try-it sends it automatically.';
+  else el.innerHTML='⚠️ <b>Key not accepted</b> ('+(d.status||d.error||r.status)+'). Check the key, or <a href="/pricing">get/renew one at /pricing</a>.';
+ }catch(e){el.textContent='⚠️ Could not check key: '+e.message}
+}
+document.getElementById('apiKeySave').onclick=()=>{
+ const v=document.getElementById('apiKeyInput').value.trim().toUpperCase();
+ try{if(v)localStorage.setItem(BERA_KEY_LS,v);else localStorage.removeItem(BERA_KEY_LS)}catch(_){}
+ refreshKeyState();if(typeof refreshLiveBadge==='function')refreshLiveBadge();
+};
+document.getElementById('apiKeyClear').onclick=()=>{
+ try{localStorage.removeItem(BERA_KEY_LS)}catch(_){}
+ document.getElementById('apiKeyInput').value='';refreshKeyState();if(typeof refreshLiveBadge==='function')refreshLiveBadge();
+};
+document.getElementById('apiKeyInput').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('apiKeySave').click()});
+refreshKeyState();
 document.getElementById('modalTry').onclick=async()=>{
  const url=mUrl.value.trim();mResp.textContent='Loading…';mMeta.innerHTML='';
  mOpen.style.display=isBinary(url)?'':'none';
  const t0=performance.now();
  try{
-  const r=await fetch(url,isBinary(url)?{headers:{Range:'bytes=0-1023'}}:{});
+  const r=await fetch(url,{headers:{...keyHeaders(url),...(isBinary(url)?{Range:'bytes=0-1023'}:{})}});
   const ms=Math.round(performance.now()-t0);
   if(isBinary(url)){
    const buf=await r.arrayBuffer();
@@ -302,12 +351,18 @@ document.getElementById('modalTry').onclick=async()=>{
    return;
   }
   const t=await r.text();
-  mMeta.innerHTML=`Status <b>${r.status}</b> · ${ms}ms · ~${(t.length/1024).toFixed(1)}KB`;
+  mMeta.innerHTML=`Status <b>${r.status}</b> · ${ms}ms · ~${(t.length/1024).toFixed(1)}KB`+(r.headers.get('x-ratelimit-plan')?` · plan ${r.headers.get('x-ratelimit-plan')} (${r.headers.get('x-ratelimit-limit')||''})`:'')+(r.status===401&&isMovieUrl(url)?' · 🔒 movie key required — save your key above or get one at /pricing':'');
   try{mResp.textContent=JSON.stringify(JSON.parse(t),null,2).slice(0,12000)}catch(_){mResp.textContent=t.slice(0,12000)}
  }catch(err){mResp.textContent='Error: '+err.message}
 };
 /* live badge */
-fetch('/api/movies/status').then(r=>r.json()).then(d=>{
- document.getElementById('liveBadge').textContent=d.success!==false?'● live':'● down';
-}).catch(()=>{document.getElementById('liveBadge').textContent='● down'});
+function refreshLiveBadge(){
+ fetch('/api/movies/status',{headers:keyHeaders('/api/movies/status')}).then(async r=>{
+  const b=document.getElementById('liveBadge');
+  if(r.status===401){b.textContent='● key required';return}
+  const d=await r.json().catch(()=>({}));
+  b.textContent=r.ok&&d.success!==false?'● live':'● down';
+ }).catch(()=>{document.getElementById('liveBadge').textContent='● down'});
+}
+refreshLiveBadge();
 </script></body></html>

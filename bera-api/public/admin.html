@@ -28,7 +28,7 @@ canvas{width:100%;height:180px}
 <p id="loginMsg" class="err"></p>
 <p class="muted" style="font-size:13px">Password is the <span class="mono">BERA_ADMIN_PASSWORD</span> set in Vercel env for project bera-api.</p>
 </section>
-<div id="dash" style="display:none">
+<div id="dash" style="display:none"><p class="muted">Movie API is <b>key-only</b>: every /api/movies/* request needs a valid active key (Starter KES 300/mo, Unlimited KES 1000/year, both unlimited). No free/no-key movie access.</p>
 <section class="card"><div class="row" style="justify-content:space-between"><h2>Overview</h2><button class="ghost small" onclick="loadAll()">Refresh</button></div>
 <div class="grid" id="stats"></div><p class="muted" id="note"></p></section>
 <section class="card"><h2>Requests — last 14 days</h2><canvas id="chart" width="1000" height="360"></canvas><p class="muted" id="cats"></p></section>

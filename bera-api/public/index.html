@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BERA API — Movies, Music, Video, AI &amp; Tools by Bera Tech</title>
-<meta name="description" content="BERA API — free movies, music, video, lyrics, AI, OCR, downloaders and tools. No API key. Tap any endpoint to test it live.">
+<meta name="description" content="BERA API — movies (API key required), music, video, lyrics, AI, OCR, downloaders and tools. Tap any endpoint to test it live.">
 <style>
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;background:#050914;color:#e8ecf4;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -84,11 +84,18 @@ footer .fine{color:#5c6a8f;font-size:13px;letter-spacing:1px}
 .ep .method{color:#e8d44d;font-weight:800;font-size:12px;letter-spacing:1px}
 .searchbox{width:100%;max-width:640px;background:#0b1328;border:1px solid #26355c;color:#fff;padding:16px 20px;border-radius:999px;font-size:16px;outline:none;margin:6px 0 24px}
 .searchbox:focus{border-color:#ff3b30}
+
+.keybox{background:#0b1328;border:1px solid #ff3b3055;border-radius:16px;padding:18px;margin:0 0 22px}
+.keybox h3{margin:0 0 6px;font-size:17px}.keybox p{color:#93a2c4;font-size:14px;line-height:1.6;margin:0 0 12px}
+.keyrow{display:flex;gap:10px;flex-wrap:wrap}
+.keyrow input{flex:1;min-width:220px;background:#04070f;border:1px solid #26355c;color:#e8d44d;border-radius:12px;padding:13px 16px;font-family:ui-monospace,Menlo,monospace;font-size:15px;letter-spacing:1px;outline:none;text-transform:uppercase}
+.keyrow input:focus{border-color:#ff3b30}
+.keystate{margin-top:12px;font-size:14px;color:#aeb9d4;line-height:1.6}.keystate a{color:#ff3b30}
 </style></head><body>
 <div class="topbar">
 <button class="burger" id="burger" aria-label="Open navigation">☰</button>
 <div class="wordmark">BERA <b>API</b></div>
-<nav class="right"><a href="/movies">Movies</a><a href="#tryit">Docs</a><a href="https://github.com/bera-tech-ai" target="_blank" rel="noopener">GitHub</a></nav>
+<nav class="right"><a href="/movies">Movies</a><a href="/pricing">Pricing</a><a href="#tryit">Docs</a><a href="https://github.com/bera-tech-ai" target="_blank" rel="noopener">GitHub</a></nav>
 </div>
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer" aria-label="Navigation">
@@ -108,11 +115,11 @@ footer .fine{color:#5c6a8f;font-size:13px;letter-spacing:1px}
 <div class="wrap" id="top">
 <header class="hero">
 <h1>BERA <b>API</b></h1>
-<p class="strap">Movies, music, video, lyrics, AI, OCR, downloaders and tools — one clean API. Search, trending rows, Top 10, stream/download routes and a live test panel for every endpoint.</p>
+<p class="strap">Movies, music, video, lyrics, AI, OCR, downloaders and tools — one clean API. Search, trending rows, Top 10, stream/download routes and a live test panel for every endpoint. Movie endpoints need an API key (<a href="/pricing">Starter KES 300/month, Unlimited KES 1,000/year — unlimited requests</a>); music, AI and tools are open.</p>
 <div class="badges">
 <span class="badge" id="epCount">endpoints</span>
 <span class="badge">JSON</span>
-<span class="badge">No key required</span>
+<span class="badge">🔑 Movie key required</span><span class="badge">Music/AI/tools open</span>
 <span class="badge">Stream + download</span>
 <span class="badge live" id="liveBadge">● checking</span>
 </div>
@@ -126,11 +133,24 @@ footer .fine{color:#5c6a8f;font-size:13px;letter-spacing:1px}
 </div>
 <h2 class="sec" id="tryit">Try it</h2>
 <p class="secsub">Tap any endpoint to test it live and copy the full URL. Edit the URL in the test panel — type any search title you want. Use ☰ for the navigation panel.</p>
+<div class="keybox" id="keybox">
+<h3>🔑 Movie API key</h3>
+<p>Every <b>/api/movies/*</b> endpoint needs a valid key — there is no free/no-key movie access. Paste your <b>BERA-XXXXXX</b> key once; it is saved only in this browser (localStorage) and Try-it sends it automatically as <code>x-api-key</code>. No key yet? <a href="/pricing">Get one — Starter KES 300/month or Unlimited KES 1,000/year, unlimited requests</a>. Music, AI and tools stay open without a key.</p>
+<div class="keyrow">
+<input id="apiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="BERA-XXXXXX" aria-label="Movie API key">
+<button class="btn" id="apiKeySave" type="button">Save key</button>
+<button class="btn ghost" id="apiKeyClear" type="button">Remove</button>
+</div>
+<div class="keystate" id="keyState">Checking key…</div>
+</div>
+
 <input class="searchbox" id="q" type="search" placeholder="Search endpoints… e.g. movies, download, lyrics">
 <div id="main"></div>
 <div id="empty" style="display:none;color:#8b98bb;text-align:center;padding:50px">No endpoints match your search.</div>
 <h2 class="sec">Example</h2>
-<div class="example"><code>GET <span class="origin"></span>/api/movies/search?q=Wednesday
+<div class="example"><code># Movie endpoints need your key header:
+curl -H "x-api-key: BERA-XXXXXX" <span class="origin"></span>/api/movies/search?q=Wednesday
+GET <span class="origin"></span>/api/movies/search?q=Wednesday
 GET <span class="origin"></span>/api/movies/discover?type=movie&amp;provider=8&amp;page=1
 GET <span class="origin"></span>/api/movies/download/tv/119051/1/1?quality=360
 GET <span class="origin"></span>/api/music/search?q=lucid+dreams
@@ -182,7 +202,7 @@ const CATS=[
 ['GET','Deezer Search','/api/deezer/search?q=juice+wrld','Deezer catalogue with 30s previews.'],
 ['GET','Deezer Chart','/api/deezer/chart','Deezer top tracks.'],
 ['GET','iTunes Search','/api/itunes/search?q=juice+wrld','Apple catalogue with previews.']]},
-{name:'Movies',icon:'🍿',desc:'Direct MovieBox movies/TV + TMDB-id play/download with quality + Range. Search first for subjectId, or use TMDB id routes.',eps:[
+{name:'Movies',icon:'🍿',desc:'🔑 API key required (save it above). Direct MovieBox movies/TV + TMDB-id play/download with quality + Range. Search first for subjectId, or use TMDB id routes.',eps:[
 ['GET','Movie Search','/api/movies/search?q=Tom+and+Jerry','Search movies and TV. Type any title in Playground.'],
 ['GET','Search Suggest','/api/movies/suggest?q=tom','Title suggestions.'],
 ['GET','Movie Home','/api/movies/home','Home rows.'],
@@ -326,14 +346,43 @@ document.getElementById('modalCopy').onclick=async e=>{
  try{await navigator.clipboard.writeText(mUrl.value);e.target.textContent='Copied ✓'}catch(_){mUrl.select();document.execCommand('copy');e.target.textContent='Copied ✓'}
  setTimeout(()=>e.target.textContent='Copy',1500);
 };
-mOpen.onclick=()=>window.open(mUrl.value,'_blank');
+mOpen.onclick=()=>window.open(openWithKey(mUrl.value),'_blank');
 mUrl.addEventListener('input',()=>{mOpen.style.display=isBinary(mUrl.value)?'':'none'});
+
+/* movie API key (localStorage only, never embedded) */
+const BERA_KEY_LS='beraApiKey';
+function savedKey(){try{return (localStorage.getItem(BERA_KEY_LS)||'').trim().toUpperCase()}catch(_){return ''}}
+function isMovieUrl(u){return String(u).includes('/api/movies/')}
+function keyHeaders(u){const k=savedKey();return k&&isMovieUrl(u)?{'x-api-key':k}:{}}
+function openWithKey(u){const k=savedKey();if(k&&isMovieUrl(u)&&!/[?&]api_key=/.test(u))return u+(u.includes('?')?'&':'?')+'api_key='+encodeURIComponent(k);return u}
+async function refreshKeyState(){
+ const el=document.getElementById('keyState'),inp=document.getElementById('apiKeyInput');if(!el)return;
+ const k=savedKey();if(inp&&document.activeElement!==inp)inp.value=k;
+ if(!k){el.innerHTML='🔒 <b>No key saved.</b> Movie Try-it calls will return 401 until you paste a key. <a href="/pricing">Get a key at /pricing</a>.';return}
+ el.textContent='Checking key…';
+ try{
+  const r=await fetch('/api/keys/usage',{headers:{'x-api-key':k}});const d=await r.json().catch(()=>({}));
+  if(r.ok)el.innerHTML='✅ <b>Key active</b> — plan <b>'+d.plan+'</b>, unlimited requests, used today: '+d.usedToday+', expires '+String(d.expiresAt||'').slice(0,10)+'. Try-it sends it automatically.';
+  else el.innerHTML='⚠️ <b>Key not accepted</b> ('+(d.status||d.error||r.status)+'). Check the key, or <a href="/pricing">get/renew one at /pricing</a>.';
+ }catch(e){el.textContent='⚠️ Could not check key: '+e.message}
+}
+document.getElementById('apiKeySave').onclick=()=>{
+ const v=document.getElementById('apiKeyInput').value.trim().toUpperCase();
+ try{if(v)localStorage.setItem(BERA_KEY_LS,v);else localStorage.removeItem(BERA_KEY_LS)}catch(_){}
+ refreshKeyState();if(typeof refreshLiveBadge==='function')refreshLiveBadge();
+};
+document.getElementById('apiKeyClear').onclick=()=>{
+ try{localStorage.removeItem(BERA_KEY_LS)}catch(_){}
+ document.getElementById('apiKeyInput').value='';refreshKeyState();if(typeof refreshLiveBadge==='function')refreshLiveBadge();
+};
+document.getElementById('apiKeyInput').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('apiKeySave').click()});
+refreshKeyState();
 document.getElementById('modalTry').onclick=async()=>{
  const url=mUrl.value.trim();mResp.textContent='Loading…';mMeta.innerHTML='';
  mOpen.style.display=isBinary(url)?'':'none';
  const t0=performance.now();
  try{
-  const r=await fetch(url,isBinary(url)?{headers:{Range:'bytes=0-1023'}}:{});
+  const r=await fetch(url,{headers:{...keyHeaders(url),...(isBinary(url)?{Range:'bytes=0-1023'}:{})}});
   const ms=Math.round(performance.now()-t0);
   if(isBinary(url)){
    const buf=await r.arrayBuffer();
@@ -342,7 +391,7 @@ document.getElementById('modalTry').onclick=async()=>{
    return;
   }
   const t=await r.text();
-  mMeta.innerHTML=`Status <b>${r.status}</b> · ${ms}ms · ~${(t.length/1024).toFixed(1)}KB`;
+  mMeta.innerHTML=`Status <b>${r.status}</b> · ${ms}ms · ~${(t.length/1024).toFixed(1)}KB`+(r.headers.get('x-ratelimit-plan')?` · plan ${r.headers.get('x-ratelimit-plan')} (${r.headers.get('x-ratelimit-limit')||''})`:'')+(r.status===401&&isMovieUrl(url)?' · 🔒 movie key required — save your key above or get one at /pricing':'');
   try{mResp.textContent=JSON.stringify(JSON.parse(t),null,2).slice(0,12000)}catch(_){mResp.textContent=t.slice(0,12000)}
  }catch(err){mResp.textContent='Error: '+err.message}
 };
