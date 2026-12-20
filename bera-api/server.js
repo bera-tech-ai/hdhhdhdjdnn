@@ -212,7 +212,16 @@ async function movieGate(req,res,u){
   if(!set.has(ipHash(ipOf(req)))&&set.size>=rec.ipLimit){
    json(res,403,{error:'IP limit reached for this key ('+rec.ipLimit+' IPs/day)',pricing:'https://bera-api.vercel.app/pricing'});return false}}
  const isTest=rec.plan==='test';
- const c=countUsage(isTest?'test:'+ipHash(ipOf(req)):'key:'+rec.key,effectiveQuota(rec));
+ let c;
+ if(isTest&&blob){
+  // Persist test usage per IP in Blob so the 50/day count moves on every
+  // request across serverless instances (in-memory alone resets per instance).
+  const path='usage/test-'+today()+'-'+ipHash(ipOf(req))+'.json';
+  const cur=await blobGetJson(path);const used=((cur&&cur.used)||0)+1;
+  try{await blobPutJson(path,{used,date:today()})}catch(e){}
+  usage.set('test:'+ipHash(ipOf(req))+':'+today(),used);
+  c={used,quota:TEST_PLAN.quotaPerDay,remaining:Math.max(0,TEST_PLAN.quotaPerDay-used),ok:used<=TEST_PLAN.quotaPerDay};
+ }else c=countUsage(isTest?'test:'+ipHash(ipOf(req)):'key:'+rec.key,effectiveQuota(rec));
  res.setHeader('x-ratelimit-plan',rec.plan);res.setHeader('x-ratelimit-used',c.used);
  res.setHeader('x-ratelimit-limit',c.quota||'unlimited');res.setHeader('x-ratelimit-remaining',c.quota?c.remaining:'unlimited');
  if(!c.ok){json(res,429,{error:isTest?'Test key limit reached: 50 requests/day per IP. Get your own key for unlimited requests: Starter KES 300/month, Unlimited KES 1000/year — https://bera-api.vercel.app/pricing':'daily quota reached for '+rec.plan+' plan',plan:rec.plan,usedToday:c.used,quotaPerDay:c.quota,pricing:'https://bera-api.vercel.app/pricing'});return false}
@@ -710,7 +719,8 @@ async function handler(req,res){
     if(!rec||rec.revoked||Date.now()>Date.parse(rec.expiresAt))return json(res,401,{error:'key not accepted',status:!rec?'invalid':rec.revoked?'revoked':'expired',pricing:'https://bera-api.vercel.app/pricing'});
     const quota=effectiveQuota(rec),used=rec.plan==='test'?peekUsage('test:'+ipHash(ipOf(req))):peekUsage('key:'+rec.key);
     return json(res,200,{mode:'own-key',plan:rec.plan,label:rec.plan==='test'?'Test key':rec.plan,limit:quota||'unlimited',usedToday:used,remainingToday:quota?Math.max(0,quota-used):'unlimited',expiresAt:rec.expiresAt})}
-   const used=peekUsage('test:'+ipHash(ipOf(req)));
+   let used=peekUsage('test:'+ipHash(ipOf(req)));
+   if(!used&&blob){const cur=await blobGetJson('usage/test-'+today()+'-'+ipHash(ipOf(req))+'.json');if(cur)used=cur.used||0}
    return json(res,200,{mode:'test-key',plan:'test',label:'Test key · 50 requests/day',testKeyConfigured:!!process.env.BERA_TEST_KEY,limit:TEST_PLAN.quotaPerDay,usedToday:used,remainingToday:Math.max(0,TEST_PLAN.quotaPerDay-used),note:'Try-it uses the site Test key by default (50 requests/day per IP). Paste a Starter/Yearly key for unlimited.',pricing:'https://bera-api.vercel.app/pricing'})}
   if(p==='/api/tryit'){
    if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'GET only'});
