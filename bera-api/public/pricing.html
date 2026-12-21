@@ -118,6 +118,15 @@ footer button[data-logout]:hover{color:#ff3b30}</style></head><body><div class="
 <textarea id="recoverMsg" rows="4" style="width:100%;padding:12px;border-radius:9px;border:1px solid #1d3a52;background:#07131d;color:#fff;margin:8px 0" placeholder="e.g. SG722NMVXQ Confirmed. Ksh300.00 paid to ... on ..."></textarea>
 <button id="recoverBtn" onclick="recoverKey()">Verify payment &amp; recover key</button>
 <div id="recoverOut" style="white-space:pre-wrap;color:#c4d3df;margin-top:12px"></div></div></div>
+<div class="buy" id="refund" style="margin-top:26px;border-color:#1f7a3d"><h2>Refund guarantee</h2>
+<p class="sub">Pay with confidence. If we fail you, we make it right:</p>
+<ul>
+<li><b>Paid but no key issued?</b> You choose: a <b>full refund</b> or we issue your key — never both charged and left without a key.</li>
+<li><b>API down more than 24 hours</b> in your paid period? You get <b>free extension days</b> added to your key for the downtime.</li>
+<li><b>API down more than 7 days?</b> You can claim a <b>pro-rata refund</b> for the unused days of your plan.</li>
+<li>Refunds are not available for abuse of the API, or after heavy use if you simply change your mind.</li>
+</ul>
+<p class="sub"><b>How to claim:</b> contact Bera Tech support with your account email and your M-Pesa receipt code (from the confirmation message). We reply within one business day, and approved refunds are sent back to the M-Pesa number that paid. Check live service health any time on the <a href="/status">status page</a>.</p></div>
 <div class="buy" style="margin-top:26px"><h2>Code examples</h2>
 <p class="sub">Sequence: search → detail → stream/download. Send your key as <code>x-api-key</code> header (best), or <code>?api_key=BERA-XXXXXX</code> for direct download links.</p>
 <p><b>JavaScript (fetch)</b></p><pre style="overflow:auto;background:#07131d;padding:14px;border-radius:10px;color:#c4d3df">const key = 'BERA-XXXXXX';
