@@ -225,6 +225,7 @@ svg.chart{width:100%;height:auto;display:block}
 <a href="#recovery" data-nav="recovery">Recovery <span class="bdg" id="bdgRecovery"></span></a>
 <div class="lbl">Grow</div>
 <a href="#promos" data-nav="promos">Promo codes</a>
+<a href="#referrals" data-nav="referrals">Referrals <span class="bdg" id="bdgReferrals"></span></a>
 <div class="lbl">Monitor</div>
 <a href="#alerts" data-nav="alerts">Alerts <span class="bdg" id="bdgAlerts"></span></a>
 <a href="#abuse" data-nav="abuse">Abuse &amp; blocks</a>
@@ -295,6 +296,12 @@ svg.chart{width:100%;height:auto;display:block}
 <select id="promoPlan"><option value="">Both plans</option><option value="starter">Starter</option><option value="unlimited">Unlimited</option></select>
 <button id="promoBtn">Create promo</button></div>
 <div class="scroll"><table><thead><tr><th>Code</th><th>Discount</th><th>Uses</th><th>Expiry</th><th>Plans</th><th>Status</th><th></th></tr></thead><tbody id="promos"></tbody></table></div></section>
+<section class="card" data-view="referrals"><h2>Referrals</h2><p class="muted" id="refSummary">Loading…</p>
+<h3 style="margin:14px 0 6px">Top referrers</h3>
+<div class="scroll"><table><thead><tr><th>Referrer</th><th>Code</th><th>Referrals</th><th>Credits</th><th>Earned</th><th>Free days</th></tr></thead><tbody id="refTop"></tbody></table></div>
+<h3 style="margin:16px 0 6px">Referral records</h3><p class="muted">Flagged = same phone, IP or device as referrer — earns nothing. Revoke removes signup/activity credits from the referrer.</p>
+<div class="scroll"><table><thead><tr><th>When</th><th>Referrer</th><th>Referred</th><th>Status</th><th>Rewards</th><th></th></tr></thead><tbody id="refRecords"></tbody></table></div>
+<p class="muted" id="refMsg"></p></section>
 <section class="card" data-view="recovery"><h2>Key recovery requests</h2><p class="muted">Paid-but-no-key requests from pasted M-Pesa messages. Approve only after confirming the receipt in M-Pesa/Daraja. Approving issues/extends the buyer's key; the receipt cannot be claimed again.</p>
 <div class="scroll"><table><thead><tr><th>When</th><th>Buyer</th><th>M-Pesa code</th><th>Amount</th><th>Payee / date</th><th>Status</th><th></th></tr></thead><tbody id="recovery"></tbody></table></div>
 <p class="muted" id="recoveryMsg"></p></section>
@@ -329,8 +336,8 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,opts){const r=await fetch(path,{headers:{'content-type':'application/json'},...opts});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d}
 let allKeys=[],allPayments=[],overviewData=null,analyticsData=null,rangeDays=30,activityItems=[];
-const VIEWS=['overview','analytics','payments','keys','users','recovery','promos','alerts','abuse','fraud','requests','audit','settings'];
-const TITLES={overview:['Overview','Revenue, usage, health and activity at a glance'],analytics:['Analytics','Visitors, conversion and API performance'],payments:['Payments','Monthly subscriptions, revenue and orders'],keys:['API keys','Issue, monitor and revoke keys'],users:['Buyers','Accounts, plans and access'],recovery:['Key recovery','Paid-but-no-key requests'],promos:['Promo codes','Discounts and usage'],alerts:['Alerts','Operational alerts'],abuse:['Abuse & blocks','IPs, devices, key sharing and blocklist'],fraud:['Fraud watch','Abuse signals and rules'],requests:['Requests','Recent API traffic on this instance'],audit:['Audit log','Admin and system actions'],settings:['Export & status','Downloads and system checks']};
+const VIEWS=['overview','analytics','payments','keys','users','recovery','promos','referrals','alerts','abuse','fraud','requests','audit','settings'];
+const TITLES={overview:['Overview','Revenue, usage, health and activity at a glance'],analytics:['Analytics','Visitors, conversion and API performance'],payments:['Payments','Monthly subscriptions, revenue and orders'],keys:['API keys','Issue, monitor and revoke keys'],users:['Buyers','Accounts, plans and access'],recovery:['Key recovery','Paid-but-no-key requests'],promos:['Promo codes','Discounts and usage'],referrals:['Referrals','Top referrers, fraud flags and reward revocation'],alerts:['Alerts','Operational alerts'],abuse:['Abuse & blocks','IPs, devices, key sharing and blocklist'],fraud:['Fraud watch','Abuse signals and rules'],requests:['Requests','Recent API traffic on this instance'],audit:['Audit log','Admin and system actions'],settings:['Export & status','Downloads and system checks']};
 function showView(v){if(!VIEWS.includes(v))v='overview';
  document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('on',el.dataset.view===v));
  document.querySelectorAll('[data-nav]').forEach(el=>el.classList.toggle('on',el.dataset.nav===v));
@@ -555,7 +562,16 @@ async function loadAbuse(){
    ${x.fp?`<button class="ghost small" onclick="blockIt('device','${esc(x.fp)}','${esc((x.device||'')+' '+(x.browser||''))}')">Device</button>`:''}</td></tr>`).join('')
    ||'<tr><td colspan="6" class="muted">No IP traffic tracked yet today</td></tr>';
  }catch(e){$('abuseNote').textContent='Abuse data unavailable: '+e.message}}
-async function loadExtras(){loadAbuse();
+async function loadReferrals(){try{const r=await api('/api/admin/referrals');
+ $('bdgReferrals').textContent=r.totals.flagged||'';
+ $('refSummary').textContent=r.totals.referrals+' referrals · '+r.totals.valid+' valid · '+r.totals.flagged+' flagged · '+r.totals.revoked+' revoked · '+r.totals.creditsIssued+' credits issued · '+r.totals.freeDaysIssued+' free days from paid referrals. Rules: signup +100 credits, active friend +500, 5 referrals = 7 days Starter, 10 = 30 days, referred first payment = referrer +7 days and 10% off.';
+ $('refTop').innerHTML=r.top.map(u=>`<tr><td>${esc(u.email)}</td><td class="mono">${esc(u.code||'—')}</td><td>${esc(u.referrals)}</td><td>${esc(u.credits)}</td><td>${esc(u.creditsEarned)}</td><td>${esc(u.freeDaysEarned)}</td></tr>`).join('')||'<tr><td colspan="6" class="muted">No referrers yet</td></tr>';
+ $('refRecords').innerHTML=r.records.map(x=>`<tr><td>${esc(String(x.createdAt||'').slice(0,10))}</td><td>${esc(x.referrerEmail)}</td><td>${esc(x.referredEmail)}</td><td><span class="pill">${esc(x.status)}</span>${x.flagReasons&&x.flagReasons.length?'<br><span class="muted">'+esc(x.flagReasons.join(', '))+'</span>':''}</td><td>${esc([x.rewards&&x.rewards.signupCredits?'+'+x.rewards.signupCredits+' credits':'',x.rewards&&x.rewards.activityCredits?'+'+x.rewards.activityCredits+' activity':'',x.rewards&&x.rewards.paidDays?'+'+x.rewards.paidDays+' days':''].filter(Boolean).join(' · ')||'—')}</td><td>${x.status==='valid'?`<button class="ghost small" onclick="referralRevoke('${esc(x.id)}')">Revoke rewards</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6" class="muted">No referrals yet</td></tr>';
+}catch(e){$('refSummary').textContent=e.message}}
+async function referralRevoke(id){if(!confirm('Revoke this referral rewards? Signup/activity credits are removed from the referrer.'))return;
+ try{const d=await api('/api/admin/referrals/revoke',{method:'POST',body:JSON.stringify({referredId:id,reason:'admin review'})});
+ $('refMsg').textContent='Revoked. Credits removed: '+d.creditsRevoked+'. '+d.note;loadReferrals()}catch(e){$('refMsg').textContent=e.message}}
+async function loadExtras(){loadAbuse();loadReferrals();
  try{const u=await api('/api/admin/users');allUsers=u.users;renderUsers()}catch(e){}
  try{const p=await api('/api/admin/promos');
   $('promos').innerHTML=p.promos.map(x=>`<tr><td class="mono">${esc(x.code)}</td><td>${x.type==='percent'?esc(x.value)+'%':'KES '+esc(x.value)} off</td>

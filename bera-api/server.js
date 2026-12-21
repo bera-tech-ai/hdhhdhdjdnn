@@ -218,10 +218,11 @@ async function fulfillPaidOrder(ref,o,receipt){
    const bu=await loadUser(o.userId);if(bu&&!bu.keyHashes.includes(keyHash(rec.key))){bu.keyHashes.push(keyHash(rec.key));await saveUser(bu)}}
  }
  const order={ref,plan:o.plan,phone:o.phone,key:rec.key,paid:true,provider:o.provider||'payhero',...((o.provider==='daraja')?{daraja:true}:{payhero:true}),amount,paidAt:new Date().toISOString(),
-  ...(o.userId?{userId:o.userId}:{}),...(o.promo?{promo:o.promo}:{}),...(existing?{renewed:true}:{}),
+  ...(o.userId?{userId:o.userId}:{}),...(o.promo?{promo:o.promo}:{}),...(o.referralDiscount?{referralDiscount:true,discountPct:10}:{}),...(existing?{renewed:true}:{}),
   ...(receipt?{receipt,receiptHash:receiptHash(receipt)}:{})};
  await blobPutJson('orders/'+ref+'.json',order);
  if(o.promo){const promo=await blobGetJson('promos/'+o.promo+'.json');if(promo){promo.uses=(promo.uses||0)+1;await blobPutJson('promos/'+o.promo+'.json',promo)}}
+ try{await referralPaidReward(order)}catch(e){console.error('referralPaid',e.message)}
  audit(o.email||o.phone||'buyer','payment-success',o.plan+' KES '+amount+' ref '+ref);
  addAlert('payment-success','Paid '+o.plan+' KES '+amount+' ref '+ref);
  return{rec,order}}
@@ -238,6 +239,7 @@ async function issueOrExtendForUser(user,planId,ref,amount,receipt){
   paidAt:new Date().toISOString(),userId:user.id,claimedByUserId:user.id,recoveryClaimedAt:new Date().toISOString(),
   ...(receipt?{receipt,receiptHash:receiptHash(receipt)}:{})};
  await blobPutJson('orders/'+ref+'.json',order);
+ try{await referralPaidReward(order)}catch(e){}
  return{rec,order}}
 
 // Verify a pending checkout with the payment provider and fulfil it if paid.
@@ -320,7 +322,9 @@ async function keysRoute(req,res,u,p){
   if(!phone)return json(res,400,{error:'Type the M-Pesa phone number for this purchase, e.g. 0712345678'});
   const promo=b.promo?await promoFor(b.promo,plan.id):null;
   if(promo&&promo.error)return json(res,400,{error:promo.error});
-  const amount=promoAmount(plan.price,promo);
+  let amount=promoAmount(plan.price,promo);
+  const referralDiscount=!!(!promo&&buyer&&buyer.referredBy&&buyer.referralStatus==='valid'&&!buyer.firstPaidAt&&!buyer.referralDiscountUsed);
+  if(referralDiscount)amount=Math.max(1,Math.round(plan.price*0.9));
   let renewKey=null;
   if(b.key){renewKey=await lookupKey(b.key);if(!renewKey||renewKey.plan==='test')return json(res,400,{error:'renew key not found'})}
   const provider=paymentProvider();
@@ -354,7 +358,7 @@ async function keysRoute(req,res,u,p){
   try{
    const ref='BERA-'+plan.id.toUpperCase()+'-'+Date.now().toString(36).toUpperCase()+'-'+bcrypto.randomBytes(2).toString('hex').toUpperCase();
    const pendRec={ref,plan:plan.id,phone,amount,provider,createdAt:new Date().toISOString(),status:'sending',...(provider==='daraja'?{accountReference:darajaAccountRef(ref)}:{}),
-    ...(buyer?{userId:buyer.id,email:buyer.email}:{}),...(promo?{promo:promo.code}:{}),
+    ...(buyer?{userId:buyer.id,email:buyer.email}:{}),...(promo?{promo:promo.code}:{}),...(referralDiscount?{referralDiscount:true,discountPct:10}:{}),
     ...(renewKey?{renewKeyHash:keyHash(renewKey.key)}:{}),...(idem?{idempotencyKey:idem}:{})};
    if(blob)await blobPutJson('pending/'+ref+'.json',pendRec);
    let stkDetail=null;
@@ -379,7 +383,7 @@ async function keysRoute(req,res,u,p){
    orders.set(ref,{plan:plan.id,phone,at:Date.now()});
    pendRec.status='pending';pendRec.stkSentAt=new Date().toISOString();
    if(blob)try{await blobPutJson('pending/'+ref+'.json',pendRec)}catch(e){}
-   return json(res,200,{reference:ref,plan:plan.id,amount,phone,paymentProvider:provider,promo:promo?promo.code:null,loggedIn:!!buyer,message:'Check your phone and enter M-Pesa PIN',statusUrl:'/api/keys/status?reference='+ref,...stkDetail})}
+   return json(res,200,{reference:ref,plan:plan.id,amount,phone,paymentProvider:provider,promo:promo?promo.code:null,referralDiscount,loggedIn:!!buyer,message:'Check your phone and enter M-Pesa PIN',statusUrl:'/api/keys/status?reference='+ref,...stkDetail})}
   finally{stkInFlight.delete(flightKey)}}
  if(p==='/api/payments/daraja/callback'){const b=await readBody(req);
   const cb=parseDarajaCallback(b);
@@ -468,7 +472,7 @@ async function keysRoute(req,res,u,p){
   if(Date.now()>Date.parse(rec.expiresAt))return json(res,401,{error:'API key expired',status:'expired',plan:rec.plan,expiresAt:rec.expiresAt,pricing:'https://bera-api.vercel.app/pricing'});
   const quota=effectiveQuota(rec);
   const used=rec.plan==='test'?peekUsage('test:'+ipHash(ipOf(req))):peekUsage('key:'+rec.key);
-  return json(res,200,{apiKey:rec.key,plan:rec.plan,...(rec.plan==='test'?{label:'Test key'}:{}),status:'active',expiresAt:rec.expiresAt,quotaPerDay:quota||'unlimited',unlimited:!quota,usedToday:used,remainingToday:quota?Math.max(0,quota-used):'unlimited'})}
+  return json(res,200,{apiKey:rec.key,plan:rec.plan,...(rec.plan==='test'?{label:'Test key'}:{}),status:'active',expiresAt:rec.expiresAt,quotaPerDay:quota||'unlimited',unlimited:!quota,usedToday:used,remainingToday:quota?Math.max(0,quota-used):'unlimited',bonusCredits:rec.bonusCredits||0})}
  return null}
 async function movieGate(req,res,u){
  const k=req.headers['x-api-key']||u.searchParams.get('api_key')||String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
@@ -481,7 +485,9 @@ async function movieGate(req,res,u){
  if(!rec||!ALL_PLANS[rec.plan]){noteInvalidKey(req);json(res,401,{error:'invalid API key',pricing:'https://bera-api.vercel.app/pricing'});return false}
  if(rec.revoked){json(res,401,{error:'API key revoked',pricing:'https://bera-api.vercel.app/pricing'});return false}
  if(rec.suspended){json(res,403,{error:'API key suspended — contact support or check your account',pricing:'https://bera-api.vercel.app/pricing'});return false}
- if(Date.now()>Date.parse(rec.expiresAt)){json(res,401,{error:'API key expired',plan:rec.plan,expiresAt:rec.expiresAt,pricing:'https://bera-api.vercel.app/pricing'});return false}
+ if(Date.now()>Date.parse(rec.expiresAt)){
+  if(rec.bonusCredits>0){await deductCredit(rec);res.setHeader('x-ratelimit-plan',rec.plan);res.setHeader('x-bera-credits-remaining',rec.bonusCredits);try{await trackReferralActivity(rec)}catch(e){}return true}
+  json(res,401,{error:'API key expired',plan:rec.plan,expiresAt:rec.expiresAt,pricing:'https://bera-api.vercel.app/pricing'});return false}
  if(rec.ipAllowlist&&rec.ipAllowlist.length&&!rec.ipAllowlist.includes(ipOf(req))){
   json(res,403,{error:'IP not in this key allowlist',pricing:'https://bera-api.vercel.app/pricing'});return false}
  if(rec.ipLimit){const set=keyIps.get(rec.key)||new Set();
@@ -489,7 +495,7 @@ async function movieGate(req,res,u){
    json(res,403,{error:'IP limit reached for this key ('+rec.ipLimit+' IPs/day)',pricing:'https://bera-api.vercel.app/pricing'});return false}}
  const isTest=rec.plan==='test';
  let c;
- if(isTest&&blob){
+ if(isTest&&!rec.userId&&blob){
   // Persist test usage per IP in Blob so the 50/day count moves on every
   // request across serverless instances (in-memory alone resets per instance).
   const path='usage/test-'+today()+'-'+ipHash(ipOf(req))+'.json';
@@ -498,10 +504,13 @@ async function movieGate(req,res,u){
   try{await blobPutJson(path,{used,date:today()})}catch(e){}
   usage.set('test:'+ipHash(ipOf(req))+':'+today(),used);
   c={used,quota:TEST_PLAN.quotaPerDay,remaining:Math.max(0,TEST_PLAN.quotaPerDay-used),ok:used<=TEST_PLAN.quotaPerDay};
- }else c=countUsage(isTest?'test:'+ipHash(ipOf(req)):'key:'+rec.key,effectiveQuota(rec));
+ }else c=countUsage(isTest&&!rec.userId?'test:'+ipHash(ipOf(req)):'key:'+rec.key,effectiveQuota(rec));
  res.setHeader('x-ratelimit-plan',rec.plan);res.setHeader('x-bera-ip-hash',ipHash(ipOf(req)));res.setHeader('x-ratelimit-used',c.used);
  res.setHeader('x-ratelimit-limit',c.quota||'unlimited');res.setHeader('x-ratelimit-remaining',c.quota?c.remaining:'unlimited');
+ if(!c.ok&&rec.bonusCredits>0){await deductCredit(rec);res.setHeader('x-bera-credits-remaining',rec.bonusCredits);res.setHeader('x-ratelimit-remaining',rec.bonusCredits);try{await trackReferralActivity(rec)}catch(e){}return true}
  if(!c.ok){json(res,429,{error:isTest?'Test key limit reached: 50 requests/day per IP. Get your own key for unlimited requests: Starter KES 200/month, Unlimited KES 1000/year — https://bera-api.vercel.app/pricing':'daily quota reached for '+rec.plan+' plan',plan:rec.plan,usedToday:c.used,quotaPerDay:c.quota,pricing:'https://bera-api.vercel.app/pricing'});return false}
+ if(rec.bonusCredits)res.setHeader('x-bera-credits-remaining',rec.bonusCredits);
+ try{await trackReferralActivity(rec)}catch(e){}
  return true}
 // ---- Bera API admin panel: /admin login, usage, keys, payments, fraud ----
 function ajson(res,code,obj){secHeaders(res);const b=JSON.stringify({provider:'BERA TECH',creator:'Bruce Bera',success:code<400,...obj},null,2);res.writeHead(code,{'content-type':'application/json','cache-control':'no-store'});res.end(b)}
@@ -715,11 +724,163 @@ async function userKeys(u){
  return out}
 function keyView(rec,st){
  const now=Date.now();
- return{key:rec.key,masked:'BERA-••••'+rec.key.slice(-2),plan:rec.plan,label:rec.plan==='test'?'Test key':rec.plan,
+ return{key:rec.key,masked:'BERA-••••'+rec.key.slice(-2),plan:rec.plan,label:rec.label||(rec.plan==='test'?'Test key':rec.plan),
   status:rec.revoked?'revoked':rec.suspended?'suspended':Date.parse(rec.expiresAt)<=now?'expired':'active',
   expiresAt:rec.expiresAt,daysLeft:Math.max(0,Math.ceil((Date.parse(rec.expiresAt)-now)/864e5)),
   quotaPerDay:effectiveQuota(rec)||'unlimited',usedToday:st?(st.byKey[rec.key]||st.byKey['BERA-••••'+rec.key.slice(-2)]||0):0,
-  ipAllowlist:rec.ipAllowlist||[],ipLimit:rec.ipLimit||null,createdAt:rec.createdAt}}
+  ipAllowlist:rec.ipAllowlist||[],ipLimit:rec.ipLimit||null,bonusCredits:rec.bonusCredits||0,createdAt:rec.createdAt}}
+
+// ---- Referral system: free credits/days for sharing, no payment needed ----
+// Rules (Bera approved 2026-12-21): valid referred signup +100 credits;
+// referred active use (50 requests or 7 active days) +500 credits once;
+// 5 valid referrals = 7 days Starter free, 10 = 30 days Starter free;
+// referred first payment: referrer +7 days, referred 10% off that payment.
+// Credits spend automatically after the 50/day free quota (or on an expired
+// key) at 1 credit per movie request. Self-referral (same phone/IP/device)
+// is flagged and earns nothing.
+const REFERRAL={signupCredits:100,activityCredits:500,activityRequests:50,activityDays:7,milestones:{5:7,10:30},paidDays:7,discountPct:10};
+function newReferralCode(){let s='';const b=bcrypto.randomBytes(8);for(let i=0;i<8;i++)s+=KEY_ALPHA[b[i]%KEY_ALPHA.length];return s}
+async function ensureReferralCode(user){
+ if(user.referralCode)return user.referralCode;
+ for(let i=0;i<8;i++){const code=newReferralCode();
+  if(await blobGetJson('refcodes/'+code+'.json'))continue;
+  await blobPutJson('refcodes/'+code+'.json',{code,userId:user.id,email:user.email,createdAt:new Date().toISOString()});
+  user.referralCode=code;await saveUser(user);return code}
+ return null}
+async function referralByCode(code){
+ const c=String(code||'').trim().toUpperCase();if(!/^[A-Z2-9]{8}$/.test(c))return null;
+ const rec=await blobGetJson('refcodes/'+c+'.json');if(!rec)return null;
+ return await loadUser(rec.userId)}
+function maskEmail(e){const p=String(e||'').split('@')[0];return (p.slice(0,2)||'?')+'•••'}
+async function ensureCreditsKey(user){
+ const keys=await userKeys(user);
+ let rec=keys.find(k=>!k.revoked&&k.plan!=='test')||keys.find(k=>!k.revoked);
+ if(!rec){rec=await issueKey('test',user.phone,'REFERRAL-'+Date.now().toString(36).toUpperCase());
+  rec.label='Referral credits key';rec.userId=user.id;rec.bonusCredits=0;
+  await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+  if(!user.keyHashes.includes(keyHash(rec.key)))user.keyHashes.push(keyHash(rec.key))}
+ return rec}
+function rewardHistory(user,entry){user.rewardsHistory=user.rewardsHistory||[];user.rewardsHistory.unshift({at:new Date().toISOString(),...entry});user.rewardsHistory=user.rewardsHistory.slice(0,100)}
+async function addCredits(user,n,type,detail){
+ const rec=await ensureCreditsKey(user);
+ user.credits=(user.credits||0)+n;user.creditsEarned=(user.creditsEarned||0)+n;
+ rewardHistory(user,{type,credits:n,detail});
+ rec.bonusCredits=(rec.bonusCredits||0)+n;
+ await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+ await saveUser(user);return rec}
+async function grantFreeDays(user,days,type,detail){
+ const keys=await userKeys(user);
+ let rec=keys.find(k=>!k.revoked&&k.plan!=='test');
+ if(rec){rec.expiresAt=new Date(Math.max(Date.now(),Date.parse(rec.expiresAt)||0)+days*864e5).toISOString();rec.revoked=false;rec.suspended=false}
+ else{rec=await issueKey('starter',user.phone,'REFERRAL-'+Date.now().toString(36).toUpperCase());
+  rec.expiresAt=new Date(Date.now()+days*864e5).toISOString();rec.userId=user.id;rec.label='Referral free Starter';
+  if(!user.keyHashes.includes(keyHash(rec.key)))user.keyHashes.push(keyHash(rec.key))}
+ await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+ user.freeDaysEarned=(user.freeDaysEarned||0)+days;
+ rewardHistory(user,{type,days,detail});
+ await saveUser(user);return rec}
+async function checkReferralMilestones(referrer){
+ referrer.milestonesClaimed=referrer.milestonesClaimed||{};
+ for(const[n,days]of Object.entries(REFERRAL.milestones)){
+  if((referrer.referralCount||0)>=+n&&!referrer.milestonesClaimed[n]){
+   referrer.milestonesClaimed[n]=new Date().toISOString();
+   await grantFreeDays(referrer,days,'referral-milestone',n+' valid referrals = '+days+' days Starter free');
+   audit(referrer.email,'referral-milestone',n+' referrals, +'+days+' days Starter');
+   addAlert('referral-milestone',referrer.email+' reached '+n+' referrals (+'+days+' days Starter)')}}}
+async function processReferralSignup(newUser,code,req){
+ const c=String(code||'').trim().toUpperCase();if(!c)return null;
+ const referrer=await referralByCode(c);
+ if(!referrer)return{status:'invalid',code:c};
+ const reasons=[];
+ if(referrer.id===newUser.id)reasons.push('same account');
+ if(referrer.phone&&referrer.phone===newUser.phone)reasons.push('same phone');
+ const ipH=ipHash(ipOf(req)),fp=deviceFp(req);
+ if(referrer.signupIpHash&&referrer.signupIpHash===ipH)reasons.push('same IP');
+ if(referrer.lastIpHash&&referrer.lastIpHash===ipH)reasons.push('same IP');
+ if(referrer.signupFp&&referrer.signupFp===fp)reasons.push('same device');
+ if(referrer.lastFp&&referrer.lastFp===fp)reasons.push('same device');
+ const record={id:newUser.id,referrerId:referrer.id,referrerEmail:referrer.email,
+  referredId:newUser.id,referredEmail:newUser.email,code:c,
+  status:reasons.length?'flagged':'valid',flagReasons:[...new Set(reasons)],
+  createdAt:new Date().toISOString(),ipHash:ipH,deviceFp:fp,rewards:{}};
+ await blobPutJson('referrals/'+newUser.id+'.json',record);
+ newUser.referredBy=referrer.id;newUser.referredByCode=c;newUser.referralStatus=record.status;
+ if(record.status==='flagged'){
+  await addFraud('referral-self','Flagged referral '+newUser.email+' via '+referrer.email+': '+record.flagReasons.join(', '),req);
+  audit(newUser.email,'referral-flagged',record.flagReasons.join(', '));
+  return record}
+ referrer.referralCount=(referrer.referralCount||0)+1;
+ record.rewards.signupCredits=REFERRAL.signupCredits;
+ await blobPutJson('referrals/'+newUser.id+'.json',record);
+ await addCredits(referrer,REFERRAL.signupCredits,'referral-signup','Friend registered with your link');
+ await checkReferralMilestones(referrer);
+ audit(referrer.email,'referral-signup','+'+REFERRAL.signupCredits+' credits, referred '+maskEmail(newUser.email));
+ addAlert('referral-signup',referrer.email+' earned +'+REFERRAL.signupCredits+' credits (referral)');
+ return record}
+async function trackReferralActivity(rec){
+ if(!rec.userId)return;
+ const user=await loadUser(rec.userId);
+ if(!user||!user.referredBy||user.referralStatus!=='valid'||user.referralActivityRewarded)return;
+ user.apiRequestsTotal=(user.apiRequestsTotal||0)+1;
+ user.apiActiveDays=user.apiActiveDays||{};user.apiActiveDays[today()]=(user.apiActiveDays[today()]||0)+1;
+ const dayKeys=Object.keys(user.apiActiveDays).sort();
+ while(dayKeys.length>60)delete user.apiActiveDays[dayKeys.shift()];
+ const active=user.apiRequestsTotal>=REFERRAL.activityRequests||Object.keys(user.apiActiveDays).length>=REFERRAL.activityDays;
+ if(!active){await saveUser(user);return}
+ user.referralActivityRewarded=true;await saveUser(user);
+ const referrer=await loadUser(user.referredBy);if(!referrer)return;
+ const record=await blobGetJson('referrals/'+user.id+'.json');
+ if(record&&record.status==='valid'){record.rewards=record.rewards||{};record.rewards.activityCredits=REFERRAL.activityCredits;
+  await blobPutJson('referrals/'+user.id+'.json',record)}
+ await addCredits(referrer,REFERRAL.activityCredits,'referral-activity','Referred friend became an active API user');
+ audit(referrer.email,'referral-activity','+'+REFERRAL.activityCredits+' credits');
+ addAlert('referral-activity',referrer.email+' earned +'+REFERRAL.activityCredits+' credits (active referral)')}
+async function referralPaidReward(order){
+ if(!order||!order.userId)return;
+ const buyer=await loadUser(order.userId);if(!buyer||buyer.firstPaidAt)return;
+ buyer.firstPaidAt=new Date().toISOString();
+ if(order.referralDiscount)buyer.referralDiscountUsed=true;
+ await saveUser(buyer);
+ if(!buyer.referredBy||buyer.referralStatus!=='valid')return;
+ const referrer=await loadUser(buyer.referredBy);if(!referrer)return;
+ const record=await blobGetJson('referrals/'+buyer.id+'.json');
+ if(record&&record.status==='valid'){record.rewards=record.rewards||{};record.rewards.paidDays=REFERRAL.paidDays;
+  await blobPutJson('referrals/'+buyer.id+'.json',record)}
+ await grantFreeDays(referrer,REFERRAL.paidDays,'referral-paid','Referred friend made their first payment');
+ audit(referrer.email,'referral-paid','+'+REFERRAL.paidDays+' days Starter');
+ addAlert('referral-paid',referrer.email+' earned +'+REFERRAL.paidDays+' days (referral paid)')}
+async function deductCredit(rec){
+ rec.bonusCredits=Math.max(0,(rec.bonusCredits||0)-1);
+ await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+ if(rec.userId){const u=await loadUser(rec.userId);
+  if(u){u.credits=Math.max(0,(u.credits||0)-1);await saveUser(u)}}}
+async function referralLeaderboard(n){
+ const users=await listBlobJson('users/');
+ return users.filter(u=>(u.referralCount||0)>0)
+  .sort((a,b)=>(b.referralCount||0)-(a.referralCount||0)||(b.creditsEarned||0)-(a.creditsEarned||0))
+  .slice(0,n||10)
+  .map((u,i)=>({rank:i+1,name:maskEmail(u.email),referrals:u.referralCount||0,
+   creditsEarned:u.creditsEarned||0,freeDaysEarned:u.freeDaysEarned||0}))}
+async function referralView(user){
+ const code=await ensureReferralCode(user);
+ const records=(await listBlobJson('referrals/')).filter(r=>r.referrerId===user.id)
+  .sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
+ return{code,link:'https://bera-api.vercel.app/register?ref='+code,
+  referred:records.filter(r=>r.status==='valid').length,
+  flagged:records.filter(r=>r.status==='flagged').length,
+  credits:user.credits||0,creditsEarned:user.creditsEarned||0,
+  freeDaysEarned:user.freeDaysEarned||0,
+  milestones:{claimed:user.milestonesClaimed||{},next:(user.referralCount||0)<5?{at:5,days:7}:(user.referralCount||0)<10?{at:10,days:30}:null},
+  discountAvailable:!!(user.referredBy&&user.referralStatus==='valid'&&!user.firstPaidAt&&!user.referralDiscountUsed),
+  history:(user.rewardsHistory||[]).slice(0,50),
+  referrals:records.slice(0,50).map(r=>({name:maskEmail(r.referredEmail),status:r.status,
+   joinedAt:r.createdAt,rewards:r.rewards||{}})),
+  leaderboard:await referralLeaderboard(10),
+  rules:{signupCredits:REFERRAL.signupCredits,activityCredits:REFERRAL.activityCredits,
+   activityRequests:REFERRAL.activityRequests,activityDays:REFERRAL.activityDays,
+   milestones:REFERRAL.milestones,paidDays:REFERRAL.paidDays,discountPct:REFERRAL.discountPct,
+   note:'Credits spend automatically after the 50/day free quota, 1 credit per movie request. Self-referrals (same phone, IP or device) earn nothing.'}}}
+
 async function accountRoute(req,res,u,p){
  if(!p.startsWith('/api/account/'))return null;
  if(p==='/api/account/session'){
@@ -733,9 +894,13 @@ async function accountRoute(req,res,u,p){
   if(!phone)return json(res,400,{error:'valid Kenyan M-Pesa phone required, e.g. 0712345678'});
   if(!blob)return json(res,503,{error:'account storage not connected'});
   const id=userIdFor(email);if(await loadUser(id))return json(res,409,{error:'account already exists — log in'});
-  const user={id,email,phone,passHash:hashPassword(b.password),createdAt:new Date().toISOString(),lastLoginAt:new Date().toISOString(),disabled:false,keyHashes:[]};
+  const user={id,email,phone,passHash:hashPassword(b.password),createdAt:new Date().toISOString(),lastLoginAt:new Date().toISOString(),disabled:false,keyHashes:[],
+   signupIpHash:ipHash(ipOf(req)),signupFp:deviceFp(req),lastIp:ipOf(req),lastIpHash:ipHash(ipOf(req)),lastFp:deviceFp(req),
+   credits:0,creditsEarned:0,freeDaysEarned:0,referralCount:0,rewardsHistory:[]};
+  await ensureReferralCode(user);
+  let referral=null;try{referral=await processReferralSignup(user,b.ref||b.referralCode,req)}catch(e){console.error('referralSignup',e.message)}
   await saveUser(user);setSession(res,id);audit(email,'register','new buyer account');addAlert('new-buyer','New buyer registered: '+email);
-  return json(res,200,{user:publicUser(user)})}
+  return json(res,200,{user:publicUser(user),referral:referral?{status:referral.status,code:referral.code||null}:null,referralCode:user.referralCode})}
  if(p==='/api/account/login'&&req.method==='POST'){
   const b=await readBody(req),email=String(b.email||'').trim().toLowerCase();
   const lockKey=email+'|'+ipHash(ipOf(req)),now=Date.now();
@@ -744,7 +909,7 @@ async function accountRoute(req,res,u,p){
   const user=await loadUser(userIdFor(email));
   if(!user||!verifyPassword(b.password||'',user.passHash)){fails.push(now);loginFailsUser.set(lockKey,fails);return json(res,401,{error:'wrong email or password'})}
   if(user.disabled)return json(res,403,{error:'account disabled — contact support'});
-  loginFailsUser.delete(lockKey);user.lastLoginAt=new Date().toISOString();user.lastIp=ipOf(req);user.lastDevice=uaInfo(req.headers['user-agent']);user.lastFp=deviceFp(req);await saveUser(user);setSession(res,user.id);
+  loginFailsUser.delete(lockKey);user.lastLoginAt=new Date().toISOString();user.lastIp=ipOf(req);user.lastIpHash=ipHash(ipOf(req));user.lastDevice=uaInfo(req.headers['user-agent']);user.lastFp=deviceFp(req);await saveUser(user);setSession(res,user.id);
   audit(email,'login','buyer login');
   return json(res,200,{user:publicUser(user)})}
  if(p==='/api/account/logout'&&req.method==='POST'){
@@ -755,9 +920,10 @@ async function accountRoute(req,res,u,p){
  if(p==='/api/account/me'){
   const st=await loadStats();const keys=await userKeys(user);
   const payments=(await listBlobJson('orders/')).filter(o=>isRealPaidOrder(o)&&(o.userId===user.id||keys.some(k=>k.key===o.key)));
-  return json(res,200,{user:publicUser(user),keys:keys.map(k=>keyView(k,st)),
+  return json(res,200,{user:publicUser(user),referral:await referralView(user),keys:keys.map(k=>keyView(k,st)),
    payments:payments.map(o=>({ref:o.ref,plan:o.plan,amount:o.amount||PLANS[o.plan].price,paidAt:o.paidAt})),
    usageNote:'Used today is from today\'s request stats; long-term totals are best-effort.'})}
+ if(p==='/api/account/referrals')return json(res,200,{referral:await referralView(user)});
  if(p==='/api/account/claim'&&req.method==='POST'){
   const b=await readBody(req),rec=await lookupKeyOrTest(b.key||'');
   if(!rec)return json(res,404,{error:'key not found'});
@@ -1049,6 +1215,45 @@ async function adminRoute(req,res,u,p){
   await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
   audit('admin','key-controls',rec.plan+' key controls updated');
   return ajson(res,200,{plan:rec.plan,suspended:!!rec.suspended,expiresAt:rec.expiresAt,ipAllowlist:rec.ipAllowlist||[],ipLimit:rec.ipLimit||null})}
+
+ if(p==='/api/admin/referrals'&&req.method==='GET'){
+  const records=(await listBlobJson('referrals/')).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
+  const users=await listBlobJson('users/');
+  const top=users.filter(u=>(u.referralCount||0)>0||(u.creditsEarned||0)>0)
+   .sort((a,b)=>(b.referralCount||0)-(a.referralCount||0)).slice(0,20)
+   .map(u=>({email:u.email,code:u.referralCode||null,referrals:u.referralCount||0,
+    credits:u.credits||0,creditsEarned:u.creditsEarned||0,freeDaysEarned:u.freeDaysEarned||0}));
+  return ajson(res,200,{totals:{referrals:records.length,
+    valid:records.filter(r=>r.status==='valid').length,
+    flagged:records.filter(r=>r.status==='flagged').length,
+    revoked:records.filter(r=>r.status==='revoked').length,
+    creditsIssued:records.reduce((a,r)=>a+((r.rewards&&r.rewards.signupCredits)||0)+((r.rewards&&r.rewards.activityCredits)||0),0),
+    freeDaysIssued:records.reduce((a,r)=>a+((r.rewards&&r.rewards.paidDays)||0),0)},
+   top,records:records.slice(0,200),rules:REFERRAL})}
+ if(p==='/api/admin/referrals/revoke'&&req.method==='POST'){
+  const b=await readBody(req);
+  const record=await blobGetJson('referrals/'+String(b.referredId||'')+'.json');
+  if(!record)return ajson(res,404,{error:'referral not found'});
+  if(record.status==='revoked')return ajson(res,200,{revoked:true,already:true});
+  const referrer=await loadUser(record.referrerId);
+  const creditsBack=((record.rewards&&record.rewards.signupCredits)||0)+((record.rewards&&record.rewards.activityCredits)||0);
+  if(referrer&&record.status==='valid'){
+   referrer.referralCount=Math.max(0,(referrer.referralCount||0)-1);
+   referrer.credits=Math.max(0,(referrer.credits||0)-creditsBack);
+   rewardHistory(referrer,{type:'referral-revoked',credits:-creditsBack,detail:'Admin revoked abusive referral rewards'});
+   const keys=await userKeys(referrer);
+   const rec=keys.find(k=>!k.revoked&&(k.bonusCredits||0)>0);
+   if(rec){rec.bonusCredits=Math.max(0,(rec.bonusCredits||0)-creditsBack);
+    await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key)}
+   await saveUser(referrer)}
+  record.status='revoked';record.revokedAt=new Date().toISOString();
+  record.revokeReason=String(b.reason||'admin review').slice(0,200);
+  await blobPutJson('referrals/'+record.id+'.json',record);
+  const referred=await loadUser(record.referredId);
+  if(referred){referred.referralStatus='revoked';await saveUser(referred)}
+  audit('admin','referral-revoke',record.referredEmail+' via '+record.referrerEmail+', -'+creditsBack+' credits');
+  return ajson(res,200,{revoked:true,creditsRevoked:creditsBack,
+   note:'Credits revoked. Free days already granted are not clawed back.'})}
  if(p==='/api/admin/promos'&&req.method==='GET'){
   const promos=await listBlobJson('promos/');return ajson(res,200,{count:promos.length,promos})}
  if(p==='/api/admin/promos'&&req.method==='POST'){

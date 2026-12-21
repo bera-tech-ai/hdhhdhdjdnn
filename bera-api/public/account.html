@@ -171,7 +171,7 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <p class="sub">Covered by our <a href="/pricing#refund">refund guarantee</a>: paid but no key = full refund or key issued, your choice.</p>
 <p class="sub">Forgot password? There is no email reset yet — contact Bera Tech support and an admin can reset it for you.</p>
 </div></div>
-<div id="dashView" style="display:none"><div class="dashgrid"><aside class="side" aria-label="Account"><a class="on" href="/account">Overview</a><a href="/account">API key</a><a href="/pricing">Buy / renew</a><a href="/account#recover">Recover key</a><a href="/movies">Movies API</a><a href="/status">Status</a></aside><div>
+<div id="dashView" style="display:none"><div class="dashgrid"><aside class="side" aria-label="Account"><a class="on" href="/account">Overview</a><a href="/account">API key</a><a href="/pricing">Buy / renew</a><a href="/account#referrals">Referrals</a><a href="/account#recover">Recover key</a><a href="/movies">Movies API</a><a href="/status">Status</a></aside><div>
 <h1 style="margin-top:0">My account</h1>
 <p class="sub" id="who"></p>
 <div class="row"><a class="pill" href="/pricing">Buy / renew</a><a class="pill" href="/movies">Movies API</a><a class="pill" href="/status">Status</a>
@@ -179,6 +179,14 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <div class="card"><h2>Your key</h2><div id="keyBox" class="sub">Loading…</div>
 <div class="row"><button class="btn ghost" id="revealBtn">Reveal key</button><button class="btn ghost" id="copyBtn">Copy key</button></div>
 <div class="msg" id="keyMsg"></div></div>
+<div class="card" id="referrals"><h2>Referrals — earn free requests</h2>
+<p class="sub">Share your link. Friend registers: <b>+100 free request credits</b>. Friend becomes active (50 requests or 7 active days): <b>+500 credits</b>. 5 referrals = <b>7 days Starter free</b>, 10 = <b>30 days free</b>. Friend pays first time: you get <b>+7 days</b>, they get <b>10% off</b>. Credits spend automatically after the 50/day free quota.</p>
+<div id="refBox" class="sub">Loading…</div>
+<div class="row"><button class="btn ghost" id="refCopyBtn">Copy referral link</button><a id="refWa" href="#" target="_blank" rel="noopener"><button class="btn ghost" type="button">Share on WhatsApp</button></a></div>
+<div class="msg" id="refMsg"></div>
+<h3 style="margin:16px 0 6px">Your referrals</h3><div id="refList" class="sub">—</div>
+<h3 style="margin:16px 0 6px">Rewards history</h3><div id="refHistory" class="sub">—</div>
+<h3 style="margin:16px 0 6px">Top referrers</h3><div id="refBoard" class="sub">—</div></div>
 <div class="card" id="recover"><h2>Already paid? Recover your key</h2>
 <p class="sub">Paid by M-Pesa but did not get your API key? Paste the full M-Pesa confirmation message. We match its code to your Till payment and put the key on this account. Do not pay again.</p>
 <textarea id="recoverMsg" rows="4" style="width:100%;background:#04070f;border:1px solid #26355c;color:#fff;border-radius:12px;padding:13px 16px;font-size:15px" placeholder="e.g. SG722NMVXQ Confirmed. Ksh200.00 paid to ... on ..."></textarea>
@@ -206,13 +214,16 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 const $=id=>document.getElementById(id);
 let mode=location.pathname==='/register'?'register':'login',me=null,realKey='';
 const nextRaw=new URLSearchParams(location.search).get('next')||'';
+const refParam=(new URLSearchParams(location.search).get('ref')||'').trim().toUpperCase();
+if(refParam)try{sessionStorage.setItem('beraRef',refParam)}catch(e){}
+const refCode=refParam||(()=>{try{return sessionStorage.getItem('beraRef')||''}catch(e){return ''}})();
 const nextUrl=/^\/(pricing|account|movies)?(#[a-z]+)?$/.test(nextRaw)?nextRaw:null;
 async function api(path,opts){const r=await fetch(path,{headers:{'content-type':'application/json'},...(opts||{})});
  const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d}
 function showAuth(){
  $('authView').style.display='block';$('dashView').style.display='none';
  $('authTitle').textContent=mode==='register'?'Create account':'Log in';
- $('authSub').textContent=mode==='register'?'Register first, then buy on Pricing — your key is attached to this account and renewals extend the same key.':'Log in to see your key, plan, expiry and payments.';
+ $('authSub').textContent=mode==='register'?(refCode?'You were referred by a friend — register and your first payment gets 10% off. Your key is attached to this account.':'Register first, then buy on Pricing — your key is attached to this account and renewals extend the same key.'):'Log in to see your key, plan, expiry and payments.';
  $('phone').style.display=mode==='register'?'':'none';$('phoneLabel').style.display=mode==='register'?'':'none';
  $('authBtn').textContent=mode==='register'?'Register':'Log in';
  $('authSwitch').innerHTML=mode==='register'?'Already have an account? <a href="/login'+(nextUrl?'?next='+encodeURIComponent(nextUrl):'')+'">Log in</a>':'New here? <a href="/register'+(nextUrl?'?next='+encodeURIComponent(nextUrl):'')+'">Create account</a>';
@@ -228,6 +239,12 @@ async function loadMe(){
   $('keyBox').innerHTML='<span class="mono" id="keyShown">'+k.masked+'</span><br>Plan <b>'+k.plan+'</b> · status <b>'+k.status+'</b> · expires '+String(k.expiresAt).slice(0,10)+' ('+k.daysLeft+' days left)<br>Requests today: <b>'+k.usedToday+'</b> · limit: '+k.quotaPerDay;
   $('ipAllow').value=(k.ipAllowlist||[]).join(', ');$('ipLimit').value=k.ipLimit||'';
  }
+ const rf=me.referral;
+ if(rf){$('refBox').innerHTML='Your link: <span class="mono" id="refLink">'+rf.link+'</span><br>Code <b>'+rf.code+'</b> · Referred <b>'+rf.referred+'</b> · Credits <b>'+rf.credits+'</b> (earned '+rf.creditsEarned+') · Free days earned <b>'+rf.freeDaysEarned+'</b>'+(rf.milestones.next?'<br>Next milestone: '+rf.milestones.next.at+' referrals = '+rf.milestones.next.days+' days Starter free':'')+(rf.discountAvailable?'<br><b>10% referral discount ready</b> on your first payment.':'');
+  $('refWa').href='https://wa.me/?text='+encodeURIComponent('Join Bera API — movie API with free test requests. Register with my link and get 10% off your first payment: '+rf.link);
+  $('refList').innerHTML=rf.referrals.length?rf.referrals.map(r=>r.name+' · '+r.status+' · '+String(r.joinedAt).slice(0,10)).join('<br>'):'No referrals yet — share your link.';
+  $('refHistory').innerHTML=rf.history.length?rf.history.map(h=>String(h.at).slice(0,10)+' · '+(h.credits?((h.credits>0?'+':'')+h.credits+' credits'):(h.days?'+'+h.days+' days':''))+' · '+h.detail).join('<br>'):'No rewards yet.';
+  $('refBoard').innerHTML=rf.leaderboard.length?rf.leaderboard.map(r=>'#'+r.rank+' '+r.name+' · '+r.referrals+' referrals · '+r.creditsEarned+' credits').join('<br>'):'No referrers yet — be first.';}
  $('payBox').innerHTML=me.payments.length?'<table><tr><th>Plan</th><th>Amount</th><th>Date</th><th>Reference</th></tr>'+
   me.payments.map(p=>'<tr><td>'+p.plan+'</td><td>KES '+p.amount+'</td><td>'+String(p.paidAt).slice(0,10)+'</td><td class="mono">'+p.ref+'</td></tr>').join('')+'</table>'
   :'No M-Pesa payments yet on this account.';
@@ -235,12 +252,13 @@ async function loadMe(){
 $('authBtn').onclick=async()=>{
  try{
   const body={email:$('email').value.trim(),password:$('password').value};
-  if(mode==='register')body.phone=$('phone').value.trim();
+  if(mode==='register'){body.phone=$('phone').value.trim();if(refCode)body.ref=refCode}
   await api('/api/account/'+(mode==='register'?'register':'login'),{method:'POST',body:JSON.stringify(body)});
   if(nextUrl){location.href=nextUrl;return}
   loadMe();
  }catch(e){$('authMsg').innerHTML='<span class="err">'+e.message+'</span>'}
 };
+$('refCopyBtn').onclick=async()=>{const el=$('refLink');if(!el)return;try{await navigator.clipboard.writeText(el.textContent);$('refMsg').textContent='Referral link copied ✓'}catch(e){$('refMsg').textContent=el.textContent}};
 $('logoutBtn').onclick=async()=>{await api('/api/account/logout',{method:'POST'});location.href='/login'};
 $('revealBtn').onclick=()=>{const el=$('keyShown');if(el&&realKey)el.textContent=realKey};
 $('copyBtn').onclick=async()=>{if(!realKey)return;try{await navigator.clipboard.writeText(realKey);$('keyMsg').textContent='Key copied ✓'}catch(e){$('keyMsg').textContent=realKey}};
