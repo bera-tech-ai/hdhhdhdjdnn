@@ -133,7 +133,7 @@ for (const country of data.categories)
 r = requests.get(
     "https://api.beratech.loc.cc/api/movies/search",
     params={"q": "Wednesday"},
-    headers={"x-api-key": "BERA-XXXXXX"},
+    headers={"x-api-key": "BERA-XXXXXX", "User-Agent": "MyApp/1.0"},
     timeout=20,
 )
 print(r.json())</code></pre></div>
@@ -145,6 +145,7 @@ curl_setopt_array($ch, [
 ]);
 $data = json_decode(curl_exec($ch), true);</code></pre></div>
 
+<div class="card"><h3>⚠️ Python / AI-agent tools: set a User-Agent</h3><p>Some clients (Python <code>urllib</code> default, Manus and similar agents) get <code>403 error code: 1010</code> from the CDN before reaching the API — the key is fine. Always send <code>User-Agent: YourApp/1.0</code> alongside <code>x-api-key</code>. Backup base that accepts every client: <code>https://bera-api.vercel.app</code> (same endpoints, same key).</p></div>
 <h2 id="responses">Responses &amp; errors</h2>
 <p class="sub">JSON responses include <code>provider</code>, <code>creator</code> and <code>success</code> plus the endpoint data. Example — <code>GET /api/sports/live</code>:</p>
 <pre><code>{
@@ -169,7 +170,7 @@ $data = json_decode(curl_exec($ch), true);</code></pre></div>
 <tr><td><code>200</code></td><td>Success</td><td>—</td></tr>
 <tr><td><code>400</code></td><td>Missing/invalid parameter</td><td>Check the query parameters in the endpoint description.</td></tr>
 <tr><td><code>401</code></td><td>No key, invalid, expired or revoked key (Movies/Sports)</td><td>Send <code>x-api-key</code>, or get/renew a key at <a href="/pricing">/pricing</a>.</td></tr>
-<tr><td><code>403</code></td><td>Blocked (abuse or region restriction on the key)</td><td>Contact support via your account.</td></tr>
+<tr><td><code>403</code></td><td>Blocked. Plain <code>403</code> with body <code>error code: 1010</code> means our CDN rejected your client signature (common with Python urllib / some AI-agent tools) — your key was never checked.</td><td>Add a <code>User-Agent</code> header with your app name, e.g. <code>"User-Agent": "MyApp/1.0"</code>, or use the backup base <code>https://bera-api.vercel.app</code>. JSON 403 = abuse/region block, contact support.</td></tr>
 <tr><td><code>404</code></td><td>Unknown match/article/route</td><td>Use IDs returned by list endpoints.</td></tr>
 <tr><td><code>429</code></td><td>Rate limit or test-key daily limit reached</td><td>Slow down and retry in a minute; test key resets daily — a paid key is unlimited.</td></tr>
 <tr><td><code>502</code></td><td>Upstream source temporarily unavailable</td><td>Retry shortly; check <a href="/status">/status</a>.</td></tr></table>
