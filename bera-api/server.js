@@ -737,7 +737,7 @@ async function sessionUser(req){
  if(!safeEq(sig,want))return null;
  const u=await loadUser(id);if(!u||u.disabled)return null;
  if(activeBlock(await loadBlocks(),'user',u.id))return null;return u}
-function publicUser(u){return{id:u.id,email:u.email,phone:u.phone,createdAt:u.createdAt,lastLoginAt:u.lastLoginAt||null}}
+function publicUser(u){return{id:u.id,email:u.email,phone:u.phone,name:u.name||null,providers:Object.keys(u.oauth||{}),hasPassword:!!u.passHash,createdAt:u.createdAt,lastLoginAt:u.lastLoginAt||null}}
 async function audit(actor,action,detail){
  const ev={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),at:new Date().toISOString(),actor,action,detail:String(detail||'').slice(0,200)};
  if(blob){try{const old=await blobGetJson('admin/audit.json')||[];old.unshift(ev);await blobPutJson('admin/audit.json',old.slice(0,500))}catch(e){}}
@@ -912,6 +912,150 @@ async function referralView(user){
    milestones:REFERRAL.milestones,paidDays:REFERRAL.paidDays,discountPct:REFERRAL.discountPct,
    note:'Credits spend automatically after the 50/day free quota, 1 credit per movie request. Self-referrals (same phone, IP or device) earn nothing.'}}}
 
+// ---- Google + GitHub login (OAuth 2.0 authorization code + PKCE) ----
+// Env: GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET, GITHUB_CLIENT_ID/GITHUB_CLIENT_SECRET.
+// Unconfigured providers are honestly disabled (button hidden, route 503).
+// Callback URLs to register: https://beratech.loc.cc/auth/<provider>/callback,
+// https://api.beratech.loc.cc/auth/<provider>/callback,
+// https://bera-api.vercel.app/auth/<provider>/callback
+const OAUTH_HOSTS=['beratech.loc.cc','api.beratech.loc.cc','bera-api.vercel.app'];
+function oauthConfigured(provider){
+ if(provider==='google')return !!(process.env.GOOGLE_CLIENT_ID&&process.env.GOOGLE_CLIENT_SECRET);
+ if(provider==='github')return !!(process.env.GITHUB_CLIENT_ID&&process.env.GITHUB_CLIENT_SECRET);
+ return false}
+function oauthOrigin(req){
+ const host=String(req.headers['x-forwarded-host']||req.headers.host||'').split(',')[0].trim().toLowerCase();
+ if(OAUTH_HOSTS.includes(host))return 'https://'+host;
+ if(/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host))return 'http://'+host;
+ return 'https://beratech.loc.cc'}
+function oauthRedirectUri(req,provider){return oauthOrigin(req)+'/auth/'+provider+'/callback'}
+function safeNextPath(v){const s=String(v||'');return /^\/(pricing|account|movies)?(#[a-z]+)?$/.test(s)?s:'/account'}
+function b64url(buf){return Buffer.from(buf).toString('base64').replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function oauthStateCookie(payload){
+ const body=b64url(JSON.stringify(payload));
+ const sig=bcrypto.createHmac('sha256',sessionSecret()).update('oauth.'+body).digest('hex');
+ return body+'.'+sig}
+function readOauthState(req,provider){
+ const m=String(req.headers.cookie||'').match(/bera_oauth=([^;]+)/);if(!m)return null;
+ const parts=decodeURIComponent(m[1]).split('.');if(parts.length!==2)return null;
+ const want=bcrypto.createHmac('sha256',sessionSecret()).update('oauth.'+parts[0]).digest('hex');
+ if(!safeEq(parts[1],want))return null;
+ let payload;try{payload=JSON.parse(Buffer.from(parts[0].replace(/-/g,'+').replace(/_/g,'/'),'base64').toString('utf8'))}catch(e){return null}
+ if(!payload||payload.provider!==provider||Date.now()>payload.exp)return null;
+ return payload}
+function redirectTo(res,location,cookies){
+ secHeaders(res);
+ const all=[...(cookies||[])];
+ if(all.length)res.setHeader('set-cookie',all);
+ res.writeHead(302,{location,'cache-control':'private, no-store'});res.end()}
+function oauthFail(res,provider,msg){
+ return redirectTo(res,'/login?oauth_error='+enc(msg||(provider+' login failed — try again or use email + password')),
+  ['bera_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=0'])}
+async function oauthFetchJson(url,opts={}){
+ const r=await fetch(url,{method:opts.method||'GET',headers:{accept:'application/json','user-agent':'BeraAPI/1.0',...(opts.headers||{})},
+  body:opts.body,signal:AbortSignal.timeout(20000)});
+ const t=await r.text();let d;try{d=JSON.parse(t)}catch(e){d={}}
+ if(!r.ok)throw new Error('oauth upstream HTTP '+r.status+' '+String(d.error_description||d.error||d.message||'').slice(0,120));
+ return d}
+async function oauthProfile(provider,code,verifier,redirectUri,nonce){
+ if(provider==='google'){
+  const tok=await oauthFetchJson('https://oauth2.googleapis.com/token',{method:'POST',
+   headers:{'content-type':'application/x-www-form-urlencoded'},
+   body:new URLSearchParams({code,client_id:process.env.GOOGLE_CLIENT_ID,client_secret:process.env.GOOGLE_CLIENT_SECRET,
+    redirect_uri:redirectUri,grant_type:'authorization_code',code_verifier:verifier})});
+  if(!tok.id_token)throw new Error('google returned no id_token');
+  // Google's tokeninfo endpoint verifies the id_token signature + expiry.
+  const info=await oauthFetchJson('https://oauth2.googleapis.com/tokeninfo?id_token='+enc(tok.id_token));
+  if(info.aud!==process.env.GOOGLE_CLIENT_ID)throw new Error('google id_token audience mismatch');
+  if(!['accounts.google.com','https://accounts.google.com'].includes(info.iss))throw new Error('google id_token issuer mismatch');
+  if(+info.exp*1000<Date.now())throw new Error('google id_token expired');
+  if(nonce&&info.nonce!==nonce)throw new Error('google nonce mismatch');
+  if(String(info.email_verified)!=='true'||!info.email)throw new Error('google email is not verified');
+  return{providerId:String(info.sub),email:String(info.email).trim().toLowerCase(),name:info.name||'',avatar:info.picture||''}}
+ if(provider==='github'){
+  const tok=await oauthFetchJson('https://github.com/login/oauth/access_token',{method:'POST',
+   headers:{'content-type':'application/x-www-form-urlencoded'},
+   body:new URLSearchParams({code,client_id:process.env.GITHUB_CLIENT_ID,client_secret:process.env.GITHUB_CLIENT_SECRET,
+    redirect_uri:redirectUri,code_verifier:verifier})});
+  if(!tok.access_token)throw new Error('github returned no access token');
+  const auth={authorization:'Bearer '+tok.access_token,'x-github-api-version':'2022-11-28'};
+  const me=await oauthFetchJson('https://api.github.com/user',{headers:auth});
+  const emails=await oauthFetchJson('https://api.github.com/user/emails',{headers:auth});
+  const primary=(Array.isArray(emails)?emails:[]).find(e=>e.primary&&e.verified)
+   ||(Array.isArray(emails)?emails:[]).find(e=>e.verified);
+  if(!primary||!primary.email)throw new Error('github account has no verified email');
+  return{providerId:String(me.id),email:String(primary.email).trim().toLowerCase(),
+   name:me.name||me.login||'',login:me.login||'',avatar:me.avatar_url||''}}
+ throw new Error('unknown provider')}
+async function oauthLoginUser(req,provider,profile,refCode){
+ const email=profile.email,id=userIdFor(email);
+ let user=await loadUser(id),isNew=false;
+ if(user&&user.disabled)throw new Error('account disabled — contact support');
+ if(!user){
+  isNew=true;
+  user={id,email,phone:'',passHash:null,createdAt:new Date().toISOString(),lastLoginAt:new Date().toISOString(),
+   disabled:false,keyHashes:[],signupIpHash:ipHash(ipOf(req)),signupFp:deviceFp(req),
+   lastIp:ipOf(req),lastIpHash:ipHash(ipOf(req)),lastFp:deviceFp(req),
+   credits:0,creditsEarned:0,freeDaysEarned:0,referralCount:0,rewardsHistory:[]};
+  await ensureReferralCode(user);
+  try{await processReferralSignup(user,refCode,req)}catch(e){console.error('oauth referralSignup',e.message)}}
+ user.oauth=user.oauth||{};
+ user.oauth[provider]={id:profile.providerId,email,login:profile.login||undefined,
+  name:profile.name||undefined,avatar:profile.avatar||undefined,linkedAt:(user.oauth[provider]&&user.oauth[provider].linkedAt)||new Date().toISOString()};
+ if(!user.name&&profile.name)user.name=profile.name;
+ user.lastLoginAt=new Date().toISOString();user.lastIp=ipOf(req);user.lastIpHash=ipHash(ipOf(req));
+ user.lastDevice=uaInfo(req.headers['user-agent']);user.lastFp=deviceFp(req);
+ await saveUser(user);
+ audit(email,isNew?'register-'+provider:'login-'+provider,(isNew?'new buyer account via ':'buyer login via ')+provider);
+ if(isNew)addAlert('new-buyer','New buyer registered via '+provider+': '+email);
+ return user}
+async function oauthRoute(req,res,u,p){
+ const m=p.match(/^\/auth\/(google|github)(\/callback)?$/);
+ if(p==='/api/account/oauth/status')
+  return json(res,200,{google:{configured:oauthConfigured('google'),loginUrl:'/auth/google'},
+   github:{configured:oauthConfigured('github'),loginUrl:'/auth/github'}});
+ if(!m)return null;
+ const provider=m[1],isCallback=!!m[2];
+ if(req.method!=='GET')return json(res,405,{error:'GET only'});
+ if(!oauthConfigured(provider))
+  return oauthFail(res,provider,provider==='google'?'Google login is not set up yet — use email + password':'GitHub login is not set up yet — use email + password');
+ if(!blob)return oauthFail(res,provider,'Account storage not connected — try again later');
+ const redirectUri=oauthRedirectUri(req,provider);
+ if(!isCallback){
+  const state=b64url(bcrypto.randomBytes(24)),nonce=b64url(bcrypto.randomBytes(16));
+  const verifier=b64url(bcrypto.randomBytes(32));
+  const challenge=b64url(bcrypto.createHash('sha256').update(verifier).digest());
+  const payload={provider,state,nonce,verifier,next:safeNextPath(u.searchParams.get('next')),
+   ref:String(u.searchParams.get('ref')||'').trim().toUpperCase().slice(0,16),exp:Date.now()+600000};
+  const cookie='bera_oauth='+encodeURIComponent(oauthStateCookie(payload))+'; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=600';
+  let url;
+  if(provider==='google'){
+   url='https://accounts.google.com/o/oauth2/v2/auth?'+new URLSearchParams({
+    client_id:process.env.GOOGLE_CLIENT_ID,redirect_uri:redirectUri,response_type:'code',
+    scope:'openid email profile',state,nonce,code_challenge:challenge,code_challenge_method:'S256',
+    access_type:'online',prompt:'select_account'})}
+  else{
+   url='https://github.com/login/oauth/authorize?'+new URLSearchParams({
+    client_id:process.env.GITHUB_CLIENT_ID,redirect_uri:redirectUri,scope:'read:user user:email',
+    state,code_challenge:challenge,code_challenge_method:'S256',allow_signup:'true'})}
+  return redirectTo(res,url,[cookie])}
+ // callback
+ const saved=readOauthState(req,provider);
+ if(u.searchParams.get('error'))return oauthFail(res,provider,'Login cancelled — use email + password or try again');
+ if(!saved||!safeEq(u.searchParams.get('state')||'',saved.state))
+  return oauthFail(res,provider,'Login session expired — try again');
+ const code=u.searchParams.get('code');if(!code)return oauthFail(res,provider,'Login failed — no code returned, try again');
+ try{
+  const profile=await oauthProfile(provider,code,saved.verifier,redirectUri,saved.nonce);
+  const user=await oauthLoginUser(req,provider,profile,saved.ref);
+  const clear='bera_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=0';
+  const session='bera_session='+encodeURIComponent(sessionToken(user.id))+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000';
+  return redirectTo(res,safeNextPath(saved.next),[clear,session]);
+ }catch(e){
+  console.error('oauth callback',provider,e.message);
+  return oauthFail(res,provider,/disabled/.test(e.message)?e.message:/verified email/.test(e.message)?'Your '+provider+' email is not verified — verify it there, or use email + password':'Login failed — try again or use email + password')}}
+
+
 async function accountRoute(req,res,u,p){
  if(!p.startsWith('/api/account/'))return null;
  if(p==='/api/account/session'){
@@ -938,7 +1082,7 @@ async function accountRoute(req,res,u,p){
   const fails=(loginFailsUser.get(lockKey)||[]).filter(t=>now-t<900000);
   if(fails.length>=5)return json(res,429,{error:'too many failed logins — wait 15 minutes'});
   const user=await loadUser(userIdFor(email));
-  if(!user||!verifyPassword(b.password||'',user.passHash)){fails.push(now);loginFailsUser.set(lockKey,fails);return json(res,401,{error:'wrong email or password'})}
+  if(!user||!verifyPassword(b.password||'',user.passHash)){fails.push(now);loginFailsUser.set(lockKey,fails);return json(res,401,{error:user&&!user.passHash&&user.oauth?'This account uses Google/GitHub login — use that button, or set a password in your account':'wrong email or password'})}
   if(user.disabled)return json(res,403,{error:'account disabled — contact support'});
   loginFailsUser.delete(lockKey);user.lastLoginAt=new Date().toISOString();user.lastIp=ipOf(req);user.lastIpHash=ipHash(ipOf(req));user.lastDevice=uaInfo(req.headers['user-agent']);user.lastFp=deviceFp(req);await saveUser(user);setSession(res,user.id);
   audit(email,'login','buyer login');
@@ -1051,7 +1195,7 @@ async function accountRoute(req,res,u,p){
    message:'We could not match that M-Pesa code to a stored payment yet'+(paymentsConfigured()?'':' (payments are not configured on the server yet, so automatic verification is limited)')+'. Your request is saved for admin review - do not pay again. We will issue your key once the payment is confirmed.'})}
  if(p==='/api/account/change-password'&&req.method==='POST'){
   const b=await readBody(req);
-  if(!verifyPassword(b.current||'',user.passHash))return json(res,401,{error:'current password wrong'});
+  if(user.passHash&&!verifyPassword(b.current||'',user.passHash))return json(res,401,{error:'current password wrong'});
   if(String(b.next||'').length<8)return json(res,400,{error:'new password must be at least 8 characters'});
   user.passHash=hashPassword(b.next);await saveUser(user);audit(user.email,'change-password','password changed');
   return json(res,200,{changed:true})}
@@ -1451,7 +1595,7 @@ async function servePublic(req,res,file){
 async function handler(req,res){
  const u=new URL(req.url,'http://x');let p=u.pathname;if(u.searchParams.get('__path')){const pp=u.searchParams.get('__path');p=pp==='playground'?'/playground':'/api/'+pp;u.searchParams.delete('__path')}
  secHeaders(res);
- const sensitive=p.startsWith('/api/admin/')||p.startsWith('/api/account/')||p.startsWith('/api/keys/')||p.startsWith('/api/payments/');
+ const sensitive=p.startsWith('/api/admin/')||p.startsWith('/api/account/')||p.startsWith('/auth/')||p.startsWith('/api/keys/')||p.startsWith('/api/payments/');
  if(!sensitive){res.setHeader('access-control-allow-origin','*');res.setHeader('access-control-allow-headers','content-type,range,x-api-key,authorization')}
  if(p.startsWith('/api/movies')||p.startsWith('/api/sports')||p.startsWith('/api/tryit')||p.startsWith('/api/keys')||p.startsWith('/api/payments')||p.startsWith('/api/account')||p.startsWith('/api/admin'))res.__auth=true;
  // CSRF: cookie-authenticated POSTs must come from our own origin when Origin is sent.
@@ -1482,6 +1626,7 @@ async function handler(req,res){
   if(p==='/register'||p==='/login'||p==='/account')return servePublic(req,res,'account.html');
   if(p==='/status')return servePublic(req,res,'status.html');
   if(p==='/api/status')return statusRoute(req,res);
+  if(p.startsWith('/auth/')||p==='/api/account/oauth/status'){const r=await oauthRoute(req,res,u,p);if(r!==null)return r}
   if(p.startsWith('/api/account/')){const r=await accountRoute(req,res,u,p);if(r!==null)return r}
   if(p==='/robots.txt'){res.writeHead(200,{'content-type':'text/plain'});return res.end('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /account\nSitemap: https://beratech.loc.cc/sitemap.xml\n')}
   if(p==='/sitemap.xml'){res.writeHead(200,{'content-type':'application/xml'});return res.end('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['/','/movies','/pricing','/status','/register','/login'].map(x=>'<url><loc>https://beratech.loc.cc'+x+'</loc></url>').join('')+'</urlset>')}
