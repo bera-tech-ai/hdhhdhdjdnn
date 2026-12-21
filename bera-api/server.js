@@ -180,6 +180,34 @@ async function issueOrExtendForUser(user,planId,ref,amount,receipt){
   ...(receipt?{receipt,receiptHash:receiptHash(receipt)}:{})};
  await blobPutJson('orders/'+ref+'.json',order);
  return{rec,order}}
+
+// Verify a pending checkout with PayHero and fulfil it if paid. Used by the
+// status poll and by the PayHero callback, so a payment that completes after
+// the buyer pressed Cancel is still credited to their account (never lost).
+async function verifyAndFulfill(ref){
+ const done=await blobGetJson('orders/'+ref+'.json');
+ if(done&&isRealPaidOrder(done)){const rec=await lookupKey(done.key);
+  return{state:'paid',apiKey:done.key,plan:done.plan,expiresAt:rec?rec.expiresAt:null}}
+ const pend=await blobGetJson('pending/'+ref+'.json');
+ const wasCancelled=!!(pend&&pend.status==='cancelled');
+ if(!payheroConfigured())return{state:wasCancelled?'cancelled':'pending',configured:false,wasCancelled};
+ const r=await fetch('https://backend.payhero.co.ke/api/v2/transaction-status?reference='+enc(ref),{headers:{authorization:payheroAuth()},signal:AbortSignal.timeout(30000)});
+ const d=await r.json().catch(()=>({}));
+ const st=String(d?.status||d?.Status||d?.response?.Status||'').toUpperCase();
+ const paid=st.includes('SUCCESS')||st==='COMPLETED'||(d?.success===true&&st!=='PENDING'&&st!=='QUEUED'&&st!=='');
+ if(paid){
+  const o=orders.get(ref)||pend||{plan:(ref.split('-')[1]||'').toLowerCase(),phone:''};
+  if(!PLANS[o.plan])return{state:'error',error:'paid but plan unknown',payhero:d};
+  const receipt=payheroReceiptOf(d)||o.receipt||null;
+  const {rec}=await fulfillPaidOrder(ref,o,receipt);
+  if(wasCancelled){audit(o.email||o.phone||'buyer','payment-after-cancel','Paid after cancel, key credited ref '+ref);
+   addAlert('payment-after-cancel','Payment completed after cancel and was credited ref '+ref)}
+  return{state:'paid',apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,wasCancelled}}
+ if(/FAIL|CANCEL|DECLIN|REJECT|EXPIRE|ABORT/.test(st)){
+  if(pend&&pend.status==='pending'){pend.status='failed';pend.failedAt=new Date().toISOString();pend.payheroStatus=st;
+   try{await blobPutJson('pending/'+ref+'.json',pend)}catch(e){}}
+  return{state:wasCancelled?'cancelled':'failed',payheroStatus:st.toLowerCase(),wasCancelled}}
+ return{state:wasCancelled?'cancelled':'pending',payheroStatus:st?st.toLowerCase():'pending',wasCancelled}}
 const recoveryAttempts=new Map();
 async function keysRoute(req,res,u,p){
  if(p==='/api/keys/plans')return json(res,200,{plans:Object.values(PLANS),currency:'KES',payment:'M-Pesa via PayHero',paymentsConfigured:payheroConfigured(),keyFormat:'BERA-XXXXXX',movieApiKeyRequired:true,note:'Every /api/movies/* request requires a valid API key. There is no free/no-key movie access.',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX) on every /api/movies/* request',pricing:'https://bera-api.vercel.app/pricing'});
@@ -213,23 +241,38 @@ async function keysRoute(req,res,u,p){
    if(pend&&receipt&&!pend.receipt){pend.receipt=receipt;pend.receiptHash=receiptHash(receipt);await blobPutJson('pending/'+ref+'.json',pend)}
    const ord=await blobGetJson('orders/'+ref+'.json');
    if(ord&&receipt&&!ord.receipt){ord.receipt=receipt;ord.receiptHash=receiptHash(receipt);await blobPutJson('orders/'+ref+'.json',ord)}
-  }catch(e){}}
+  }catch(e){}
+   // Credit the key even if the buyer cancelled the waiting screen:
+   // verification is against PayHero itself, never the callback body alone.
+   try{if(await blobGetJson('pending/'+ref+'.json'))await verifyAndFulfill(ref)}catch(e){}}
   return json(res,200,{received:true,reference:ref})}
+ if(req.method==='POST'&&p==='/api/keys/cancel'){
+  const b=await readBody(req),ref=String(b.reference||'');
+  if(!ref)return json(res,400,{error:'reference required'});
+  const user=await sessionUser(req);
+  if(!user)return json(res,401,{error:'Log in to cancel this checkout'});
+  const done=await blobGetJson('orders/'+ref+'.json');
+  if(done&&isRealPaidOrder(done))return json(res,409,{error:'This payment already completed — your key is on your account',status:'paid',state:'paid'});
+  const pend=await blobGetJson('pending/'+ref+'.json');
+  if(!pend)return json(res,404,{error:'Checkout not found'});
+  if(pend.userId&&pend.userId!==user.id)return json(res,403,{error:'This checkout belongs to another account'});
+  if(!pend.userId)return json(res,403,{error:'This checkout is not attached to an account and cannot be cancelled here'});
+  if(pend.status==='cancelled')return json(res,200,{reference:ref,status:'cancelled',state:'cancelled',message:'Checkout already cancelled. If you already entered your PIN, payment may still complete — recover your key from your account.'});
+  pend.status='cancelled';pend.cancelledAt=new Date().toISOString();pend.cancelledBy=user.id;
+  await blobPutJson('pending/'+ref+'.json',pend);
+  audit(user.email,'checkout-cancel','Cancelled pending checkout ref '+ref);
+  return json(res,200,{reference:ref,status:'cancelled',state:'cancelled',message:'Checkout cancelled. If you already entered your PIN, payment may still complete — recover your key from your account.'})}
  if(p==='/api/keys/status'){
   const ref=u.searchParams.get('reference')||'';if(!ref)return json(res,400,{error:'reference required'});
-  const done=await blobGetJson('orders/'+ref+'.json');
-  if(done&&isRealPaidOrder(done))return json(res,200,{reference:ref,status:'paid',apiKey:done.key,plan:done.plan});
-  if(!payheroConfigured())return json(res,503,{error:'Payments not configured yet'});
-  const r=await fetch('https://backend.payhero.co.ke/api/v2/transaction-status?reference='+enc(ref),{headers:{authorization:payheroAuth()},signal:AbortSignal.timeout(30000)});
-  const d=await r.json().catch(()=>({}));
-  const st=String(d?.status||d?.Status||d?.response?.Status||'').toUpperCase();
-  const paid=st.includes('SUCCESS')||st==='COMPLETED'||d?.success===true&&st!=='PENDING'&&st!=='QUEUED';
-  if(!paid)return json(res,200,{reference:ref,status:st?st.toLowerCase():'pending',payhero:d});
-  const pend=await blobGetJson('pending/'+ref+'.json');const o=orders.get(ref)||pend||{plan:(ref.split('-')[1]||'').toLowerCase(),phone:u.searchParams.get('phone')||''};
-  if(!PLANS[o.plan])return json(res,502,{error:'paid but plan unknown',payhero:d});
-  const receipt=payheroReceiptOf(d)||o.receipt||null;
-  const {rec}=await fulfillPaidOrder(ref,o,receipt);
-  return json(res,200,{reference:ref,status:'paid',apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:effectiveQuota(rec)||'unlimited'})}
+  const v=await verifyAndFulfill(ref);
+  if(v.configured===false&&v.state==='pending')return json(res,503,{error:'Payments not configured yet'});
+  if(v.state==='error')return json(res,502,{error:v.error,payhero:v.payhero});
+  return json(res,200,{reference:ref,status:v.state,state:v.state,payheroStatus:v.payheroStatus||null,
+   wasCancelled:!!v.wasCancelled,
+   ...(v.state==='paid'?{apiKey:v.apiKey,plan:v.plan,expiresAt:v.expiresAt,quotaPerDay:'unlimited',
+     message:v.wasCancelled?'Payment completed after cancel — your key has been credited to your account.':'Paid — your key is ready.'}:{}),
+   ...(v.state==='cancelled'?{message:'Checkout cancelled. If you already entered your PIN, payment may still complete — recover your key from your account.'}:{}),
+   ...(v.state==='failed'?{message:'Payment was not completed (cancelled or declined on the phone). No key was issued — you can try again.'}:{})})}
  if(req.method==='POST'&&p==='/api/keys/admin-issue'){
   if(!process.env.BERA_ADMIN_KEY||req.headers['x-admin-key']!==process.env.BERA_ADMIN_KEY)return json(res,401,{error:'admin key required'});
   const b=await readBody(req),plan=ALL_PLANS[b.plan];

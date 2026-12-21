@@ -29,6 +29,28 @@ a{color:#ffd60a}
 button{border-radius:12px;padding:15px 18px;font-size:15.5px;font-weight:700;letter-spacing:.2px;margin-top:14px}
 button:hover{background:#f6121d}
 .acctline{background:#0b1e2e;border:1px solid #1d3a52;border-radius:14px;padding:16px 18px}
+
+/* payment waiting experience */
+.paypanel{margin-top:18px;background:#07131d;border:1px solid #1d3a52;border-radius:14px;padding:22px;text-align:left}
+.spinner{width:44px;height:44px;border-radius:50%;border:4px solid #1d3a52;border-top-color:#e50914;margin:4px auto 14px;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.paypanel.done .spinner{border-color:#1f7a3d;border-top-color:#1f7a3d;animation:none}
+.paypanel.bad .spinner{border-color:#7a2a24;border-top-color:#e50914;animation:none}
+.paytitle{text-align:center;font-size:19px;font-weight:800;margin:0 0 4px}
+.paysub{text-align:center;color:#9db2c3;margin:0 0 18px;line-height:1.55}
+.steps{list-style:none;margin:0 auto 18px;padding:0;max-width:340px}
+.steps li{display:flex;gap:12px;align-items:flex-start;padding:8px 0;color:#7d93a8;font-size:15px}
+.steps .dot{flex:0 0 22px;width:22px;height:22px;border-radius:50%;border:2px solid #1d3a52;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#7d93a8;background:#0b1e2e}
+.steps li.active{color:#fff;font-weight:700}
+.steps li.active .dot{border-color:#e50914;color:#fff}
+.steps li.done{color:#c4d3df}
+.steps li.done .dot{border-color:#1f7a3d;background:#1f7a3d;color:#fff}
+.payactions{display:flex;gap:10px;flex-wrap:wrap}
+.payactions button{flex:1;min-width:140px;margin-top:0}
+button.ghostbtn{background:transparent;border:1px solid #1d3a52;color:#c4d3df}
+button.ghostbtn:hover{border-color:#e50914;background:transparent;color:#fff}
+.paynote{color:#9db2c3;font-size:13.5px;line-height:1.55;margin:14px 0 0;text-align:center}
+@media(max-width:520px){.payactions button{flex:1 1 100%}}
 </style><style id="authcss">[data-auth]{display:none!important}
 body.auth-out [data-auth="out"].dlink,body.auth-in [data-auth="in"].dlink{display:block!important}
 body.auth-out footer a[data-auth="out"],body.auth-in footer a[data-auth="in"]{display:block!important}
@@ -42,8 +64,8 @@ footer button[data-logout]:hover{color:#ff3b30}</style></head><body><div class="
 <p class="sub acctline" id="accountState">Checking account…</p>
 <p class="sub">Movie API keys — every <code>/api/movies/*</code> request requires a valid key; there is no free/no-key movie access. Pay with M-Pesa, get a short key like <code>BERA-XXXXXX</code> instantly. Both plans are unlimited requests.</p>
 <div class="grid">
-<div class="card hot"><h2>Starter</h2><div class="price">KES 300<small>/month</small></div><ul><li>Unlimited requests</li><li>30 days</li><li>Short key BERA-XXXXXX</li></ul><button onclick="pick('starter')">Get Starter — KES 300/month</button></div>
-<div class="card"><h2>Unlimited</h2><div class="price">KES 1,000<small>/year</small></div><ul><li>Unlimited requests</li><li>365 days</li><li>Short key BERA-XXXXXX</li></ul><button onclick="pick('unlimited')">Get Unlimited — KES 1,000/year</button></div>
+<div class="card hot"><h2>Starter</h2><div class="price">KES 300<small>/month</small></div><ul><li>Unlimited requests</li><li>30 days</li><li>Short key BERA-XXXXXX</li></ul><button class="planBtn" onclick="pick('starter')">Get Starter — KES 300/month</button></div>
+<div class="card"><h2>Unlimited</h2><div class="price">KES 1,000<small>/year</small></div><ul><li>Unlimited requests</li><li>365 days</li><li>Short key BERA-XXXXXX</li></ul><button class="planBtn" onclick="pick('unlimited')">Get Unlimited — KES 1,000/year</button></div>
 </div>
 <div class="buy" id="buy" style="display:none">
 <h2 id="buyTitle">Buy</h2>
@@ -54,6 +76,31 @@ footer button[data-logout]:hover{color:#ff3b30}</style></head><body><div class="
 <label>Renew/upgrade an existing key (optional)</label>
 <input id="renewKey" placeholder="BERA-XXXXXX — payment extends this same key" style="text-transform:uppercase">
 <button id="payBtn" onclick="pay()">Send M-Pesa prompt</button>
+<div class="paypanel" id="payPanel" style="display:none" role="status" aria-live="polite">
+<div class="spinner" id="paySpinner"></div>
+<p class="paytitle" id="payTitle">Sending M-Pesa prompt…</p>
+<p class="paysub" id="paySub">Keep this page open. Do not pay twice.</p>
+<ol class="steps" id="paySteps">
+<li data-step="1"><span class="dot">1</span><span>Sending M-Pesa prompt</span></li>
+<li data-step="2"><span class="dot">2</span><span>Enter PIN on your phone</span></li>
+<li data-step="3"><span class="dot">3</span><span>Confirming payment</span></li>
+<li data-step="4"><span class="dot">4</span><span>Key ready</span></li>
+</ol>
+<div id="payResult" style="text-align:center"></div>
+<div class="payactions" id="payWaitActions">
+<button class="ghostbtn" id="cancelBtn" onclick="cancelPay()">Cancel payment</button>
+</div>
+<div class="payactions" id="payTimeoutActions" style="display:none">
+<button id="checkAgainBtn" onclick="checkAgain()">Check again</button>
+<button class="ghostbtn" onclick="document.getElementById('recover').scrollIntoView({behavior:'smooth'})">Recover key with M-Pesa message</button>
+<button class="ghostbtn" onclick="cancelPay()">Cancel payment</button>
+</div>
+<div class="payactions" id="payDoneActions" style="display:none">
+<button id="tryAgainBtn" onclick="resetPay()">Try again</button>
+<a class="navlink" href="/account" style="flex:1;min-width:140px;text-align:center">Open My account</a>
+</div>
+<p class="paynote">If you already entered your PIN, payment may still complete — recover your key from your account. Do not pay again.</p>
+</div>
 <div id="msg"></div>
 </div>
 <div class="buy" id="recover" style="margin-top:26px"><h2>Already paid? Recover your key</h2>
@@ -85,26 +132,120 @@ $data = json_decode(curl_exec($ch), true);</pre></div>
 </div>
 <script>
 let plan='starter',beraLoggedIn=false;
-function pick(p){if(!beraLoggedIn){location.href='/register?next=%2Fpricing';return}plan=p;if(window.beraTrackEvent)beraTrackEvent('buy_click');document.getElementById('buy').style.display='block';
+function pick(p){if(payPending)return;if(!beraLoggedIn){location.href='/register?next=%2Fpricing';return}plan=p;if(window.beraTrackEvent)beraTrackEvent('buy_click');document.getElementById('buy').style.display='block';
  document.getElementById('buyTitle').textContent='Buy '+(p==='starter'?'Starter — KES 300':'Unlimited — KES 1,000');
  document.getElementById('buy').scrollIntoView({behavior:'smooth'})}
 const msg=t=>document.getElementById('msg').innerHTML=t;
-async function pay(){if(window.beraTrackEvent)beraTrackEvent('buy_attempt');
- const phone=document.getElementById('phone').value.trim(),btn=document.getElementById('payBtn');
- btn.disabled=true;msg('Sending M-Pesa prompt…');
- try{
-  const r=await fetch('/api/keys/buy',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({plan,phone,promo:document.getElementById('promo').value.trim(),key:document.getElementById('renewKey').value.trim().toUpperCase()})});
-  const d=await r.json();
-  if(!r.ok){msg('⚠️ '+(d.error||'Failed'));btn.disabled=false;return}
-  msg('📲 Check your phone, enter M-Pesa PIN. Waiting for payment…');
-  for(let i=0;i<40;i++){
-   await new Promise(s=>setTimeout(s,3000));
-   const s=await (await fetch('/api/keys/status?reference='+encodeURIComponent(d.reference))).json();
-   if(s.status==='paid'){try{localStorage.setItem('beraApiKey',s.apiKey)}catch(_){}msg('✅ Paid! Your API key:\n<span class="key">'+s.apiKey+'</span>\nPlan: '+s.plan+' · Expires: '+String(s.expiresAt).slice(0,10)+'\nSave it now.');btn.disabled=false;return}
+let payPending=false,payRef=null,payToken=0,payStartedAt=0;
+const $id=id=>document.getElementById(id);
+function setStep(n){
+ document.querySelectorAll('#paySteps li').forEach(li=>{
+  const k=+li.dataset.step;
+  li.className=k<n?'done':(k===n?'active':'');
+  li.querySelector('.dot').textContent=k<n?'✓':k;
+ });
+}
+function payUI(title,sub,mode){
+ const panel=$id('payPanel');panel.style.display='block';
+ panel.className='paypanel'+(mode?' '+mode:'');
+ $id('payTitle').textContent=title;$id('paySub').textContent=sub;
+ $id('payWaitActions').style.display=mode?'none':'flex';
+ $id('payTimeoutActions').style.display=mode==='timeout'?'flex':'none';
+ $id('payDoneActions').style.display=(mode==='done'||mode==='bad')?'flex':'none';
+ $id('tryAgainBtn').style.display=mode==='done'?'none':'';
+ if(mode==='timeout')panel.className='paypanel';
+}
+function lockBuy(lock){
+ payPending=lock;
+ $id('payBtn').disabled=lock;
+ document.querySelectorAll('.planBtn').forEach(b=>b.disabled=lock);
+ ['phone','promo','renewKey'].forEach(id=>$id(id).disabled=lock);
+}
+function resetPay(){
+ payToken++;payRef=null;lockBuy(false);
+ $id('payPanel').style.display='none';$id('payResult').innerHTML='';msg('');
+}
+async function pollPayment(token,deadline){
+ while(token===payToken&&Date.now()<deadline){
+  await new Promise(r=>setTimeout(r,3000));
+  if(token!==payToken)return;
+  let s;
+  try{s=await (await fetch('/api/keys/status?reference='+encodeURIComponent(payRef))).json()}
+  catch(e){continue}
+  if(token!==payToken)return;
+  if(s.state==='paid'||s.status==='paid'){
+   setStep(5);lockBuy(false);
+   try{localStorage.setItem('beraApiKey',s.apiKey)}catch(_){}
+   $id('payResult').innerHTML='<span class="key">'+s.apiKey+'</span><br>Plan: '+s.plan+' · Expires: '+String(s.expiresAt||'').slice(0,10)+'<br>Save it now — it is also in My account.';
+   payUI('Payment confirmed — key ready',s.message||'Your API key is active.','done');
+   return;
   }
-  msg('Still waiting. Reference: '+d.reference+' — check /api/keys/status?reference='+d.reference);
- }catch(e){msg('⚠️ '+e.message)}
+  if(s.state==='failed'||s.status==='failed'){
+   lockBuy(false);
+   payUI('Payment not completed',s.message||'The M-Pesa prompt was cancelled or declined. No key was issued.','bad');
+   return;
+  }
+  if(s.state==='cancelled'||s.status==='cancelled'){
+   lockBuy(false);
+   payUI('Payment cancelled',s.message||'Checkout cancelled.','bad');
+   return;
+  }
+  setStep(3);
+  $id('payTitle').textContent='Confirming payment…';
+  $id('paySub').textContent='Waiting for M-Pesa confirmation. Keep this page open — do not pay twice.';
+ }
+ if(token===payToken&&payPending){
+  payUI('Payment not confirmed yet','We have not received confirmation yet. If you entered your PIN, do not pay again — check again, or recover your key with your M-Pesa message.','timeout');
+  setStep(3);
+ }
+}
+async function pay(){
+ if(payPending)return;
+ if(window.beraTrackEvent)beraTrackEvent('buy_attempt');
+ const phone=$id('phone').value.trim();
+ const token=++payToken;
+ lockBuy(true);msg('');$id('payResult').innerHTML='';
+ setStep(1);
+ payUI('Sending M-Pesa prompt…','Sending the prompt to '+phone+'. Keep this page open.');
+ $id('payPanel').scrollIntoView({behavior:'smooth',block:'center'});
+ try{
+  const r=await fetch('/api/keys/buy',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({plan,phone,promo:$id('promo').value.trim(),key:$id('renewKey').value.trim().toUpperCase()})});
+  const d=await r.json().catch(()=>({}));
+  if(token!==payToken)return;
+  if(!r.ok){lockBuy(false);payUI('Could not send M-Pesa prompt',d.error||'Payment failed to start. Please try again.','bad');return}
+  payRef=d.reference;payStartedAt=Date.now();
+  setStep(2);
+  payUI('Enter PIN on your phone','Check '+phone+' and enter your M-Pesa PIN to pay KES '+d.amount+'. Waiting for payment…');
+  pollPayment(token,Date.now()+120000);
+ }catch(e){
+  if(token!==payToken)return;
+  lockBuy(false);payUI('Could not send M-Pesa prompt',e.message,'bad');
+ }
+}
+async function cancelPay(){
+ if(!payRef){resetPay();return}
+ const btn=$id('cancelBtn');btn.disabled=true;
+ try{
+  const r=await fetch('/api/keys/cancel',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({reference:payRef})});
+  const d=await r.json().catch(()=>({}));
+  if(r.status===409){ // already paid — show the key instead
+   const token=++payToken;payUI('Confirming payment…','This payment already completed. Fetching your key…');setStep(3);
+   pollPayment(token,Date.now()+30000);btn.disabled=false;return;
+  }
+  if(!r.ok)throw new Error(d.error||'Cancel failed');
+  payToken++;lockBuy(false);
+  payUI('Payment cancelled',d.message||'Checkout cancelled. If you already entered your PIN, payment may still complete — recover your key from your account.','bad');
+ }catch(e){
+  payUI('Cancel did not go through',e.message+' — you can wait for confirmation or check again.','timeout');
+ }
  btn.disabled=false;
+}
+function checkAgain(){
+ if(!payRef)return;
+ const token=++payToken;
+ payUI('Confirming payment…','Checking with M-Pesa again. Do not pay twice.');
+ setStep(3);
+ pollPayment(token,Date.now()+60000);
 }
 async function recoverKey(){
  const btn=document.getElementById('recoverBtn'),out=document.getElementById('recoverOut');

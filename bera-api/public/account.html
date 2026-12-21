@@ -16,9 +16,10 @@ input:focus{border-color:#ff3b30}
 .mono{font-family:ui-monospace,Menlo,monospace;color:#e8d44d;word-break:break-all}
 .msg{white-space:pre-wrap;color:#c4d3df;margin-top:14px;line-height:1.6}.err{color:#ff6b61}
 .pill{border:1px solid #26355c;border-radius:999px;padding:4px 12px;font-size:13px}
+.topbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.topbar .sp{flex:1}.topbar a.pill{color:#c4d3df}
 table{width:100%;border-collapse:collapse}td,th{padding:9px 6px;border-bottom:1px solid #16203a;text-align:left;font-size:14px}
 </style></head><body><div class="wrap">
-<a class="wordmark" href="/">BERA <b>API</b></a>
+<div class="topbar"><a class="wordmark" href="/">BERA <b>API</b></a><span class="sp"></span><a class="pill" href="/">Home</a><a class="pill" href="/pricing">Pricing</a><a class="pill" href="/movies">Movies</a></div>
 <div id="authView" style="display:none">
 <h1 id="authTitle">Log in</h1>
 <p class="sub" id="authSub"></p>
@@ -131,6 +132,7 @@ $('ipBtn').onclick=async()=>{try{
  }catch(e){$('ipMsg').innerHTML='<span class="err">'+e.message+'</span>'}};
 $('pwBtn').onclick=async()=>{try{await api('/api/account/change-password',{method:'POST',body:JSON.stringify({current:$('curPw').value,next:$('newPw').value})});
  $('pwMsg').textContent='✅ Password changed'}catch(e){$('pwMsg').innerHTML='<span class="err">'+e.message+'</span>'}};
+showAuth();
 loadMe();
 </script>
 <script>
