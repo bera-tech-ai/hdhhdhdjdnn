@@ -154,9 +154,12 @@ async function migrateBlobToPg(){if(!dbUrl()||!blob)return;
  }while(cursor);
  console.error('blobMigrate ok',ok,'fail',fail);
  await blobPutJson('meta/blob-migrated.json',{done:fail===0,ok,fail,at:new Date().toISOString()})}
-async function storageStatus(){let pgOk=false;
+async function storageStatus(){let pgOk=false,blobOk=false;
  if(dbUrl()){try{await pgInit();await pg().query('SELECT 1 FROM bera_kv LIMIT 1');pgOk=true}catch(e){console.error('pgStatus',e.message)}}
- return{provider:dbUrl()?'postgres':'blob',postgres:{configured:!!dbUrl(),ok:pgOk},blobConfigured:!!blob,ok:dbUrl()?pgOk:!!blob}}
+ else if(blob){try{const l=await blob.list({prefix:'keys/',limit:1,token:blobToken()});
+   if(l.blobs[0]){const g=await blobGetJsonRaw(l.blobs[0].pathname);if(!g)throw new Error('blob get empty')}blobOk=true}catch(e){console.error('blobStatus',e.message)}}
+ return{provider:dbUrl()?'postgres':'blob',postgres:{configured:!!dbUrl(),ok:pgOk},blobConfigured:!!blob,blobOk,ok:dbUrl()?pgOk:blobOk,
+  ...(dbUrl()?{}:{note:'Set DATABASE_URL (Postgres) in Vercel bera-api Production to move keys off Blob'})}}
 
 async function issueKey(plan,phone,ref,opts={}){
  for(let i=0;i<5;i++){const key=opts.key||newKey(),h=keyHash(key);
