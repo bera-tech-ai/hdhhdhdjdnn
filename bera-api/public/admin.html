@@ -412,6 +412,9 @@ th{white-space:nowrap}
 <div class="row"><input id="secEmail" type="email" placeholder="Admin email" autocomplete="email" style="flex:1">
 <input id="secEmailPw" type="password" placeholder="Current password" autocomplete="current-password">
 <button id="secEmailBtn" class="ghost">Save email</button></div>
+<h3 style="margin:16px 0 6px">Test Gmail sending</h3>
+<p class="muted">Sends a test email to the admin email above and shows the exact Gmail error if login fails.</p>
+<div class="row"><button id="secTestBtn" class="ghost">Send test email</button></div>
 <p class="muted" id="secMsg"></p></section>
 <section class="card" data-view="settings"><h2>Export CSV</h2><p class="muted">Admin-only. Keys are masked; no passwords or password hashes.</p>
 <div class="row"><a href="/api/admin/export?type=keys"><button class="ghost">Keys CSV</button></a>
@@ -888,13 +891,20 @@ $('issueBtn').onclick=async()=>{try{const d=await api('/api/admin/keys/issue',{m
  catch(e){$('issueMsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}};
 $('keySearch').oninput=renderKeys;if($('keySort'))$('keySort').onchange=renderKeys;
 async function loadSecurity(){try{const d=await api('/api/admin/security');
- $('secInfo').innerHTML='Reset email: <b>'+esc(d.email||'not set')+'</b> · Email sending: <b>'+(d.emailConfigured?'Gmail configured':'NOT configured — add GMAIL_USER + GMAIL_APP_PASSWORD in Vercel env')+'</b> · Password source: '+esc(d.passwordSource)+(d.updatedAt?' · updated '+esc(String(d.updatedAt).slice(0,10)):'');
+ const g=d.gmail||{};$('secInfo').innerHTML='Reset email: <b>'+esc(d.email||'not set')+'</b> · Email sending: <b>'+(d.emailConfigured?'Gmail configured':'NOT configured — add GMAIL_USER + GMAIL_APP_PASSWORD in Vercel env')+'</b>'+(g.configured?' · Sender: <b>'+esc(g.userMasked||'')+'</b> · App password: <b>'+g.appPasswordLength+' chars'+(g.appPasswordLengthOk?' ✓':' — must be 16 ✗')+'</b>':'')+' · Password source: '+esc(d.passwordSource)+(d.updatedAt?' · updated '+esc(String(d.updatedAt).slice(0,10)):'');
  }catch(e){}}
 const _showDash=showDash;showDash=async()=>{await _showDash();loadSecurity()};
 $('secPwBtn').onclick=async()=>{try{const d=await api('/api/admin/change-password',{method:'POST',body:JSON.stringify({current:$('secCur').value,next:$('secNext').value})});
  $('secMsg').textContent=d.message;$('secCur').value='';$('secNext').value='';loadSecurity()}catch(e){$('secMsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}};
 $('secEmailBtn').onclick=async()=>{try{const d=await api('/api/admin/security/email',{method:'POST',body:JSON.stringify({email:$('secEmail').value.trim(),current:$('secEmailPw').value})});
  $('secMsg').textContent=d.message;$('secEmailPw').value='';loadSecurity()}catch(e){$('secMsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}};
+$('secTestBtn').onclick=async()=>{$('secTestBtn').disabled=true;$('secMsg').textContent='Sending test email…';
+ try{const r=await fetch('/api/admin/security/email-test',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});
+  const d=await r.json().catch(()=>({}));
+  if(d.sent)$('secMsg').textContent=d.message;
+  else $('secMsg').innerHTML='<span class="err">'+esc((d.error||'Test failed')+(d.hint?' '+d.hint:''))+'</span>'}
+ catch(e){$('secMsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}
+ $('secTestBtn').disabled=false};
 $('forgotLink').onclick=e=>{e.preventDefault();$('forgotForm').style.display='block'};
 $('forgotBtn').onclick=async()=>{try{const d=await api('/api/admin/forgot-password',{method:'POST',body:'{}'});
  $('forgotMsg').textContent=d.message}catch(e){$('forgotMsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}};

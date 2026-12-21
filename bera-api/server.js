@@ -617,12 +617,20 @@ async function isAdmin(req){
 function maskEmailFull(e){const m=String(e||'').match(/^([^@]{1,2})[^@]*(@.+)$/);return m?m[1]+'•••'+m[2]:(e?'•••':null)}
 function adminEmail(auth){return (auth&&auth.email)||process.env.ADMIN_EMAIL||process.env.BERA_ADMIN_EMAIL||''}
 // ---- Email via Gmail SMTP (free; app password, 2FA required; ~500/day) ----
-function gmailConfigured(){return !!(process.env.GMAIL_USER&&process.env.GMAIL_APP_PASSWORD)}
+function cleanEnv(v){let x=String(v||'').trim();if(x.length>1&&((x[0]==='"'&&x.endsWith('"'))||(x[0]==="'"&&x.endsWith("'"))))x=x.slice(1,-1).trim();return x}
+function gmailCreds(){const rawUser=String(process.env.GMAIL_USER||''),rawPass=String(process.env.GMAIL_APP_PASSWORD||'');
+ const user=cleanEnv(rawUser).toLowerCase(),pass=cleanEnv(rawPass).replace(/\s+/g,'');
+ return{user,pass,userQuoted:cleanEnv(rawUser)!==rawUser.trim(),passQuoted:cleanEnv(rawPass)!==rawPass.trim(),passHadSpaces:/\s/.test(cleanEnv(rawPass))}}
+function gmailDiag(){const c=gmailCreds();return{configured:!!(c.user&&c.pass),userMasked:c.user?maskEmailFull(c.user):null,
+ userDomain:c.user.includes('@')?c.user.split('@').pop():null,userLooksLikeEmail:/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.user),
+ appPasswordLength:c.pass.length,appPasswordLengthOk:c.pass.length===16,passHadSpaces:c.passHadSpaces,
+ quotedValuesRemoved:c.userQuoted||c.passQuoted}}
+function gmailConfigured(){const c=gmailCreds();return !!(c.user&&c.pass)}
 function emailConfigured(){return gmailConfigured()}
 async function sendEmail(to,subject,text){
  if(!gmailConfigured())throw new Error('email not configured');
  const net=require('net'),tls=require('tls');
- const user=process.env.GMAIL_USER.trim(),pass=process.env.GMAIL_APP_PASSWORD.replace(/\s+/g,'');
+ const{user,pass}=gmailCreds();
  const fromName=process.env.EMAIL_FROM_NAME||'Bera API';
  const msg=['From: '+fromName+' <'+user+'>','To: '+to,'Subject: '+subject,
   'MIME-Version: 1.0','Content-Type: text/plain; charset=utf-8','',
@@ -646,7 +654,7 @@ async function sendEmail(to,subject,text){
      else if(stage===3){if(code!==250)return finish(new Error('SMTP EHLO2 '+code));stage=4;send('AUTH LOGIN')}
      else if(stage===4){if(code!==334)return finish(new Error('SMTP AUTH '+code));stage=5;send(Buffer.from(user).toString('base64'))}
      else if(stage===5){if(code!==334)return finish(new Error('SMTP user '+code));stage=6;send(Buffer.from(pass).toString('base64'))}
-     else if(stage===6){if(code!==235)return finish(new Error('Gmail login failed — check GMAIL_USER and the 16-character app password'));stage=7;send('MAIL FROM:<'+user+'>')}
+     else if(stage===6){if(code!==235)return finish(new Error('Gmail login failed ('+line.slice(0,160)+') — GMAIL_USER must be the same Google account that created the 16-character app password'));stage=7;send('MAIL FROM:<'+user+'>')}
      else if(stage===7){if(code!==250)return finish(new Error('SMTP MAIL '+code));stage=8;send('RCPT TO:<'+to+'>')}
      else if(stage===8){if(code!==250&&code!==251)return finish(new Error('SMTP RCPT '+code));stage=9;send('DATA')}
      else if(stage===9){if(code!==354)return finish(new Error('SMTP DATA '+code));stage=10;
@@ -1474,9 +1482,19 @@ async function adminRoute(req,res,u,p){
  if(p==='/api/admin/security'&&req.method==='GET'){
   const auth=await loadAdminAuth(true);
   return ajson(res,200,{email:maskEmailFull(adminEmail(auth)),emailSet:!!adminEmail(auth),
-   emailConfigured:emailConfigured(),gmailConfigured:gmailConfigured(),
+   emailConfigured:emailConfigured(),gmailConfigured:gmailConfigured(),gmail:gmailDiag(),
    passwordSource:auth.passHash?'custom (changed in panel)':'BERA_ADMIN_PASSWORD env',
    updatedAt:auth.updatedAt||null})}
+ if(p==='/api/admin/security/email-test'&&req.method==='POST'){
+  const auth=await loadAdminAuth(true),to=adminEmail(auth),diag=gmailDiag();
+  if(!diag.configured)return ajson(res,503,{sent:false,gmail:diag,error:'GMAIL_USER / GMAIL_APP_PASSWORD not set in Vercel Production env'});
+  if(!to)return ajson(res,400,{sent:false,gmail:diag,error:'Admin email not set — save it above or set ADMIN_EMAIL'});
+  try{await sendEmail(to,'Bera API email test ✅','Hello,\n\nGmail sending from Bera API works. Gift keys and password-reset emails will be delivered.\n\nBera API — beratech.loc.cc');
+   audit('admin','email-test','test email sent to '+maskEmailFull(to));
+   return ajson(res,200,{sent:true,to:maskEmailFull(to),gmail:diag,message:'Test email sent to '+maskEmailFull(to)+' — check inbox/spam.'})}
+  catch(e){audit('admin','email-test-failed',String(e.message||e).slice(0,160));
+   return ajson(res,502,{sent:false,to:maskEmailFull(to),gmail:diag,error:String(e.message||e).slice(0,220),
+    hint:diag.appPasswordLengthOk?'Length is 16, so the app password value/account mismatch or it was revoked — create a NEW app password on the same account as GMAIL_USER and replace GMAIL_APP_PASSWORD in Vercel, then redeploy.':'App password is '+diag.appPasswordLength+' characters after removing spaces/quotes, not 16 — replace GMAIL_APP_PASSWORD with the 16-character app password (not the normal Google password), then redeploy.'})}}
  if(p==='/api/admin/change-password'&&req.method==='POST'){
   const b=await readBody(req),auth=await loadAdminAuth(true);
   if(!verifyAdminPassword(b.current||'',auth))return ajson(res,401,{error:'current password wrong'});
