@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/terms",
+      "destination": "/terms.html"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/privacy.html"
+    },
+    {
       "source": "/icon-512.png",
       "destination": "/api/icon-512.png"
     },

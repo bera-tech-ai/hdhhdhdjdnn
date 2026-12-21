@@ -278,7 +278,14 @@ th{white-space:nowrap}
 <h2>Admin login</h2><p class="muted">Control keys, usage, payments and fraud for Bera API.</p>
 <div class="row"><input id="pw" type="password" placeholder="Admin password" autocomplete="current-password" style="flex:1"><button id="loginBtn">Log in</button></div>
 <p id="loginMsg" class="err"></p>
-<p class="muted" style="font-size:13px">Password is the <span class="mono">BERA_ADMIN_PASSWORD</span> set in Vercel env for project bera-api.</p>
+<div id="forgotBox">
+<p class="muted" style="font-size:13px"><a href="#" id="forgotLink">Forgot password?</a> A one-time reset link is emailed to the admin email.</p>
+<div id="forgotForm" style="display:none"><button id="forgotBtn" class="ghost">Email me a reset link</button>
+<p id="forgotMsg" class="muted"></p></div></div>
+<div id="resetBox" style="display:none">
+<p class="muted">Set a new admin password (at least 10 characters). All admin sessions will be logged out.</p>
+<div class="row"><input id="resetPw" type="password" placeholder="New admin password" autocomplete="new-password" style="flex:1"><button id="resetBtn">Set new password</button></div>
+<p id="resetMsg" class="muted"></p></div>
 </section>
 <div id="dash" style="display:none"><div class="adminlayout">
 <nav class="sidenav" id="sidenav" aria-label="Admin sections">
@@ -386,6 +393,18 @@ th{white-space:nowrap}
 <section class="card" data-view="audit"><div class="row" style="justify-content:space-between"><h2>Audit log</h2><span class="row"><a href="/api/admin/export?type=audit"><button class="ghost small">Export CSV</button></a><button class="ghost small" onclick="auditClear()">Clear audit log</button></span></div><p class="muted" id="auditMsg"></p><div class="scroll"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Detail</th></tr></thead><tbody id="audit"></tbody></table></div></section>
 <section class="card" data-view="settings"><h2>System status</h2><div class="health" id="health2"></div>
 <p class="muted">Payments provider and configuration are shown from live checks. Secrets are never shown here.</p></section>
+<section class="card" data-view="settings"><h2>Admin security</h2>
+<p class="muted" id="secInfo">Loading…</p>
+<h3 style="margin:14px 0 6px">Change admin password</h3>
+<div class="row"><input id="secCur" type="password" placeholder="Current password" autocomplete="current-password">
+<input id="secNext" type="password" placeholder="New password (10+ characters)" autocomplete="new-password">
+<button id="secPwBtn">Change password</button></div>
+<h3 style="margin:16px 0 6px">Password-reset email</h3>
+<p class="muted">Reset links are sent from Gmail (free) to this email. Current password required to change it.</p>
+<div class="row"><input id="secEmail" type="email" placeholder="Admin email" autocomplete="email" style="flex:1">
+<input id="secEmailPw" type="password" placeholder="Current password" autocomplete="current-password">
+<button id="secEmailBtn" class="ghost">Save email</button></div>
+<p class="muted" id="secMsg"></p></section>
 <section class="card" data-view="settings"><h2>Export CSV</h2><p class="muted">Admin-only. Keys are masked; no passwords or password hashes.</p>
 <div class="row"><a href="/api/admin/export?type=keys"><button class="ghost">Keys CSV</button></a>
 <a href="/api/admin/export?type=users"><button class="ghost">Users CSV</button></a>
@@ -790,5 +809,20 @@ $('issueBtn').onclick=async()=>{try{const d=await api('/api/admin/keys/issue',{m
  $('issueMsg').innerHTML='New key: <span class="mono">'+esc(d.apiKey)+'</span> ('+esc(d.plan)+', expires '+esc(String(d.expiresAt).slice(0,10))+')';loadAll()}
  catch(e){$('issueMsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}};
 $('keySearch').oninput=renderKeys;if($('keySort'))$('keySort').onchange=renderKeys;
+async function loadSecurity(){try{const d=await api('/api/admin/security');
+ $('secInfo').innerHTML='Reset email: <b>'+esc(d.email||'not set')+'</b> · Email sending: <b>'+(d.emailConfigured?'Gmail configured':'NOT configured — add GMAIL_USER + GMAIL_APP_PASSWORD in Vercel env')+'</b> · Password source: '+esc(d.passwordSource)+(d.updatedAt?' · updated '+esc(String(d.updatedAt).slice(0,10)):'');
+ }catch(e){}}
+const _showDash=showDash;showDash=async()=>{await _showDash();loadSecurity()};
+$('secPwBtn').onclick=async()=>{try{const d=await api('/api/admin/change-password',{method:'POST',body:JSON.stringify({current:$('secCur').value,next:$('secNext').value})});
+ $('secMsg').textContent=d.message;$('secCur').value='';$('secNext').value='';loadSecurity()}catch(e){$('secMsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}};
+$('secEmailBtn').onclick=async()=>{try{const d=await api('/api/admin/security/email',{method:'POST',body:JSON.stringify({email:$('secEmail').value.trim(),current:$('secEmailPw').value})});
+ $('secMsg').textContent=d.message;$('secEmailPw').value='';loadSecurity()}catch(e){$('secMsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}};
+$('forgotLink').onclick=e=>{e.preventDefault();$('forgotForm').style.display='block'};
+$('forgotBtn').onclick=async()=>{try{const d=await api('/api/admin/forgot-password',{method:'POST',body:'{}'});
+ $('forgotMsg').textContent=d.message}catch(e){$('forgotMsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}};
+const resetToken=new URLSearchParams(location.search).get('reset');
+if(resetToken){$('resetBox').style.display='block';$('forgotBox').style.display='none'}
+$('resetBtn').onclick=async()=>{try{const d=await api('/api/admin/reset-password',{method:'POST',body:JSON.stringify({token:resetToken,next:$('resetPw').value})});
+ $('resetMsg').textContent=d.message;history.replaceState(null,'','/admin')}catch(e){$('resetMsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}};
 api('/api/admin/me').then(showDash).catch(()=>{});
 </script></body></html>

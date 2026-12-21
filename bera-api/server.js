@@ -456,13 +456,13 @@ async function keysRoute(req,res,u,p){
    ...(v.state==='cancelled'?{message:'Checkout cancelled. If you already entered your PIN, payment may still complete — recover your key from your account.'}:{}),
    ...(v.state==='failed'?{message:'Payment was not completed (cancelled or declined on the phone). No key was issued — you can try again.'}:{})})}
  if(req.method==='POST'&&p==='/api/keys/admin-issue'){
-  if(!isAdmin(req))return json(res,401,{error:'admin key required'});
+  if(!(await isAdmin(req)))return json(res,401,{error:'admin key required'});
   const b=await readBody(req),plan=ALL_PLANS[b.plan];
   if(!plan)return json(res,400,{error:'plan must be starter, unlimited or test'});
   const rec=await issueKey(plan.id,normPhone(b.phone)||b.phone||'',(plan.id==='test'?'TEST-':'MANUAL-')+Date.now().toString(36).toUpperCase());
   return json(res,200,{apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:effectiveQuota(rec)||'unlimited'})}
  if(p==='/api/keys/admin-debug'){
-  if(!isAdmin(req))return json(res,401,{error:'admin key required'});
+  if(!(await isAdmin(req)))return json(res,401,{error:'admin key required'});
   let count=0;try{const l=await blob.list({prefix:'keys/'});count=l.blobs.length}catch(e){}
   return json(res,200,{blob:!!blob,keyRecords:count})}
  if(p==='/api/keys/usage'){
@@ -519,12 +519,80 @@ async function movieGate(req,res,u){
 function ajson(res,code,obj){secHeaders(res);const b=JSON.stringify({provider:'BERA TECH',creator:'Bruce Bera',success:code<400,...obj},null,2);res.writeHead(code,{'content-type':'application/json','cache-control':'no-store'});res.end(b)}
 function adminSecret(){return process.env.BERA_ADMIN_PASSWORD||process.env.BERA_ADMIN_KEY||''}
 function safeEq(a,b){const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&bcrypto.timingSafeEqual(x,y)}
-function adminToken(){const exp=Date.now()+12*3600e3;const sig=bcrypto.createHmac('sha256',adminSecret()).update(String(exp)).digest('hex');return exp+'.'+sig}
-function isAdmin(req){
- const hdr=req.headers['x-admin-key'];if(adminSecret()&&hdr&&safeEq(hdr,adminSecret()))return true;
- const m=String(req.headers.cookie||'').match(/bera_admin=([^;]+)/);if(!m||!adminSecret())return false;
+// Admin password can be changed in-panel: scrypt hash override in private Blob
+// (admin/auth.json). Env BERA_ADMIN_PASSWORD stays the bootstrap/fallback until
+// a custom password is set. tokenVersion bump invalidates all admin sessions.
+let adminAuthCache=null,adminAuthCacheAt=0;
+async function loadAdminAuth(force){
+ if(!force&&adminAuthCache&&Date.now()-adminAuthCacheAt<15000)return adminAuthCache;
+ const saved=blob?await blobGetJson('admin/auth.json'):null;
+ adminAuthCache=saved&&typeof saved==='object'?saved:(adminAuthCache||{});
+ adminAuthCacheAt=Date.now();return adminAuthCache}
+async function saveAdminAuth(a){adminAuthCache=a;adminAuthCacheAt=Date.now();
+ if(blob)await blobPutJson('admin/auth.json',a)}
+function adminSigningKey(auth){return (adminSecret()||'bera-admin')+'|v'+((auth&&auth.tokenVersion)||0)}
+function adminToken(auth){const exp=Date.now()+12*3600e3;const sig=bcrypto.createHmac('sha256',adminSigningKey(auth)).update(String(exp)).digest('hex');return exp+'.'+sig}
+function verifyAdminPassword(pw,auth){
+ if(auth&&auth.passHash)return verifyPassword(pw,auth.passHash);
+ return !!adminSecret()&&safeEq(pw||'',adminSecret())}
+async function isAdmin(req){
+ const auth=await loadAdminAuth();
+ const hdr=req.headers['x-admin-key'];
+ if(hdr&&(verifyAdminPassword(hdr,auth)||(adminSecret()&&safeEq(hdr,adminSecret()))))return true;
+ const m=String(req.headers.cookie||'').match(/bera_admin=([^;]+)/);if(!m)return false;
+ if(!adminSecret()&&!(auth&&auth.passHash))return false;
  const [exp,sig]=decodeURIComponent(m[1]).split('.');if(!exp||Date.now()>+exp)return false;
- return safeEq(sig,bcrypto.createHmac('sha256',adminSecret()).update(String(exp)).digest('hex'))}
+ return safeEq(sig,bcrypto.createHmac('sha256',adminSigningKey(auth)).update(String(exp)).digest('hex'))}
+function maskEmailFull(e){const m=String(e||'').match(/^([^@]{1,2})[^@]*(@.+)$/);return m?m[1]+'•••'+m[2]:(e?'•••':null)}
+function adminEmail(auth){return (auth&&auth.email)||process.env.ADMIN_EMAIL||process.env.BERA_ADMIN_EMAIL||''}
+// ---- Email via Gmail SMTP (free; app password, 2FA required; ~500/day) ----
+function gmailConfigured(){return !!(process.env.GMAIL_USER&&process.env.GMAIL_APP_PASSWORD)}
+function emailConfigured(){return gmailConfigured()}
+async function sendEmail(to,subject,text){
+ if(!gmailConfigured())throw new Error('email not configured');
+ const net=require('net'),tls=require('tls');
+ const user=process.env.GMAIL_USER.trim(),pass=process.env.GMAIL_APP_PASSWORD.replace(/\s+/g,'');
+ const fromName=process.env.EMAIL_FROM_NAME||'Bera API';
+ const msg=['From: '+fromName+' <'+user+'>','To: '+to,'Subject: '+subject,
+  'MIME-Version: 1.0','Content-Type: text/plain; charset=utf-8','',
+  text.replace(/\n/g,'\r\n')].join('\r\n');
+ return await new Promise((resolve,reject)=>{
+  let sock=net.connect(587,'smtp.gmail.com'),buf='',stage=0,done=false;
+  const timer=setTimeout(()=>finish(new Error('SMTP timeout')),20000);
+  function finish(err){if(done)return;done=true;clearTimeout(timer);try{sock.destroy()}catch(e){}err?reject(err):resolve(true)}
+  function send(line){sock.write(line+'\r\n')}
+  function onData(d){buf+=d.toString();
+   let i;while((i=buf.indexOf('\r\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+2);
+    if(/^\d{3}-/.test(line))continue;
+    const code=+line.slice(0,3);
+    try{
+     if(stage===0){if(code!==220)return finish(new Error('SMTP greeting '+code));stage=1;send('EHLO beratech.loc.cc')}
+     else if(stage===1){if(code!==250)return finish(new Error('SMTP EHLO '+code));stage=2;send('STARTTLS')}
+     else if(stage===2){if(code!==220)return finish(new Error('SMTP STARTTLS '+code));stage=3;
+      sock.removeListener('data',onData);
+      sock=tls.connect({socket:sock,servername:'smtp.gmail.com'},()=>{sock.on('data',onData);send('EHLO beratech.loc.cc')});
+      sock.on('error',finish)}
+     else if(stage===3){if(code!==250)return finish(new Error('SMTP EHLO2 '+code));stage=4;send('AUTH LOGIN')}
+     else if(stage===4){if(code!==334)return finish(new Error('SMTP AUTH '+code));stage=5;send(Buffer.from(user).toString('base64'))}
+     else if(stage===5){if(code!==334)return finish(new Error('SMTP user '+code));stage=6;send(Buffer.from(pass).toString('base64'))}
+     else if(stage===6){if(code!==235)return finish(new Error('Gmail login failed — check GMAIL_USER and the 16-character app password'));stage=7;send('MAIL FROM:<'+user+'>')}
+     else if(stage===7){if(code!==250)return finish(new Error('SMTP MAIL '+code));stage=8;send('RCPT TO:<'+to+'>')}
+     else if(stage===8){if(code!==250&&code!==251)return finish(new Error('SMTP RCPT '+code));stage=9;send('DATA')}
+     else if(stage===9){if(code!==354)return finish(new Error('SMTP DATA '+code));stage=10;
+      sock.write(msg.replace(/^\./gm,'..')+'\r\n.\r\n')}
+     else if(stage===10){if(code!==250)return finish(new Error('SMTP send '+code));stage=11;send('QUIT');finish(null)}
+    }catch(e){finish(e)}}}
+  sock.on('data',onData);sock.on('error',finish);
+ })}
+function resetTokenHash(t){return bcrypto.createHash('sha256').update(String(t)).digest('hex')}
+function newResetToken(){return bcrypto.randomBytes(32).toString('base64url')}
+const forgotHits=new Map();
+async function sendResetEmail(to,link,kind){
+ const label=kind==='admin'?'admin':'account';
+ await sendEmail(to,'Reset your Bera API '+label+' password',
+  'Hello,\n\nA password reset was requested for your Bera API '+label+'.\n\n'+
+  'Set a new password here (link works once, expires in 30 minutes):\n'+link+'\n\n'+
+  'If you did not request this, ignore this email — your password stays unchanged.\n\nBera API — beratech.loc.cc')}
 const reqLog=[],fraudEvents=[],loginFails=new Map(),burst=new Map(),keyIps=new Map(),invalidByIp=new Map();
 let statsCache=null,statsDirty=0,statsFlushAt=0;
 function ipOf(req){return String(req.headers['x-vercel-forwarded-for']||req.headers['x-real-ip']||req.headers['x-forwarded-for']||req.socket?.remoteAddress||'anon').split(',')[0].trim()}
@@ -727,15 +795,15 @@ function verifyPassword(pw,stored){try{const[salt,h]=String(stored).split(':');c
 function userIdFor(email){return bcrypto.createHash('sha256').update(String(email).trim().toLowerCase()).digest('hex').slice(0,24)}
 async function loadUser(id){return id?await blobGetJson('users/'+id+'.json'):null}
 async function saveUser(u){await blobPutJson('users/'+u.id+'.json',u)}
-function sessionToken(userId){const exp=Date.now()+30*864e5;const sig=bcrypto.createHmac('sha256',sessionSecret()).update(userId+'.'+exp).digest('hex');return userId+'.'+exp+'.'+sig}
-function setSession(res,userId){res.setHeader('set-cookie','bera_session='+encodeURIComponent(sessionToken(userId))+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000')}
+function sessionSig(userId,exp,ver){return bcrypto.createHmac('sha256',sessionSecret()).update(userId+'.'+exp+(ver?'.v'+ver:'')).digest('hex')}
+function sessionToken(userId,ver){const exp=Date.now()+30*864e5;return userId+'.'+exp+'.'+sessionSig(userId,exp,ver||0)}
+function setSession(res,userId,ver){res.setHeader('set-cookie','bera_session='+encodeURIComponent(sessionToken(userId,ver))+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000')}
 async function sessionUser(req){
  const m=String(req.headers.cookie||'').match(/bera_session=([^;]+)/);if(!m)return null;
  const parts=decodeURIComponent(m[1]).split('.');if(parts.length!==3)return null;
  const[id,exp,sig]=parts;if(Date.now()>+exp)return null;
- const want=bcrypto.createHmac('sha256',sessionSecret()).update(id+'.'+exp).digest('hex');
- if(!safeEq(sig,want))return null;
  const u=await loadUser(id);if(!u||u.disabled)return null;
+ if(!safeEq(sig,sessionSig(id,exp,u.sessionVersion||0)))return null;
  if(activeBlock(await loadBlocks(),'user',u.id))return null;return u}
 function publicUser(u){return{id:u.id,email:u.email,phone:u.phone,name:u.name||null,providers:Object.keys(u.oauth||{}),hasPassword:!!u.passHash,createdAt:u.createdAt,lastLoginAt:u.lastLoginAt||null}}
 async function audit(actor,action,detail){
@@ -1049,7 +1117,7 @@ async function oauthRoute(req,res,u,p){
   const profile=await oauthProfile(provider,code,saved.verifier,redirectUri,saved.nonce);
   const user=await oauthLoginUser(req,provider,profile,saved.ref);
   const clear='bera_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=0';
-  const session='bera_session='+encodeURIComponent(sessionToken(user.id))+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000';
+  const session='bera_session='+encodeURIComponent(sessionToken(user.id,user.sessionVersion||0))+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000';
   return redirectTo(res,safeNextPath(saved.next),[clear,session]);
  }catch(e){
   console.error('oauth callback',provider,e.message);
@@ -1074,7 +1142,7 @@ async function accountRoute(req,res,u,p){
    credits:0,creditsEarned:0,freeDaysEarned:0,referralCount:0,rewardsHistory:[]};
   await ensureReferralCode(user);
   let referral=null;try{referral=await processReferralSignup(user,b.ref||b.referralCode,req)}catch(e){console.error('referralSignup',e.message)}
-  await saveUser(user);setSession(res,id);audit(email,'register','new buyer account');addAlert('new-buyer','New buyer registered: '+email);
+  await saveUser(user);setSession(res,id,user.sessionVersion||0);audit(email,'register','new buyer account');addAlert('new-buyer','New buyer registered: '+email);
   return json(res,200,{user:publicUser(user),referral:referral?{status:referral.status,code:referral.code||null}:null,referralCode:user.referralCode})}
  if(p==='/api/account/login'&&req.method==='POST'){
   const b=await readBody(req),email=String(b.email||'').trim().toLowerCase();
@@ -1084,9 +1152,36 @@ async function accountRoute(req,res,u,p){
   const user=await loadUser(userIdFor(email));
   if(!user||!verifyPassword(b.password||'',user.passHash)){fails.push(now);loginFailsUser.set(lockKey,fails);return json(res,401,{error:user&&!user.passHash&&user.oauth?'This account uses Google/GitHub login — use that button, or set a password in your account':'wrong email or password'})}
   if(user.disabled)return json(res,403,{error:'account disabled — contact support'});
-  loginFailsUser.delete(lockKey);user.lastLoginAt=new Date().toISOString();user.lastIp=ipOf(req);user.lastIpHash=ipHash(ipOf(req));user.lastDevice=uaInfo(req.headers['user-agent']);user.lastFp=deviceFp(req);await saveUser(user);setSession(res,user.id);
+  loginFailsUser.delete(lockKey);user.lastLoginAt=new Date().toISOString();user.lastIp=ipOf(req);user.lastIpHash=ipHash(ipOf(req));user.lastDevice=uaInfo(req.headers['user-agent']);user.lastFp=deviceFp(req);await saveUser(user);setSession(res,user.id,user.sessionVersion||0);
   audit(email,'login','buyer login');
   return json(res,200,{user:publicUser(user)})}
+ if(p==='/api/account/forgot-password'&&req.method==='POST'){
+  const b=await readBody(req),email=String(b.email||'').trim().toLowerCase();
+  const generic={message:'If an account exists for that email, a password reset link has been sent. Check your inbox (and spam). The link works once and expires in 30 minutes.',emailConfigured:emailConfigured()};
+  if(rateHit(forgotHits,'u:'+ipHash(ipOf(req)),3,3600000)||rateHit(forgotHits,'e:'+resetTokenHash(email).slice(0,16),3,3600000))
+   return json(res,429,{error:'too many reset requests — wait an hour'});
+  const user=/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)?await loadUser(userIdFor(email)):null;
+  if(user&&!user.disabled&&emailConfigured()&&blob){
+   const token=newResetToken(),h=resetTokenHash(token);
+   await blobPutJson('resets/'+h+'.json',{userId:user.id,exp:Date.now()+30*60000,createdAt:new Date().toISOString()});
+   try{await sendResetEmail(user.email,'https://beratech.loc.cc/login?reset='+token,'account');
+    audit(user.email,'forgot-password','reset link emailed')}
+   catch(e){console.error('reset email',e.message);audit(user.email,'forgot-password','reset email FAILED: '+e.message.slice(0,120))}}
+  return json(res,200,generic)}
+ if(p==='/api/account/reset-password'&&req.method==='POST'){
+  const b=await readBody(req);
+  if(String(b.next||'').length<8)return json(res,400,{error:'new password must be at least 8 characters'});
+  if(rateHit(forgotHits,'r:'+ipHash(ipOf(req)),10,3600000))return json(res,429,{error:'too many attempts — wait an hour'});
+  const h=resetTokenHash(b.token||'');
+  const rec=blob?await blobGetJson('resets/'+h+'.json'):null;
+  if(!rec||Date.now()>rec.exp)return json(res,400,{error:'reset link invalid or expired — request a new one'});
+  const user=await loadUser(rec.userId);
+  if(!user)return json(res,400,{error:'reset link invalid or expired — request a new one'});
+  user.passHash=hashPassword(b.next);user.sessionVersion=(user.sessionVersion||0)+1;
+  await saveUser(user);
+  try{await blob.del('resets/'+h+'.json')}catch(e){await blobPutJson('resets/'+h+'.json',{userId:user.id,exp:0,used:true})}
+  audit(user.email,'reset-password','password reset via email link; sessions invalidated');
+  return json(res,200,{reset:true,message:'Password updated. Log in with your new password.'})}
  if(p==='/api/account/logout'&&req.method==='POST'){
   res.setHeader('set-cookie','bera_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0');
   return json(res,200,{loggedIn:false})}
@@ -1197,8 +1292,10 @@ async function accountRoute(req,res,u,p){
   const b=await readBody(req);
   if(user.passHash&&!verifyPassword(b.current||'',user.passHash))return json(res,401,{error:'current password wrong'});
   if(String(b.next||'').length<8)return json(res,400,{error:'new password must be at least 8 characters'});
-  user.passHash=hashPassword(b.next);await saveUser(user);audit(user.email,'change-password','password changed');
-  return json(res,200,{changed:true})}
+  user.passHash=hashPassword(b.next);user.sessionVersion=(user.sessionVersion||0)+1;
+  await saveUser(user);setSession(res,user.id,user.sessionVersion);
+  audit(user.email,'change-password','password changed; other sessions invalidated');
+  return json(res,200,{changed:true,message:'Password changed. Other devices have been logged out.'})}
  return json(res,404,{error:'unknown account route'})}
 async function promoFor(code,planId){
  if(!code)return null;
@@ -1221,6 +1318,7 @@ async function statusRoute(req,res){
  checks.blob={ok:blobOk};
  checks.payments={provider:paymentProvider(),configured:paymentsConfigured(),daraja:{configured:darajaConfigured()},payhero:{configured:payheroConfigured()},note:darajaConfigured()?'Daraja direct configured':(payheroConfigured()?'PayHero fallback configured; Daraja env not filled yet':'not configured — buy returns 503, no fake success')};
  checks.daraja={configured:darajaConfigured()};checks.payhero={configured:payheroConfigured()};
+ checks.email={configured:emailConfigured(),provider:emailConfigured()?'gmail-smtp':null};
  let upstreamOk=false,upstreamMs=null,upstreamError=null;
  const t0=Date.now();
  try{const r=await fetch('https://h5-api.aoneroom.com/wefeed-h5api-bff/home?host=moviebox.ph',
@@ -1244,18 +1342,73 @@ function maskKey(k){return k?'BERA-••••'+String(k).slice(-2):''}
 
 async function adminRoute(req,res,u,p){
  if(p==='/api/admin/login'&&req.method==='POST'){
-  if(!adminSecret())return ajson(res,503,{error:'Admin password not set. Add BERA_ADMIN_PASSWORD in Vercel project bera-api env, then redeploy.'});
+  const auth=await loadAdminAuth(true);
+  if(!adminSecret()&&!auth.passHash)return ajson(res,503,{error:'Admin password not set. Add BERA_ADMIN_PASSWORD in Vercel project bera-api env, then redeploy.'});
   const ip=ipHash(ipOf(req)),now=Date.now();
   const fails=(loginFails.get(ip)||[]).filter(t=>now-t<900000);
   if(fails.length>=5){await addFraud('admin-login','Admin login blocked after 5 failed attempts, IP '+ip,req);return ajson(res,429,{error:'too many failed logins, wait 15 minutes'})}
   const b=await readBody(req);
-  if(!safeEq(b.password||'',adminSecret())){fails.push(now);loginFails.set(ip,fails);return ajson(res,401,{error:'wrong password'})}
+  if(!verifyAdminPassword(b.password||'',auth)){fails.push(now);loginFails.set(ip,fails);return ajson(res,401,{error:'wrong password'})}
   loginFails.delete(ip);
-  res.setHeader('set-cookie','bera_admin='+encodeURIComponent(adminToken())+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=43200');
+  res.setHeader('set-cookie','bera_admin='+encodeURIComponent(adminToken(auth))+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=43200');
   return ajson(res,200,{loggedIn:true})}
+ if(p==='/api/admin/forgot-password'&&req.method==='POST'){
+  if(rateHit(forgotHits,'a:'+ipHash(ipOf(req)),3,3600000))
+   return ajson(res,429,{error:'too many reset requests — wait an hour'});
+  const auth=await loadAdminAuth(true),to=adminEmail(auth);
+  if(!emailConfigured()||!to)
+   return ajson(res,503,{error:'Email reset is not set up yet. Add GMAIL_USER, GMAIL_APP_PASSWORD and ADMIN_EMAIL in Vercel env, then redeploy.',emailConfigured:false});
+  const token=newResetToken();
+  auth.resetHash=resetTokenHash(token);auth.resetExp=Date.now()+30*60000;
+  await saveAdminAuth(auth);
+  try{await sendResetEmail(to,'https://beratech.loc.cc/admin?reset='+token,'admin');
+   audit('admin','forgot-password','admin reset link emailed to '+maskEmailFull(to))}
+  catch(e){console.error('admin reset email',e.message);
+   return ajson(res,502,{error:'Could not send the reset email — check Gmail app password in Vercel env.'})}
+  return ajson(res,200,{message:'Reset link sent to the admin email ('+maskEmailFull(to)+'). It works once and expires in 30 minutes.'})}
+ if(p==='/api/admin/reset-password'&&req.method==='POST'){
+  const b=await readBody(req);
+  if(String(b.next||'').length<10)return ajson(res,400,{error:'new admin password must be at least 10 characters'});
+  if(rateHit(forgotHits,'ar:'+ipHash(ipOf(req)),10,3600000))return ajson(res,429,{error:'too many attempts — wait an hour'});
+  const auth=await loadAdminAuth(true);
+  if(!auth.resetHash||Date.now()>(auth.resetExp||0)||!safeEq(resetTokenHash(b.token||''),auth.resetHash))
+   return ajson(res,400,{error:'reset link invalid or expired — request a new one'});
+  auth.passHash=hashPassword(b.next);auth.tokenVersion=(auth.tokenVersion||0)+1;
+  delete auth.resetHash;delete auth.resetExp;auth.updatedAt=new Date().toISOString();
+  await saveAdminAuth(auth);
+  res.setHeader('set-cookie','bera_admin=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0');
+  audit('admin','reset-password','admin password reset via email link; sessions invalidated');
+  addAlert('admin-password','Admin password was reset via email link');
+  return ajson(res,200,{reset:true,message:'Admin password updated. Log in with your new password.'})}
  if(p==='/api/admin/logout'&&req.method==='POST'){res.setHeader('set-cookie','bera_admin=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0');return ajson(res,200,{loggedIn:false})}
  if(!p.startsWith('/api/admin/'))return null;
- if(!isAdmin(req))return ajson(res,401,{error:'admin login required',login:'/admin'});
+ if(!(await isAdmin(req)))return ajson(res,401,{error:'admin login required',login:'/admin'});
+ if(p==='/api/admin/security'&&req.method==='GET'){
+  const auth=await loadAdminAuth(true);
+  return ajson(res,200,{email:maskEmailFull(adminEmail(auth)),emailSet:!!adminEmail(auth),
+   emailConfigured:emailConfigured(),gmailConfigured:gmailConfigured(),
+   passwordSource:auth.passHash?'custom (changed in panel)':'BERA_ADMIN_PASSWORD env',
+   updatedAt:auth.updatedAt||null})}
+ if(p==='/api/admin/change-password'&&req.method==='POST'){
+  const b=await readBody(req),auth=await loadAdminAuth(true);
+  if(!verifyAdminPassword(b.current||'',auth))return ajson(res,401,{error:'current password wrong'});
+  if(String(b.next||'').length<10)return ajson(res,400,{error:'new admin password must be at least 10 characters'});
+  if(b.next===b.current)return ajson(res,400,{error:'new password must be different'});
+  auth.passHash=hashPassword(b.next);auth.tokenVersion=(auth.tokenVersion||0)+1;
+  delete auth.resetHash;delete auth.resetExp;auth.updatedAt=new Date().toISOString();
+  await saveAdminAuth(auth);
+  res.setHeader('set-cookie','bera_admin='+encodeURIComponent(adminToken(auth))+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=43200');
+  audit('admin','change-password','admin password changed in panel; other sessions invalidated');
+  addAlert('admin-password','Admin password was changed in the panel');
+  return ajson(res,200,{changed:true,message:'Admin password changed. Other admin sessions have been logged out.'})}
+ if(p==='/api/admin/security/email'&&req.method==='POST'){
+  const b=await readBody(req),auth=await loadAdminAuth(true);
+  if(!verifyAdminPassword(b.current||'',auth))return ajson(res,401,{error:'current password wrong'});
+  const email=String(b.email||'').trim().toLowerCase();
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return ajson(res,400,{error:'valid email required'});
+  auth.email=email;auth.updatedAt=new Date().toISOString();await saveAdminAuth(auth);
+  audit('admin','security-email','admin reset email set to '+maskEmailFull(email));
+  return ajson(res,200,{email:maskEmailFull(email),message:'Admin reset email saved.'})}
  if(p==='/api/admin/me')return ajson(res,200,{admin:true,paymentsConfigured:paymentsConfigured(),paymentProvider:paymentProvider(),darajaConfigured:darajaConfigured(),blob:!!blob});
  if(p==='/api/admin/analytics'){
   const st=await loadStats();
@@ -1625,11 +1778,13 @@ async function handler(req,res){
   if(p==='/pricing'||p==='/pricing.html')return servePublic(req,res,'pricing.html');
   if(p==='/register'||p==='/login'||p==='/account')return servePublic(req,res,'account.html');
   if(p==='/status')return servePublic(req,res,'status.html');
+  if(p==='/privacy'||p==='/privacy.html')return servePublic(req,res,'privacy.html');
+  if(p==='/terms'||p==='/terms.html')return servePublic(req,res,'terms.html');
   if(p==='/api/status')return statusRoute(req,res);
   if(p.startsWith('/auth/')||p==='/api/account/oauth/status'){const r=await oauthRoute(req,res,u,p);if(r!==null)return r}
   if(p.startsWith('/api/account/')){const r=await accountRoute(req,res,u,p);if(r!==null)return r}
   if(p==='/robots.txt'){res.writeHead(200,{'content-type':'text/plain'});return res.end('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /account\nSitemap: https://beratech.loc.cc/sitemap.xml\n')}
-  if(p==='/sitemap.xml'){res.writeHead(200,{'content-type':'application/xml'});return res.end('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['/','/movies','/pricing','/status','/register','/login'].map(x=>'<url><loc>https://beratech.loc.cc'+x+'</loc></url>').join('')+'</urlset>')}
+  if(p==='/sitemap.xml'){res.writeHead(200,{'content-type':'application/xml'});return res.end('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['/','/movies','/pricing','/status','/register','/login','/privacy','/terms'].map(x=>'<url><loc>https://beratech.loc.cc'+x+'</loc></url>').join('')+'</urlset>')}
   if(p==='/movies'||p==='/movies.html')return servePublic(req,res,'movies.html');
   if(p==='/api/tryit/status'){
    const own=req.headers['x-api-key']||'';

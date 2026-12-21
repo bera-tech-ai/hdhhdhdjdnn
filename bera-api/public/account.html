@@ -182,7 +182,16 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <p class="sub" id="authSwitch"></p>
 <p class="sub">Already paid but no key? <a href="/login?next=%2Faccount%23recover">Log in</a>, then use “Already paid? Recover your key” in your account and paste your M-Pesa message.</p>
 <p class="sub">Covered by our <a href="/pricing#refund">refund guarantee</a>: paid but no key = full refund or key issued, your choice.</p>
-<p class="sub">Forgot password? There is no email reset yet — contact Bera Tech support and an admin can reset it for you.</p>
+<p class="sub"><a href="#" id="forgotLink">Forgot password?</a></p>
+<div id="forgotBox" style="display:none">
+<label>Account email</label><input id="forgotEmail" type="email" autocomplete="email" placeholder="you@example.com">
+<button class="btn ghost" id="forgotBtn">Email me a reset link</button>
+<div class="msg" id="forgotMsg"></div></div>
+<div id="resetBox" style="display:none">
+<label>New password</label><input id="resetPw" type="password" autocomplete="new-password" placeholder="At least 8 characters">
+<button class="btn" id="resetBtn">Set new password</button>
+<div class="msg" id="resetMsg"></div></div>
+<p class="sub">By continuing you agree to our <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</p>
 </div></div>
 <div id="dashView" style="display:none"><div class="dashgrid"><aside class="side" aria-label="Account"><a class="on" href="/account">Overview</a><a href="/account">API key</a><a href="/pricing">Buy / renew</a><a href="/account#referrals">Referrals</a><a href="/account#recover">Recover key</a><a href="/movies">Movies API</a><a href="/#cat-Sports">Sports API</a><a href="/status">Status</a></aside><div>
 <h1 style="margin-top:0">My account</h1>
@@ -310,7 +319,16 @@ $('ipBtn').onclick=async()=>{try{
  }catch(e){$('ipMsg').innerHTML='<span class="err">'+e.message+'</span>'}};
 $('pwBtn').onclick=async()=>{try{await api('/api/account/change-password',{method:'POST',body:JSON.stringify({current:$('curPw').value,next:$('newPw').value})});
  $('pwMsg').textContent='Password changed'}catch(e){$('pwMsg').innerHTML='<span class="err">'+e.message+'</span>'}};
+$('forgotLink').onclick=e=>{e.preventDefault();$('forgotBox').style.display='block';$('forgotEmail').value=$('email').value};
+$('forgotBtn').onclick=async()=>{try{const d=await api('/api/account/forgot-password',{method:'POST',body:JSON.stringify({email:$('forgotEmail').value.trim()})});
+ $('forgotMsg').textContent=d.emailConfigured===false?'Email reset is not set up on the server yet — contact Bera Tech support.':d.message}
+ catch(e){$('forgotMsg').innerHTML='<span class="err">'+e.message+'</span>'}};
+const resetToken=new URLSearchParams(location.search).get('reset');
+if(resetToken){mode='login';$('resetBox').style.display='block'}
+$('resetBtn').onclick=async()=>{try{const d=await api('/api/account/reset-password',{method:'POST',body:JSON.stringify({token:resetToken,next:$('resetPw').value})});
+ $('resetMsg').textContent=d.message;history.replaceState(null,'','/login')}catch(e){$('resetMsg').innerHTML='<span class="err">'+e.message+'</span>'}};
 showAuth();
+if(resetToken)$('resetBox').style.display='block';
 loadMe();
 </script>
 <script>
