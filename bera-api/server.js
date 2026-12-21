@@ -2454,6 +2454,7 @@ async function handler(req,res){
      c.headers={Referer:'https://goalnivo.com/',Origin:'https://goalnivo.com'};out.push(c)}};
    if(m?.playPath)add('Live stream',m.playPath);
    for(const src of m?.playSource||[])add(src.title||src.name||'Live stream',src.path||src.link||src.url);
+   for(const line of m?.liveLines||[])add(line.lineName||'Live stream',line.playUrl||line.path||line.url);
    return out;
   }
   function centreMatch(m){
@@ -2467,7 +2468,7 @@ async function handler(req,res){
     hasStream:channels.length>0,streamCount:channels.length,
     streams:`/api/sports/streams/${encodeURIComponent(String(m.id))}`,_channels:channels};
   }
-  async function centreMatches(){return cached('centre-matches',60000,async()=>{
+  async function centreMatches(){return cached('centre-matches',20000,async()=>{
    const now=Date.now();const byId=new Map();
    const add=list=>{for(const m of list||[])if(m?.id&&!byId.has(String(m.id)))byId.set(String(m.id),centreMatch(m))};
    try{const agg=await goalnivo('sport/aggregate-v2?sportType=football',60000);add(agg.latestMatchList)}catch(e){}
@@ -2499,6 +2500,25 @@ async function handler(req,res){
    const hit=(a,b)=>a&&b&&(a.includes(b)||b.includes(a)||a.split(' ').some(w=>w.length>3&&b.includes(w)));
    const eh=norm(e.home),ea=norm(e.away),h=norm(home),a=norm(away);
    return (hit(eh,h)&&hit(ea,a))||(hit(eh,a)&&hit(ea,h));
+  }
+  // Centre list names are often Arabic (big leagues) while detail-web
+  // returns English — name matching alone intermittently misses a live
+  // feed that exists. Resolve live stream candidates via detail names.
+  async function findStreamEvent(home,away,date){
+   const pool=[...(await centreMatches().catch(()=>[])),...(await feedEvents().catch(()=>[]))];
+   const direct=pool.find(e=>teamMatch(e,home,away));
+   if(direct&&(direct.hasStream||direct._channels?.length))return direct;
+   let cands=pool.filter(e=>e.live&&(e.hasStream||e._channels?.length||e.links));
+   if(date){const t=Date.parse(date);if(!isNaN(t)){
+    const near=cands.filter(e=>e.date&&Math.abs(Date.parse(e.date)-t)<=3*3600e3);
+    if(near.length)cands=near}}
+   const seen=new Set();cands=cands.filter(e=>!seen.has(e.id)&&seen.add(e.id)).slice(0,10);
+   const details=await Promise.all(cands.map(async e=>{
+    if(!/^\d{6,}$/.test(e.id))return null;
+    try{return await centreMatchDetail(e.id)}catch(err){return null}}));
+   const hit=details.find(d=>d&&teamMatch(d,home,away));
+   if(hit)return hit;
+   return direct||null;
   }
   function parseFeedChannel(item){
    const raw=String(item?.path||item?.link||'').trim();if(!raw||raw.includes('no_link'))return null;
@@ -2771,8 +2791,7 @@ async function handler(req,res){
      detail:`/api/sports/match/ls-${eid}`,streams:`/api/sports/match/ls-${eid}/streams`};
     if(kind==='streams'){
      const home=u.searchParams.get('home')||match.home.name||'',away=u.searchParams.get('away')||match.away.name||'';
-     const pool=[...(await centreMatches().catch(()=>[])),...(await feedEvents().catch(()=>[]))];
-     const ev=pool.find(e=>teamMatch(e,home,away))||null;
+     const ev=await findStreamEvent(home,away,u.searchParams.get('date')||match.date);
      let channels=[];if(ev)channels=await eventStreams(ev);
      const alive=channels.filter(c=>c.alive===true&&!c.drm);
      if(alive.length)return json(res,200,{source:'bera-sports',matchId:match.id,available:true,event:publicEvent(ev),streams:channels,
@@ -2845,9 +2864,9 @@ async function handler(req,res){
      const home=u.searchParams.get('home')||'',away=u.searchParams.get('away')||'';
      let ev=null;
      if(/^\d{6,}$/.test(id)){try{ev=await centreMatchDetail(id)}catch(e){}}
-     if(!ev&&home&&away){
-      const pool=[...(await centreMatches().catch(()=>[])),...(await feedEvents().catch(()=>[]))];
-      ev=pool.find(e=>teamMatch(e,home,away))||null;
+     if(home&&away&&(!ev||!(ev._channels||[]).length)){
+      const found=await findStreamEvent(home,away,u.searchParams.get('date')||'');
+      if(found&&(found._channels||[]).length)ev=found;else if(!ev)ev=found;
      }
      let channels=[];if(ev)channels=await eventStreams(ev);
      const alive=channels.filter(c=>c.alive===true&&!c.drm);
