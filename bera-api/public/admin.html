@@ -204,6 +204,70 @@ svg.chart{width:100%;height:auto;display:block}
  .viewhead h1{font-size:25px}
  .hbar .r{grid-template-columns:84px 1fr auto}
 }
+
+/* admin spacing polish 2026-12-21 — consistent 4/8/12/16/24 scale */
+main.adminmain{max-width:1280px;padding:24px 24px 64px}
+.adminlayout{grid-template-columns:216px minmax(0,1fr);gap:20px}
+#views{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-content:start;width:100%}
+#views>[data-view]{margin:0}
+.card{padding:20px;margin:0}
+.card h2{font-size:19px;letter-spacing:-.01em;margin:0 0 14px}
+.card h3{font-size:15.5px;margin:0 0 8px}
+.card p{margin:0 0 12px;line-height:1.55}
+.card p:last-child{margin-bottom:0}
+.viewhead{margin:0 0 4px;align-items:center}
+.viewhead h1{font-size:27px;letter-spacing:-.02em;line-height:1.15}
+.viewhead p{margin:4px 0 0;font-size:14px}
+#views>p.muted{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;font-size:13.5px;line-height:1.6}
+.sidenav{top:80px;padding:10px;gap:1px;border-radius:14px}
+.sidenav .lbl{padding:12px 10px 4px}
+.sidenav .lbl:first-child{padding-top:4px}
+.sidenav a{padding:8px 10px;font-size:14px;border-radius:8px;line-height:1.35}
+.kpis{gap:12px}
+.kpi{padding:16px;border-radius:14px}
+.kpi .l{font-size:11.5px}
+.kpi .n{font-size:27px;margin:5px 0 2px;line-height:1.1;white-space:nowrap}
+.kpi .l{min-height:28px;line-height:1.35}
+.kpi .delta,.kpi p{font-size:13px}
+.chartgrid{gap:14px}
+.chartcard{padding:18px;margin:0;border-radius:14px}
+.chartcard .sub{margin:2px 0 12px}
+.grid{gap:12px}
+.stat{padding:16px}
+.health{gap:10px}.health .h{padding:14px}
+.row{gap:8px}
+input,select{padding:10px 12px;font-size:14px;min-height:40px}
+button{padding:10px 16px;font-size:14px}
+button.small{padding:7px 12px;font-size:13px}
+table{font-size:13.5px}
+th,td{padding:9px 10px;line-height:1.45}
+th{white-space:nowrap}
+.scroll{margin:4px -4px 0;padding:0 4px}
+.feed .it{padding:10px 0;gap:10px}
+.funnel{gap:8px}.funnel .step{padding:11px 14px}
+.qa{gap:8px}
+#login{padding:24px}
+@media(max-width:860px){
+ main.adminmain{padding:16px 14px 92px}
+ .adminlayout{grid-template-columns:minmax(0,1fr);gap:0}
+ #views{gap:12px}
+ .card{padding:16px;border-radius:14px}
+ .card h2{font-size:17.5px;margin-bottom:12px}
+ .viewhead h1{font-size:23px}
+ .viewhead{gap:10px}
+ .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .kpi{padding:14px}
+ .kpi .n{font-size:23px}
+ .chartgrid{grid-template-columns:minmax(0,1fr);gap:12px}
+ .chartcard{padding:16px}
+ .health{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ input,select{flex:1 1 140px}
+ .bottomnav{padding:6px 6px calc(6px + env(safe-area-inset-bottom));gap:2px}
+ .bottomnav a{padding:9px 10px;font-size:12px}
+ header.adminbar{padding:10px 14px;min-height:56px}
+}
+@media(max-width:400px){.kpi .l{font-size:10.5px}.kpi .n{font-size:21px}}
 </style></head><body>
 <header class="adminbar"><span class="wordmark"><span class="mark">B<i>▶</i></span>Bera API <span style="color:var(--dim);font-weight:600">Admin</span></span><div class="row"><a href="/">Docs</a><a href="/pricing">Pricing</a><button class="ghost small" id="logout" style="display:none">Log out</button></div></header>
 <main class="adminmain">
@@ -237,8 +301,8 @@ svg.chart{width:100%;height:auto;display:block}
 <a href="/">← Back to site</a>
 </nav>
 <div id="views">
-<p class="muted" data-view="overview">Movie API is <b>key-only</b>: every /api/movies/* request needs a valid active key (Starter KES 200/mo, Unlimited KES 1000/year, both unlimited; internal Test key 50/day per IP for the test screens, revocable below). No free/no-key plan for sale. Revenue counts only real paid orders — manual/test keys are KES 0.</p>
-<section class="card" data-view="overview"><div class="row" style="justify-content:space-between"><h2>Overview</h2><button class="ghost small" onclick="loadAll()">Refresh</button></div>
+<p class="muted" data-view="overview">Movie API is <b>key-only</b> — Starter KES 200/mo, Unlimited KES 1000/year. Revenue counts real paid orders only.</p>
+<section class="card" data-view="overview"><div class="row" style="justify-content:space-between"><h2>Key numbers</h2><button class="ghost small" onclick="loadAll()">Refresh</button></div>
 <div class="kpis" id="kpis"></div><p class="muted" id="note"></p>
 <div class="row" style="justify-content:space-between;margin-top:16px"><h3 style="margin:0">Quick actions</h3>
 <div class="seg" id="rangeSeg"><button data-range="7">7d</button><button data-range="30" class="on">30d</button><button data-range="90">90d</button></div></div>
