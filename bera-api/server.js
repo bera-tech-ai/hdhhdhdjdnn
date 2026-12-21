@@ -2016,8 +2016,9 @@ async function handler(req,res){
   if(p.startsWith('/auth/')||p==='/api/account/oauth/status'){const r=await oauthRoute(req,res,u,p);if(r!==null)return r}
   if(p.startsWith('/api/account/')){const r=await accountRoute(req,res,u,p);if(r!==null)return r}
   if(p==='/robots.txt'){res.writeHead(200,{'content-type':'text/plain'});return res.end('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /account\nSitemap: https://beratech.loc.cc/sitemap.xml\n')}
-  if(p==='/sitemap.xml'){res.writeHead(200,{'content-type':'application/xml'});return res.end('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['/','/movies','/pricing','/status','/register','/login','/privacy','/terms'].map(x=>'<url><loc>https://beratech.loc.cc'+x+'</loc></url>').join('')+'</urlset>')}
+  if(p==='/sitemap.xml'){res.writeHead(200,{'content-type':'application/xml'});return res.end('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['/','/docs','/movies','/pricing','/status','/register','/login','/privacy','/terms'].map(x=>'<url><loc>https://beratech.loc.cc'+x+'</loc></url>').join('')+'</urlset>')}
   if(p==='/movies'||p==='/movies.html')return servePublic(req,res,'movies.html');
+  if(p==='/docs'||p==='/docs.html')return servePublic(req,res,'docs.html');
   if(p==='/api/tryit/status'){
    const own=req.headers['x-api-key']||'';
    if(own){const rec=await lookupKeyOrTest(own);

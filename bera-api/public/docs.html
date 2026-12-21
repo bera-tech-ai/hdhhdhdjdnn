@@ -1,0 +1,446 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#070d1d">
+<title>Bera API Documentation — How to use the API | Bera Tech</title>
+<link rel="canonical" href="https://beratech.loc.cc/docs">
+<meta name="description" content="Bera API docs: API key authentication, Movies, Sports, Music, Lyrics, AI, downloaders and tools endpoints with examples and live try-it.">
+<meta property="og:title" content="Bera API Documentation"><meta property="og:description" content="Auth, endpoints, code examples and live try-it for Movies + Sports + Music + AI APIs."><meta property="og:type" content="website">
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:#050914;color:#e8ecf4;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55}
+a{color:#ff5a4e;text-decoration:none}a:hover{text-decoration:underline}
+.topbar{position:sticky;top:0;z-index:50;background:rgba(7,13,29,.94);backdrop-filter:blur(8px);border-bottom:1px solid #1b2745;display:flex;align-items:center;gap:14px;padding:12px 18px}
+.wordmark{font-weight:800;color:#fff;font-size:18px}.mark{background:#0b1e3f;border:1px solid #27407a;border-radius:8px;padding:2px 7px;margin-right:7px}.mark i{color:#ff3b30;font-style:normal}
+.topnav{margin-left:auto;display:flex;gap:16px;font-size:14px}.topnav a{color:#c6d0e8}
+.cta{background:#ff3b30;color:#fff!important;padding:8px 14px;border-radius:9px;font-weight:700}
+.layout{display:grid;grid-template-columns:250px 1fr;max-width:1280px;margin:0 auto}
+aside{position:sticky;top:57px;height:calc(100vh - 57px);overflow:auto;padding:22px 14px;border-right:1px solid #16223f}
+aside h4{color:#7f8db3;font-size:11px;letter-spacing:.12em;text-transform:uppercase;margin:18px 8px 8px}
+aside a{display:block;color:#c6d0e8;padding:6px 8px;border-radius:7px;font-size:14px}aside a:hover{background:#0d1730;text-decoration:none;color:#fff}
+main{padding:30px 34px 80px;min-width:0}
+h1{font-size:34px;margin:6px 0 8px}h2{font-size:24px;margin:44px 0 10px;padding-top:8px}h3{font-size:17px;margin:26px 0 8px}
+.sub{color:#9fb0d4;max-width:760px}
+code{background:#0d1730;border:1px solid #1e2c52;border-radius:6px;padding:1px 6px;font-size:.92em;color:#ffd9d5;word-break:break-all}
+pre{background:#070f22;border:1px solid #1b2745;border-radius:12px;padding:16px;overflow:auto;font-size:13.5px;line-height:1.6}
+pre code{background:none;border:0;padding:0;color:#dbe6ff}
+.card{background:#0a1329;border:1px solid #1b2745;border-radius:14px;padding:18px;margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.grid .card{margin:0}.card h3{margin-top:0}
+.badge{display:inline-block;background:#0d1730;border:1px solid #27407a;color:#bcd0ff;border-radius:999px;padding:3px 11px;font-size:12.5px;margin:0 6px 8px 0}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+th,td{border-bottom:1px solid #1b2745;padding:9px 10px;text-align:left;vertical-align:top}th{color:#8fa2c9;font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+.tabs{display:flex;gap:8px;margin:14px 0 0;flex-wrap:wrap}
+.tabs button{background:#0d1730;color:#c6d0e8;border:1px solid #27407a;border-radius:9px 9px 0 0;padding:8px 16px;cursor:pointer;font-size:14px}
+.tabs button.on{background:#ff3b30;border-color:#ff3b30;color:#fff;font-weight:700}
+.tabpane{display:none}.tabpane.on{display:block}.tabpane pre{border-radius:0 12px 12px 12px;margin-top:0}
+.keybox{background:#0a1329;border:1px solid #27407a;border-radius:14px;padding:18px;margin:18px 0}
+.keyrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.keyrow input{flex:1;min-width:200px;background:#050914;border:1px solid #27407a;border-radius:9px;color:#fff;padding:11px 13px;font-size:15px}
+.btn{background:#ff3b30;color:#fff;border:0;border-radius:9px;padding:11px 18px;font-weight:700;cursor:pointer;font-size:14px}
+.btn.ghost{background:#0d1730;border:1px solid #27407a;color:#c6d0e8}
+.keystate{color:#9fb0d4;font-size:14px;margin-top:10px}
+.searchbox{width:100%;background:#0a1329;border:1px solid #27407a;border-radius:11px;color:#fff;padding:13px 15px;font-size:15px;margin:16px 0 6px}
+.ep{background:#0a1329;border:1px solid #1b2745;border-radius:12px;margin:10px 0;overflow:hidden}
+.ephead{display:flex;gap:10px;align-items:center;padding:13px 15px;cursor:pointer;width:100%;background:none;border:0;color:#e8ecf4;text-align:left;font-size:14.5px}
+.method{font-weight:800;font-size:12px;border-radius:6px;padding:3px 8px;background:#123524;color:#4ade80;flex:none}
+.method.POST{background:#3a2a10;color:#fbbf24}
+.epurl{font-family:ui-monospace,Menlo,monospace;font-size:13.5px;word-break:break-all}
+.keytag{flex:none;font-size:11px;border:1px solid #7a2b26;color:#ff9d94;border-radius:999px;padding:2px 9px}
+.freetag{flex:none;font-size:11px;border:1px solid #1e4d33;color:#6ee7a8;border-radius:999px;padding:2px 9px}
+.epbody{display:none;padding:0 15px 16px;border-top:1px solid #16223f}
+.ep.open .epbody{display:block}
+.epdesc{color:#b9c6e4;margin:12px 0}
+.tryrow{display:flex;gap:9px;flex-wrap:wrap}.tryrow input{flex:1;min-width:220px;background:#050914;border:1px solid #27407a;border-radius:9px;color:#fff;padding:10px 12px;font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.resp{background:#050914;border:1px solid #1b2745;border-radius:10px;padding:13px;margin-top:11px;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;max-height:420px;overflow:auto;color:#cfe0ff}
+.meta{color:#8fa2c9;font-size:13px;margin-top:9px}
+.note{border-left:3px solid #ff3b30;background:#0d1226;padding:12px 16px;border-radius:0 10px 10px 0;margin:14px 0;color:#c6d0e8}
+footer{border-top:1px solid #16223f;padding:26px 34px;color:#7f8db3;font-size:13.5px;max-width:1280px;margin:0 auto}
+@media(max-width:860px){.layout{grid-template-columns:1fr}aside{display:none}main{padding:22px 16px 70px}h1{font-size:27px}.topnav a:not(.cta){display:none}}
+</style></head><body>
+<div class="topbar"><a class="wordmark" href="/"><span class="mark">B<i>▶</i></span>Bera API</a><span style="color:#8fa2c9">Docs</span>
+<nav class="topnav"><a href="/">Home</a><a href="/movies">Movies</a><a href="/pricing">Pricing</a><a href="/status">Status</a><a href="/account">Account</a><a class="cta" href="/pricing">Get API key</a></nav></div>
+<div class="layout">
+<aside id="side">
+<h4>Guide</h4>
+<a href="#start">Getting started</a><a href="#auth">Authentication</a><a href="#quickstart">Quickstart code</a>
+<a href="#responses">Responses &amp; errors</a><a href="#limits">Rate limits</a>
+<a href="#movies-flow">Movies flow</a><a href="#sports-flow">Sports flow</a><a href="#faq">FAQ</a>
+<h4>Endpoints</h4><div id="sideCats"></div>
+</aside>
+<main>
+<h1>Bera API Documentation</h1>
+<p class="sub">One API for <b>Movies, Sports, Music, Lyrics, Video, Downloaders, AI, OCR, Search, Tools, Fun and Faith</b>. Every endpoint below can be tested live on this page — tap an endpoint, edit the URL, press <b>Try it</b>.</p>
+<div><span class="badge" id="epCount">endpoints</span><span class="badge">One key: Movies + Sports unlimited</span><span class="badge">Music / Lyrics / AI / Tools free</span><span class="badge" id="liveBadge">Checking status…</span></div>
+
+<h2 id="start">Getting started</h2>
+<div class="grid">
+<div class="card"><h3>1. Get a key</h3><p>Movies and Sports need a key. <a href="/register?next=%2Fpricing">Register</a>, pay by M-Pesa at <a href="/pricing">/pricing</a> — Starter <b>KES 200/month</b> or Yearly <b>KES 1,000/year</b>, unlimited requests. Your <code>BERA-XXXXXX</code> key is issued automatically after payment.</p></div>
+<div class="card"><h3>2. Or test free</h3><p>The try-it panels on this page run the <b>real endpoints</b> with a shared test key: <b>50 requests/day per IP</b> for Movies + Sports. No sign-up needed to test.</p></div>
+<div class="card"><h3>3. Make a request</h3><p>Send your key in the <code>x-api-key</code> header on every Movies/Sports request. Everything else is free with no key.</p></div>
+</div>
+<h3>Base URLs</h3>
+<table><tr><th>Use</th><th>Base URL</th></tr>
+<tr><td>API calls (recommended)</td><td><code>https://api.beratech.loc.cc</code></td></tr>
+<tr><td>Website / docs / account</td><td><code>https://beratech.loc.cc</code></td></tr>
+<tr><td>Backup</td><td><code>https://bera-api.vercel.app</code></td></tr></table>
+<p class="sub">All endpoints are <code>GET</code> unless marked <code>POST</code>, and all responses are JSON unless the endpoint streams/downloads a file.</p>
+
+<h2 id="auth">Authentication — how the API key is used</h2>
+<p class="sub">Send your key as a header on <b>every</b> <code>/api/movies/*</code> and <code>/api/sports/*</code> request. One paid key covers <b>both</b>, unlimited.</p>
+<pre><code>x-api-key: BERA-XXXXXX</code></pre>
+<table><tr><th>Method</th><th>How</th><th>Notes</th></tr>
+<tr><td><b>Header (recommended)</b></td><td><code>x-api-key: BERA-XXXXXX</code></td><td>Use this in your server/app code.</td></tr>
+<tr><td>Bearer token</td><td><code>Authorization: Bearer BERA-XXXXXX</code></td><td>Also accepted.</td></tr>
+<tr><td>Query string</td><td><code>?api_key=BERA-XXXXXX</code></td><td>Works for direct stream/download links, but avoid in public code — URLs get logged and shared.</td></tr></table>
+<div class="note"><b>Keep your key secret.</b> Call the API from your server, not from public frontend code where anyone can copy the key. No key, an invalid key, or an expired/revoked key returns <code>401</code> with pricing guidance. Manage, renew or regenerate your key in <a href="/account">your account</a>.</div>
+<table><tr><th>Category</th><th>Key needed?</th></tr>
+<tr><td>Movies, Sports</td><td><b>Yes</b> — Starter KES 200/month or Yearly KES 1,000/year, unlimited. Test key 50/day in try-it.</td></tr>
+<tr><td>Music, Video, Lyrics, Downloaders, AI, OCR, Search, Tools, Fun, Faith</td><td><b>No</b> — free for now, no key, no sign-up.</td></tr></table>
+
+<div class="keybox"><h3 style="margin-top:0">Your key for try-it</h3>
+<p class="sub">Paste your own key to test with unlimited Movies + Sports. It is saved only in this browser and sent automatically as <code>x-api-key</code>. Leave empty to use the free test key (50/day).</p>
+<div class="keyrow"><input id="apiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="BERA-XXXXXX" aria-label="API key">
+<button class="btn" id="apiKeySave" type="button">Save key</button><button class="btn ghost" id="apiKeyClear" type="button">Remove</button></div>
+<div class="keystate" id="keyState">Checking key…</div></div>
+
+<h2 id="quickstart">Quickstart code</h2>
+<div class="tabs" id="codeTabs">
+<button class="on" data-tab="curl">cURL</button><button data-tab="js">JavaScript</button><button data-tab="py">Python</button><button data-tab="php">PHP</button>
+</div>
+<div class="tabpane on" id="tab-curl"><pre><code># Movies search (key required)
+curl -H "x-api-key: BERA-XXXXXX" \
+  "https://api.beratech.loc.cc/api/movies/search?q=Wednesday"
+
+# Sports live scores (same key)
+curl -H "x-api-key: BERA-XXXXXX" \
+  "https://api.beratech.loc.cc/api/sports/live"
+
+# Music search (free, no key)
+curl "https://api.beratech.loc.cc/api/music/search?q=lucid+dreams"</code></pre></div>
+<div class="tabpane" id="tab-js"><pre><code>// Node / server-side JavaScript — keep the key in an env var
+const res = await fetch(
+  "https://api.beratech.loc.cc/api/sports/categories",
+  { headers: { "x-api-key": process.env.BERA_API_KEY } }
+);
+const data = await res.json();
+for (const country of data.categories)
+  for (const league of country.leagues)
+    for (const m of league.matches)
+      console.log(country.name, league.name,
+        m.home.name, m.home.score, "-", m.away.score, m.away.name);</code></pre></div>
+<div class="tabpane" id="tab-py"><pre><code>import requests
+
+r = requests.get(
+    "https://api.beratech.loc.cc/api/movies/search",
+    params={"q": "Wednesday"},
+    headers={"x-api-key": "BERA-XXXXXX"},
+    timeout=20,
+)
+print(r.json())</code></pre></div>
+<div class="tabpane" id="tab-php"><pre><code>&lt;?php
+$ch = curl_init("https://api.beratech.loc.cc/api/sports/fixtures?country=KEN");
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER =&gt; true,
+    CURLOPT_HTTPHEADER =&gt; ["x-api-key: BERA-XXXXXX"],
+]);
+$data = json_decode(curl_exec($ch), true);</code></pre></div>
+
+<h2 id="responses">Responses &amp; errors</h2>
+<p class="sub">JSON responses include <code>provider</code>, <code>creator</code> and <code>success</code> plus the endpoint data. Example — <code>GET /api/sports/live</code>:</p>
+<pre><code>{
+  "provider": "BERA TECH",
+  "creator": "Bruce Bera",
+  "success": true,
+  "count": 1,
+  "matches": [{
+    "id": "401900900",
+    "name": "Al Riyadh vs Al Hilal",
+    "league": "Saudi Pro League",
+    "leagueSlug": "ksa.1",
+    "status": { "state": "in", "detail": "86'", "clock": "86'" },
+    "live": true, "finished": false, "minute": "86'",
+    "home": { "name": "Al Riyadh", "score": 0 },
+    "away": { "name": "Al Hilal", "score": 4 },
+    "detail": "/api/sports/match/401900900",
+    "streams": "/api/sports/match/401900900/streams"
+  }]
+}</code></pre>
+<table><tr><th>Status</th><th>Meaning</th><th>What to do</th></tr>
+<tr><td><code>200</code></td><td>Success</td><td>—</td></tr>
+<tr><td><code>400</code></td><td>Missing/invalid parameter</td><td>Check the query parameters in the endpoint description.</td></tr>
+<tr><td><code>401</code></td><td>No key, invalid, expired or revoked key (Movies/Sports)</td><td>Send <code>x-api-key</code>, or get/renew a key at <a href="/pricing">/pricing</a>.</td></tr>
+<tr><td><code>403</code></td><td>Blocked (abuse or region restriction on the key)</td><td>Contact support via your account.</td></tr>
+<tr><td><code>404</code></td><td>Unknown match/article/route</td><td>Use IDs returned by list endpoints.</td></tr>
+<tr><td><code>429</code></td><td>Rate limit or test-key daily limit reached</td><td>Slow down and retry in a minute; test key resets daily — a paid key is unlimited.</td></tr>
+<tr><td><code>502</code></td><td>Upstream source temporarily unavailable</td><td>Retry shortly; check <a href="/status">/status</a>.</td></tr></table>
+<p class="sub">Error body: <code>{"success": false, "error": "message"}</code>. Always handle empty lists — e.g. no live matches right now returns <code>count: 0</code>, not an error.</p>
+
+<h2 id="limits">Rate limits</h2>
+<table><tr><th>Endpoints</th><th>Limit</th></tr>
+<tr><td>Movies + Sports (paid key)</td><td>Unlimited requests; abuse cap 600 requests/minute per IP</td></tr>
+<tr><td>Movies + Sports (test key)</td><td>50 requests/day per IP</td></tr>
+<tr><td>Free categories</td><td>180 requests/minute per IP</td></tr></table>
+<p class="sub">Cache on your side: live scores 15–30s, fixtures/categories ~60s, standings/teams/roster 30min+. Responses carry <code>x-ratelimit-plan</code> / <code>x-ratelimit-limit</code> headers where applicable.</p>
+
+<h2 id="movies-flow">Movies flow</h2>
+<ol class="sub">
+<li><b>Browse/search:</b> <code>GET /api/movies/search?q=Wednesday</code>, home rows and provider discover endpoints below.</li>
+<li><b>Detail:</b> open a title to get seasons/episodes and available qualities (360p/480p/720p/1080p where available).</li>
+<li><b>Watch:</b> stream endpoints return playable sources — play in your own player, no redirects needed. HLS endpoints return an <code>.m3u8</code> playlist: play with hls.js in browsers, native HLS on Safari/iOS/Android.</li>
+<li><b>Download:</b> download endpoints support HTTP <code>Range</code> requests, so downloads can resume; filenames are set for you.</li>
+</ol>
+<pre><code>curl -H "x-api-key: BERA-XXXXXX" \
+  "https://api.beratech.loc.cc/api/movies/download/tv/119051/1/1?quality=360" -o episode.mp4</code></pre>
+
+<h2 id="sports-flow">Sports flow</h2>
+<ol class="sub">
+<li><b>Today (Betika-style):</b> <code>GET /api/sports/categories</code> — every match grouped Country → League, 157 leagues / 60 countries. Render Country • League on each match, live first.</li>
+<li><b>Live:</b> <code>GET /api/sports/live</code> every 15–30s. Filter with <code>?league=eng.1</code> or <code>?country=ESP</code>.</li>
+<li><b>League page:</b> standings, teams, scorers, news, highlights, replays — same <code>?league=</code> slug.</li>
+<li><b>Match page:</b> <code>GET /api/sports/match/:id?league=eng.1</code> plus <code>/events /lineups /stats /h2h</code> tabs.</li>
+<li><b>Watch:</b> <code>GET /api/sports/match/:id/streams?home=&amp;away=</code> — play the first alive HLS stream; if <code>available:false</code>, use the returned channel fallback. Match streams are best-effort and appear at kickoff; a specific match stream is never guaranteed.</li>
+<li><b>TV channels:</b> <code>GET /api/sports/channels?q=bein</code> — 559 sports channels, HLS playback.</li>
+</ol>
+<p class="sub">League slugs: <code>eng.1</code> Premier League, <code>esp.1</code> LaLiga, <code>por.1</code> Portugal, <code>tur.1</code> Turkey, <code>ksa.1</code> Saudi, <code>ken.1</code> Kenya. Get every slug from <code>/api/sports/leagues</code> or <code>/api/sports/countries</code>. Dates: <code>?date=YYYY-MM-DD</code> (omit = today). Other sports: NBA, NFL, MLB, NHL, UFC, tennis, rugby, cricket under <code>/api/sports/&lt;sport&gt;/&lt;league&gt;/live</code>.</p>
+
+<h2 id="reference">Endpoint reference</h2>
+<p class="sub">Tap any endpoint to expand it, edit the URL and test it live. <span class="keytag">key</span> = API key required · <span class="freetag">free</span> = no key needed.</p>
+<input class="searchbox" id="q" type="search" placeholder="Search endpoints… e.g. movies, live, lyrics, download">
+<div id="main"></div>
+<div id="empty" style="display:none;color:#8b98bb;text-align:center;padding:40px">No endpoints match your search.</div>
+
+<h2 id="faq">FAQ</h2>
+<h3>Does one key really cover Movies and Sports?</h3>
+<p class="sub">Yes. Starter (KES 200/month) and Yearly (KES 1,000/year) are both unlimited for Movies + Sports. Music, lyrics, downloaders, AI and tools are free with no key.</p>
+<h3>How do I pay?</h3>
+<p class="sub">M-Pesa STK push at <a href="/pricing">/pricing</a> after registering. The key is issued automatically once payment confirms. Paid but no key? Use the recovery option in <a href="/account">your account</a> — full refund or key issued, your choice (see refund guarantee on pricing).</p>
+<h3>Can I use the key in a mobile app / website?</h3>
+<p class="sub">Yes, but proxy requests through your own server so the key stays secret. For stream/download links opened directly by a player, <code>?api_key=</code> is accepted.</p>
+<h3>Where do I check if the API is up?</h3>
+<p class="sub"><a href="/status">beratech.loc.cc/status</a> and <code>GET /api/status</code>.</p>
+</main></div>
+<footer>BERA API · BERA TECH · BRUCE BERA — <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/pricing">Pricing</a> · <a href="/status">Status</a></footer>
+<script>
+const ORIGIN=location.origin;
+const CATS=[
+{name:'Music',icon:'♪',desc:'Songs, artists, albums, playlists, charts, radio and discovery.',eps:[
+['GET','Music Search','/api/music/search?q=lucid+dreams','Search songs, artists, albums and playlists.'],
+['GET','Search Suggestions','/api/music/suggestions?q=lucid','Live search suggestions.'],
+['GET','Home Shelves','/api/music/home','Home shelves and recommendations.'],
+['GET','Charts','/api/music/charts','Top songs and chart shelves.'],
+['GET','Trending','/api/music/trending','Trending tracks list.'],
+['GET','Explore','/api/music/explore','Explore new music.'],
+['GET','New Releases','/api/music/new-releases','Latest albums and singles.'],
+['GET','Moods & Genres','/api/music/moods','Moods and genre categories.'],
+['GET','Radio / Next','/api/music/radio/mzB1VGEGcSU','Radio queue from a song.'],
+['GET','Artist','/api/music/artist/UCbn0GRdgsQtl9hlV-IqxFGg','Artist page by browse ID.'],
+['GET','Deezer Search','/api/deezer/search?q=juice+wrld','Deezer catalogue with 30s previews.'],
+['GET','Deezer Chart','/api/deezer/chart','Deezer top tracks.'],
+['GET','iTunes Search','/api/itunes/search?q=juice+wrld','Apple catalogue with previews.']]},
+{name:'Movies',icon:'▶',desc:'API key required — same key covers Sports too. Paid: Movies + Sports unlimited. Test key: 50/day. Movies/TV search, stream and download with quality + Range.',eps:[
+['GET','Movie Search','/api/movies/search?q=Tom+and+Jerry','Search movies and TV. Type any title in Playground.'],
+['GET','Search Suggest','/api/movies/suggest?q=tom','Title suggestions.'],
+['GET','Movie Home','/api/movies/home','Home rows.'],
+['GET','Movie Trending','/api/movies/trending','Trending now.'],
+['GET','Movie Hot','/api/movies/hot','Hot movies and shows.'],
+['GET','Top 10','/api/movies/top10','Top 10 today.'],
+['GET','Lists','/api/movies/lists','Themed collections index.'],
+['GET','Movie Detail (subjectId)','/api/movies/detail?subjectId=4706568681436889320','Detail by subjectId, no detailPath needed.'],
+['GET','Stream Links (subjectId)','/api/movies/stream?subjectId=4706568681436889320&season=1&episode=1','Stream links 360p+ for a subject.'],
+['GET','Download Links (subjectId)','/api/movies/download-links?subjectId=4706568681436889320&season=1&episode=1','Download links for a subject.'],
+['GET','Tom and Jerry S1E1 360p','/api/movies/download/4706568681436889320?season=1&episode=1&quality=360','SubjectId download, Range supported. Saves Tom and Jerry S01E01.mp4.'],
+['GET','Wednesday S1E1 Download','/api/movies/download/tv/119051/1/1?quality=360','TMDB id 119051 S1E1. Saves Wednesday S01E01.mp4.'],
+['GET','Fight Club Download','/api/movies/download/movie/550?quality=360','TMDB id 550. Saves Fight Club.mp4.'],
+['GET','Play Movie','/api/movies/play/550?quality=360','Inline play, Range supported.'],
+['GET','Play Episode','/api/movies/play/tv/119051/1/1?quality=360','Inline episode play.'],
+['GET','Movie Stream Meta','/api/movies/stream/movie/550','Stream qualities by TMDB id.'],
+['GET','Episode Stream Meta','/api/movies/stream/tv/119051/1/1','Episode stream qualities.'],
+['GET','TMDB Movie','/api/movies/movie/550','Movie by TMDB ID.'],
+['GET','TMDB TV','/api/movies/tv/119051','Series by TMDB ID.'],
+['GET','Season','/api/movies/tv/119051/season/1','Season episodes/detail.'],
+['GET','Person','/api/movies/person/287','Person detail.'],
+['GET','Discover','/api/movies/discover?type=movie&page=1','Discover movies/TV.'],
+['GET','Series','/api/movies/series?kind=popular','Popular series.'],
+['GET','Providers','/api/movies/providers?type=movie','Streaming providers.'],
+['GET','Genres','/api/movies/genres?type=movie','Genre list.'],
+['GET','Bulletin','/api/movies/bulletin','Announcement items.'],
+['GET','Insights','/api/movies/insights/movie/550','Title insight.'],
+['GET','Status','/api/movies/status','Movie API status.'],
+['GET','Anime','/api/movies/anime','Anime tab.'],
+['GET','Kids','/api/movies/kids','Kids tab.'],
+['GET','Drama','/api/movies/drama','Short dramas.'],
+['GET','K-Drama','/api/movies/kdrama','Korean dramas.'],
+['GET','Nollywood','/api/movies/nollywood','Nollywood tab.']]},
+{name:'Sports',icon:'⚽',desc:'API key required — same key as Movies. Paid key: Movies + Sports unlimited. Test key: Movies + Sports 50 requests/day. Live scores, fixtures, standings, teams, match events/lineups/stats, news, highlights, replays, sports channels and match streams.',eps:[
+['GET','Sports API Index','/api/sports','All sports endpoints and leagues.'],
+['GET','Live Scores','/api/sports/live','Football matches live right now.'],
+['GET','Fixtures','/api/sports/fixtures?league=eng.1','Fixtures by league and date.'],
+['GET','Results','/api/sports/results?date=2026-12-20','Finished matches by date.'],
+['GET','Countries','/api/sports/countries','All countries with their leagues — Spain, Portugal, Turkey, Saudi Arabia and more.'],
+['GET','Country Leagues','/api/sports/countries/ESP/leagues','Leagues in one country.'],
+['GET','Categories','/api/sports/categories?country=ESP','Country > league > matches, grouped like Betika.'],
+['GET','Leagues','/api/sports/leagues','All supported leagues.'],
+['GET','Fixtures by Country','/api/sports/fixtures?country=KSA','Saudi matches today.'],
+['GET','Standings','/api/sports/standings?league=eng.1','League table.'],
+['GET','Teams','/api/sports/teams?league=eng.1','Teams in a league.'],
+['GET','Team','/api/sports/team/363?league=eng.1','Team detail.'],
+['GET','Team Fixtures','/api/sports/team/363/fixtures?league=eng.1','Team schedule.'],
+['GET','Team Roster','/api/sports/team/363/roster?league=eng.1','Team players.'],
+['GET','Match Detail','/api/sports/match/401879202?league=eng.1','Match, events, lineups, stats.'],
+['GET','Match Events','/api/sports/match/401879202/events?league=eng.1','Goals, cards, subs.'],
+['GET','Match Lineups','/api/sports/match/401879202/lineups?league=eng.1','Starting XI and bench.'],
+['GET','Match Stats','/api/sports/match/401879202/stats?league=eng.1','Possession, shots and more.'],
+['GET','Head to Head','/api/sports/match/401879202/h2h?league=eng.1','Previous meetings.'],
+['GET','Sports Search','/api/sports/search?q=arsenal','Search teams and players.'],
+['GET','Top Scorers','/api/sports/scorers?league=eng.1','Golden boot race.'],
+['GET','League Leaders','/api/sports/leaders?league=eng.1','Goals, assists and more.'],
+['GET','Match Centre Live','/api/sports/centre/live','Live match centre by league.'],
+['GET','Sports Channels','/api/sports/channels?limit=20','Sports TV channels with stream URLs.'],
+['GET','Channel Search','/api/sports/channels/search?q=bein','Find a sports channel.'],
+['GET','Match Streams','/api/sports/streams','Match stream events (best-effort).'],
+['GET','Live Match Streams','/api/sports/streams/live','Live match stream events.'],
+['GET','Sports News','/api/sports/news?league=eng.1','Latest football news with images.'],
+['GET','News Article','/api/sports/news/50848455?league=eng.1','One article summary + publisher link.'],
+['GET','Highlights','/api/sports/highlights?league=eng.1','Match highlights videos (embed playback).'],
+['GET','Replays','/api/sports/replays?league=eng.1','Full match replays (embed playback).'],
+['GET','NBA Fixtures','/api/sports/basketball/nba/fixtures','Basketball fixtures.'],
+['GET','NBA Live','/api/sports/basketball/nba/live','Basketball live scores.']]},
+{name:'Video',icon:'•',desc:'Video search, info and MP4 downloads in qualities.',eps:[
+['GET','Video Search','/api/video/search?q=juice+wrld','Search videos.'],
+['GET','Video Trending','/api/video/trending','Trending videos.'],
+['GET','Video Info','/api/video/info/mzB1VGEGcSU','Title, artist, thumbnail, qualities.'],
+['GET','Download MP4 720p','/api/video/download/mzB1VGEGcSU?quality=720','MP4 download. Qualities 144-1080.'],
+['GET','Download MP4 360p','/api/video/download/mzB1VGEGcSU?quality=360','Smaller MP4 download.']]},
+{name:'Lyrics',icon:'•',desc:'Synced and plain lyrics.',eps:[
+['GET','Lyrics (both)','/api/lyrics?title=Lucid+Dreams&artist=Juice+WRLD','Synced lines plus plain text.'],
+['GET','Synced Lyrics','/api/lyrics/synced?title=Lucid+Dreams&artist=Juice+WRLD','Timestamped lines only.'],
+['GET','Plain Lyrics','/api/lyrics/plain?title=Lucid+Dreams&artist=Juice+WRLD','Plain text only.'],
+['GET','Lyrics Search','/api/lyrics/search?title=Lucid+Dreams&artist=Juice+WRLD','Find lyric matches.']]},
+{name:'Downloaders',icon:'•',desc:'MP3, TikTok, Instagram, Facebook, Audiomack, Spotify info.',eps:[
+['GET','Stream MP3','/api/stream/mzB1VGEGcSU','Stream audio by video ID.'],
+['GET','Download MP3','/api/download/mzB1VGEGcSU','Saves as Artist - Title.mp3.'],
+['GET','TikTok Download','/api/download/tiktok?url=https://www.tiktok.com/@tiktok/video/7106594312292453675','No-watermark video + audio links.'],
+['GET','Instagram Download','/api/download/instagram?url=https://www.instagram.com/reel/EXAMPLE/','Reel/post media links.'],
+['GET','Facebook Download','/api/download/facebook?url=https://www.facebook.com/watch/?v=123','Facebook video links.'],
+['GET','Audiomack Search','/api/audiomack/search?q=juice+wrld','Search Audiomack.'],
+['GET','Spotify Info','/api/spotify/info?url=https://open.spotify.com/track/285pBltuF7vW8TeWk8hdRR','Spotify track title + embed.']]},
+{name:'AI',icon:'•',desc:'AI chat and image generation, free.',eps:[
+['GET','AI Chat','/api/ai/chat?q=Hello','Ask anything with ?q=.'],
+['GET','AI Models','/api/ai/models','Available AI models.'],
+['GET','AI Image','/api/ai/image?prompt=bera+tech+logo','Generate an image from a prompt.']]},
+{name:'OCR',icon:'•',desc:'Read text from images.',eps:[
+['POST','OCR Extract','/api/ocr','JSON {"image":"data:image/jpeg;base64,..."} returns text.']]},
+{name:'Search',icon:'•',desc:'Web, images, wiki and instant answers.',eps:[
+['GET','Web Search','/api/search/web?q=juice+wrld','Web results with snippets.'],
+['GET','Image Search','/api/search/images?q=juice+wrld','Image URLs.'],
+['GET','Wikipedia','/api/search/wiki?q=Juice+Wrld','Summary and thumbnail.'],
+['GET','Instant Answer','/api/search/instant?q=juice+wrld','Instant abstract answer.'],
+['GET','News Top','/api/news/top','Top tech news stories.']]},
+{name:'Tools',icon:'•',desc:'QR, weather, translate, currency and utilities.',eps:[
+['GET','Health','/api/health','API status.'],
+['GET','QR Code','/api/tools/qr?data=BERA+TECH','QR code PNG.'],
+['GET','Shorten URL','/api/tools/shorten?url=https://beratech.loc.cc','Short link.'],
+['GET','Weather','/api/tools/weather?city=Nairobi','Current weather by city.'],
+['GET','Translate','/api/tools/translate?text=hello+friend&to=sw','Translate text.'],
+['GET','Currency','/api/tools/currency?base=USD','Exchange rates.'],
+['GET','Dictionary','/api/tools/dictionary?word=music','Definitions.'],
+['GET','Country','/api/tools/country?name=kenya','Country info.'],
+['GET','GitHub User','/api/tools/github/bera-tech-ai','GitHub profile.'],
+['GET','NPM Package','/api/tools/npm/express','Package info.'],
+['GET','My IP','/api/tools/ip','Server IP.'],
+['GET','Time','/api/tools/time','Nairobi + UTC time.'],
+['GET','UUID','/api/tools/uuid','Random UUID.'],
+['GET','Password','/api/tools/password?length=16','Strong password.'],
+['GET','Base64','/api/tools/base64?text=bera','Encode/decode.'],
+['GET','Hash','/api/tools/hash?text=bera','SHA256 + MD5.']]},
+{name:'Fun',icon:'•',desc:'Quotes, jokes, memes, cats and dogs.',eps:[
+['GET','Quote','/api/fun/quote','Random quote.'],
+['GET','Advice','/api/fun/advice','Random advice.'],
+['GET','Fact','/api/fun/fact','Random fact.'],
+['GET','Joke','/api/fun/joke','Random joke.'],
+['GET','Meme','/api/fun/meme','Random meme.'],
+['GET','Cat','/api/fun/cat','Random cat image.'],
+['GET','Dog','/api/fun/dog','Random dog image.']]},
+{name:'Faith',icon:'•',desc:'Bible and Quran.',eps:[
+['GET','Bible Verse','/api/faith/bible?ref=john+3:16','Verse by reference.'],
+['GET','Quran Surah','/api/faith/quran/1','Surah in English.']]}
+];
+const needsKey=u=>u.includes('/api/movies')||u.includes('/api/sports');
+const isBinary=u=>/\/(play|download|stream)\//.test(u)||u.includes('/api/ai/image')||u.includes('/api/tools/qr');
+let total=0;CATS.forEach(c=>total+=c.eps.length);
+document.getElementById('epCount').textContent=total+' endpoints · '+CATS.length+' categories';
+document.getElementById('sideCats').innerHTML=CATS.map(c=>'<a href="#cat-'+c.name+'">'+c.name+' ('+c.eps.length+')</a>').join('');
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+document.getElementById('main').innerHTML=CATS.map(c=>'<section class="catsec" id="cat-'+c.name+'"><h2>'+esc(c.name)+'</h2>'+c.eps.map(e=>{
+ const key=needsKey(e[2]);
+ return '<div class="ep" data-search="'+esc((c.name+' '+e[1]+' '+e[2]+' '+e[3]).toLowerCase())+'">'
+ +'<button class="ephead" type="button"><span class="method '+e[0]+'">'+e[0]+'</span><span class="epurl">'+esc(e[2])+'</span>'
+ +(key?'<span class="keytag">key</span>':'<span class="freetag">free</span>')+'</button>'
+ +'<div class="epbody"><p class="epdesc"><b>'+esc(e[1])+'</b> — '+esc(e[3])+'</p>'
+ +'<pre><code>'+e[0]+' https://api.beratech.loc.cc'+esc(e[2])+(key?'\nx-api-key: BERA-XXXXXX':'')+'</code></pre>'
+ +(e[0]==='POST'
+   ? '<p class="sub">POST JSON to this URL'+(key?' with your <code>x-api-key</code> header':'')+'.</p>'
+   : '<div class="tryrow"><input type="text" spellcheck="false" value="'+esc(ORIGIN+e[2])+'" aria-label="Test URL">'
+     +'<button class="btn try" type="button">Try it</button><button class="btn ghost copy" type="button">Copy URL</button>'
+     +(isBinary(e[2])?'<button class="btn ghost open" type="button">Open / Download</button>':'')+'</div>'
+     +'<div class="meta"></div><div class="resp" style="display:none"></div>')
+ +'</div></div>'}).join('')+'</section>').join('');
+const BERA_KEY_LS='beraApiKey';
+function savedKey(){try{return (localStorage.getItem(BERA_KEY_LS)||'').trim().toUpperCase()}catch(_){return ''}}
+function tryitUrl(u){try{const x=new URL(u,ORIGIN);return '/api/tryit?target='+encodeURIComponent(x.pathname+x.search)}catch(_){return u}}
+function openWithKey(u){const k=savedKey();if(!needsKey(u))return u;if(k)return /[?&]api_key=/.test(u)?u:u+(u.includes('?')?'&':'?')+'api_key='+encodeURIComponent(k);return ORIGIN+tryitUrl(u)}
+async function refreshKeyState(){
+ const el=document.getElementById('keyState'),inp=document.getElementById('apiKeyInput');const k=savedKey();
+ if(document.activeElement!==inp)inp.value=k;
+ if(!k){try{const r=await fetch('/api/tryit/status');const d=await r.json();
+  el.innerHTML=d.testKeyConfigured?'<b>Test key active</b> — 50 requests/day per IP, remaining today: <b>'+d.remainingToday+'</b> / '+d.limit+'. Paste your own key for unlimited.':'Test key not configured — paste your own key or <a href="/pricing">get one</a>.';
+ }catch(e){el.textContent='Could not check test key status.'}return}
+ el.textContent='Checking key…';
+ try{const r=await fetch('/api/keys/usage',{headers:{'x-api-key':k}});const d=await r.json().catch(()=>({}));
+  el.innerHTML=r.ok?'✅ <b>Key active</b> — plan <b>'+d.plan+'</b>, '+(d.unlimited?'unlimited requests':'remaining today: '+d.remainingToday)+', expires '+String(d.expiresAt||'').slice(0,10)+'.'
+  :'⚠️ <b>Key not accepted</b> ('+(d.status||d.error||r.status)+'). Check it or <a href="/pricing">get/renew at /pricing</a>.';
+ }catch(e){el.textContent='Could not check key.'}
+}
+document.getElementById('apiKeySave').onclick=()=>{const v=document.getElementById('apiKeyInput').value.trim().toUpperCase();try{v?localStorage.setItem(BERA_KEY_LS,v):localStorage.removeItem(BERA_KEY_LS)}catch(_){}refreshKeyState()};
+document.getElementById('apiKeyClear').onclick=()=>{try{localStorage.removeItem(BERA_KEY_LS)}catch(_){}document.getElementById('apiKeyInput').value='';refreshKeyState()};
+refreshKeyState();
+document.getElementById('main').addEventListener('click',async e=>{
+ const head=e.target.closest('.ephead');
+ if(head){head.parentElement.classList.toggle('open');return}
+ const ep=e.target.closest('.ep');if(!ep)return;
+ const input=ep.querySelector('.tryrow input');if(!input)return;
+ if(e.target.closest('.copy')){try{await navigator.clipboard.writeText(input.value);e.target.textContent='Copied ✓'}catch(_){input.select();document.execCommand('copy');e.target.textContent='Copied ✓'}setTimeout(()=>e.target.textContent='Copy URL',1500);return}
+ if(e.target.closest('.open')){window.open(openWithKey(input.value.trim()),'_blank');return}
+ if(!e.target.closest('.try'))return;
+ const url=input.value.trim(),resp=ep.querySelector('.resp'),meta=ep.querySelector('.meta');
+ resp.style.display='block';resp.textContent='Loading…';meta.textContent='';
+ const t0=performance.now();
+ try{
+  const fetchUrl=needsKey(url)&&!savedKey()?ORIGIN+tryitUrl(url):url;
+  const headers={};const k=savedKey();if(k&&needsKey(url))headers['x-api-key']=k;
+  if(isBinary(url))headers.Range='bytes=0-1023';
+  const r=await fetch(fetchUrl,{headers});
+  const ms=Math.round(performance.now()-t0);
+  if(needsKey(url))refreshKeyState();
+  if(isBinary(url)){const buf=await r.arrayBuffer();
+   meta.innerHTML='Status <b>'+r.status+'</b> · '+ms+'ms · '+(r.headers.get('content-type')||'');
+   resp.textContent='Binary stream OK — first '+buf.byteLength+' bytes received (Range test). Use Open / Download for the full file.';return}
+  const t=await r.text();
+  meta.innerHTML='Status <b>'+r.status+'</b> · '+ms+'ms · ~'+(t.length/1024).toFixed(1)+'KB'+(r.status===401&&needsKey(url)?' · key not accepted — check your saved key or get one at /pricing':'');
+  try{resp.textContent=JSON.stringify(JSON.parse(t),null,2).slice(0,12000)}catch(_){resp.textContent=t.slice(0,12000)}
+ }catch(err){resp.textContent='Error: '+err.message}
+});
+document.getElementById('q').addEventListener('input',e=>{
+ const q=e.target.value.toLowerCase().trim();let any=false;
+ document.querySelectorAll('.catsec').forEach(sec=>{let show=false;
+  sec.querySelectorAll('.ep').forEach(ep=>{const hit=!q||ep.dataset.search.includes(q);ep.style.display=hit?'':'none';if(hit)show=true});
+  sec.style.display=show?'':'none';if(show)any=true});
+ document.getElementById('empty').style.display=any?'none':'block';
+});
+document.getElementById('codeTabs').addEventListener('click',e=>{
+ const b=e.target.closest('[data-tab]');if(!b)return;
+ document.querySelectorAll('#codeTabs button').forEach(x=>x.classList.toggle('on',x===b));
+ document.querySelectorAll('.tabpane').forEach(p=>p.classList.toggle('on',p.id==='tab-'+b.dataset.tab));
+});
+fetch('/api/health').then(r=>r.json()).then(d=>{document.getElementById('liveBadge').textContent=d.status==='ok'?'● API live':'● API down'}).catch(()=>{document.getElementById('liveBadge').textContent='● API down'});
+</script></body></html>
