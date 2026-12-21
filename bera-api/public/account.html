@@ -31,6 +31,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:9px 6px;border-bottom:1p
 <button class="btn" id="authBtn">Log in</button>
 <div class="msg" id="authMsg"></div>
 <p class="sub" id="authSwitch"></p>
+<p class="sub">Already paid but no key? <a href="/login?next=%2Faccount%23recover">Log in</a>, then use “Already paid? Recover your key” in your account and paste your M-Pesa message.</p>
 <p class="sub">Forgot password? There is no email reset yet — contact Bera Tech support and an admin can reset it for you.</p>
 </div></div>
 <div id="dashView" style="display:none">
@@ -41,6 +42,10 @@ table{width:100%;border-collapse:collapse}td,th{padding:9px 6px;border-bottom:1p
 <div class="card"><h2>Your key</h2><div id="keyBox" class="sub">Loading…</div>
 <div class="row"><button class="btn ghost" id="revealBtn">Reveal key</button><button class="btn ghost" id="copyBtn">Copy key</button></div>
 <div class="msg" id="keyMsg"></div></div>
+<div class="card" id="recover"><h2>Already paid? Recover your key</h2>
+<p class="sub">Paid by M-Pesa but did not get your API key? Paste the full M-Pesa confirmation message. We match its code to the PayHero payment and put the key on this account. Do not pay again.</p>
+<textarea id="recoverMsg" rows="4" style="width:100%;background:#04070f;border:1px solid #26355c;color:#fff;border-radius:12px;padding:13px 16px;font-size:15px" placeholder="e.g. SG722NMVXQ Confirmed. Ksh300.00 paid to ... on ..."></textarea>
+<button class="btn" id="recoverBtn">Verify payment &amp; recover key</button><div class="msg" id="recoverOut"></div></div>
 <div class="card"><h2>Claim a key you already bought</h2>
 <p class="sub">Bought as guest before accounts existed? Paste your BERA-XXXXXX key to link it to this account.</p>
 <input id="claimKey" placeholder="BERA-XXXXXX" style="text-transform:uppercase">
@@ -63,6 +68,8 @@ table{width:100%;border-collapse:collapse}td,th{padding:9px 6px;border-bottom:1p
 <script>
 const $=id=>document.getElementById(id);
 let mode=location.pathname==='/register'?'register':'login',me=null,realKey='';
+const nextRaw=new URLSearchParams(location.search).get('next')||'';
+const nextUrl=/^\/(pricing|account|movies)?(#[a-z]+)?$/.test(nextRaw)?nextRaw:null;
 async function api(path,opts){const r=await fetch(path,{headers:{'content-type':'application/json'},...(opts||{})});
  const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d}
 function showAuth(){
@@ -71,10 +78,11 @@ function showAuth(){
  $('authSub').textContent=mode==='register'?'Register first, then buy on Pricing — your key is attached to this account and renewals extend the same key.':'Log in to see your key, plan, expiry and payments.';
  $('phone').style.display=mode==='register'?'':'none';$('phoneLabel').style.display=mode==='register'?'':'none';
  $('authBtn').textContent=mode==='register'?'Register':'Log in';
- $('authSwitch').innerHTML=mode==='register'?'Already have an account? <a href="/login">Log in</a>':'New here? <a href="/register">Create account</a>';
+ $('authSwitch').innerHTML=mode==='register'?'Already have an account? <a href="/login'+(nextUrl?'?next='+encodeURIComponent(nextUrl):'')+'">Log in</a>':'New here? <a href="/register'+(nextUrl?'?next='+encodeURIComponent(nextUrl):'')+'">Create account</a>';
 }
 async function loadMe(){
  try{me=await api('/api/account/me')}catch(e){showAuth();return}
+ if(nextUrl&&(location.pathname==='/register'||location.pathname==='/login')){location.href=nextUrl;return}
  $('authView').style.display='none';$('dashView').style.display='block';
  $('who').textContent=me.user.email+' · '+me.user.phone+' · joined '+String(me.user.createdAt).slice(0,10);
  const k=me.keys.find(x=>x.status==='active')||me.keys[0];
@@ -92,12 +100,23 @@ $('authBtn').onclick=async()=>{
   const body={email:$('email').value.trim(),password:$('password').value};
   if(mode==='register')body.phone=$('phone').value.trim();
   await api('/api/account/'+(mode==='register'?'register':'login'),{method:'POST',body:JSON.stringify(body)});
+  if(nextUrl){location.href=nextUrl;return}
   loadMe();
  }catch(e){$('authMsg').innerHTML='<span class="err">'+e.message+'</span>'}
 };
 $('logoutBtn').onclick=async()=>{await api('/api/account/logout',{method:'POST'});location.href='/login'};
 $('revealBtn').onclick=()=>{const el=$('keyShown');if(el&&realKey)el.textContent=realKey};
 $('copyBtn').onclick=async()=>{if(!realKey)return;try{await navigator.clipboard.writeText(realKey);$('keyMsg').textContent='Key copied ✓'}catch(e){$('keyMsg').textContent=realKey}};
+$('recoverBtn').onclick=async()=>{
+ const btn=$('recoverBtn');btn.disabled=true;$('recoverOut').textContent='Checking your M-Pesa code against PayHero payments…';
+ try{
+  const r=await fetch('/api/account/recover-key',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({message:$('recoverMsg').value})});
+  const d=await r.json();
+  if(d.recovered){$('recoverOut').innerHTML='✅ '+d.message+'\n<span class="mono">'+d.apiKey+'</span>\nPlan: '+d.plan+' · expires '+String(d.expiresAt).slice(0,10);loadMe()}
+  else $('recoverOut').textContent=(r.ok?'⏳ ':'⚠️ ')+(d.message||d.error||'Could not verify yet.');
+ }catch(e){$('recoverOut').innerHTML='<span class="err">'+e.message+'</span>'}
+ btn.disabled=false;
+};
 $('claimBtn').onclick=async()=>{try{const d=await api('/api/account/claim',{method:'POST',body:JSON.stringify({key:$('claimKey').value.trim().toUpperCase()})});
  $('claimMsg').textContent='✅ Claimed '+d.plan+' key, expires '+String(d.expiresAt).slice(0,10);loadMe()}catch(e){$('claimMsg').innerHTML='<span class="err">'+e.message+'</span>'}};
 $('regenBtn').onclick=async()=>{

@@ -59,6 +59,9 @@ canvas{width:100%;height:180px}
 <select id="promoPlan"><option value="">Both plans</option><option value="starter">Starter</option><option value="unlimited">Unlimited</option></select>
 <button id="promoBtn">Create promo</button></div>
 <div class="scroll"><table><thead><tr><th>Code</th><th>Discount</th><th>Uses</th><th>Expiry</th><th>Plans</th><th>Status</th><th></th></tr></thead><tbody id="promos"></tbody></table></div></section>
+<section class="card"><h2>Key recovery requests</h2><p class="muted">Paid-but-no-key requests from pasted M-Pesa messages. Approve only after confirming the receipt in PayHero. Approving issues/extends the buyer's key; the receipt cannot be claimed again.</p>
+<div class="scroll"><table><thead><tr><th>When</th><th>Buyer</th><th>M-Pesa code</th><th>Amount</th><th>Payee / date</th><th>Status</th><th></th></tr></thead><tbody id="recovery"></tbody></table></div>
+<p class="muted" id="recoveryMsg"></p></section>
 <section class="card"><h2>Alerts</h2><p class="muted" id="alertNote"></p><ul class="muted" id="alerts"></ul></section>
 <section class="card"><h2>Audit log</h2><div class="scroll"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Detail</th></tr></thead><tbody id="audit"></tbody></table></div></section>
 <section class="card"><h2>Export CSV</h2><p class="muted">Admin-only. Keys are masked; no passwords or password hashes.</p>
@@ -162,11 +165,23 @@ async function loadExtras(){
   <td>${esc(x.uses||0)}${x.maxUses?' / '+esc(x.maxUses):''}</td><td>${esc(String(x.expiresAt||'—').slice(0,10))}</td>
   <td>${esc((x.plans||[]).join(', ')||'both')}</td><td>${x.disabled?'disabled':'active'}</td>
   <td><button class="ghost small" onclick="promoToggle('${esc(x.code)}',${x.disabled?'false':'true'})">${x.disabled?'Enable':'Disable'}</button></td></tr>`).join('')||'<tr><td colspan="7" class="muted">No promo codes yet</td></tr>'}catch(e){}
+ try{const rc=await api('/api/admin/recovery');
+  $('recovery').innerHTML=rc.requests.map(x=>`<tr><td>${esc(String(x.createdAt||'').slice(0,16).replace('T',' '))}</td>
+   <td>${esc(x.email)}<br><span class="muted">${esc(x.phone||'')}</span></td><td class="mono">${esc(x.receipt)}</td>
+   <td>${x.amount?'KES '+esc(x.amount):'—'}</td><td>${esc(x.payee||'—')}<br><span class="muted">${esc(x.mpesaDate||'')}</span></td>
+   <td><span class="pill">${esc(x.status)}</span></td>
+   <td>${x.status==='pending'?`<button class="small" onclick="recoveryAction('approve','${esc(x.id)}','starter')">Approve Starter</button>
+   <button class="small" onclick="recoveryAction('approve','${esc(x.id)}','unlimited')">Approve Yearly</button>
+   <button class="ghost small" onclick="recoveryAction('reject','${esc(x.id)}')">Reject</button>`:''}</td></tr>`).join('')
+   ||'<tr><td colspan="7" class="muted">No recovery requests</td></tr>'}catch(e){}
  try{const a=await api('/api/admin/alerts');$('alertNote').textContent=a.note;
   $('alerts').innerHTML=a.alerts.map(x=>'<li>'+esc(String(x.at).slice(5,16).replace('T',' '))+' · <b>'+esc(x.type)+'</b> — '+esc(x.detail)+'</li>').join('')||'<li>No alerts</li>'}catch(e){}
  try{const a=await api('/api/admin/audit');
   $('audit').innerHTML=a.events.map(x=>`<tr><td>${esc(String(x.at).slice(5,16).replace('T',' '))}</td><td>${esc(x.actor)}</td><td>${esc(x.action)}</td><td>${esc(x.detail)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">No audit events yet</td></tr>'}catch(e){}
 }
+async function recoveryAction(a,id,plan){try{const d=await api('/api/admin/recovery/'+a,{method:'POST',body:JSON.stringify({id,plan})});
+ $('recoveryMsg').textContent='Recovery '+d.id+' '+d.status+(d.plan?' ('+d.plan+' for '+d.email+')':'');loadExtras()}
+ catch(e){$('recoveryMsg').textContent=e.message}}
 async function promoToggle(code,disable){await api('/api/admin/promos/disable',{method:'POST',body:JSON.stringify({code,disabled:disable})});loadExtras()}
 $('promoBtn').onclick=async()=>{try{
  await api('/api/admin/promos',{method:'POST',body:JSON.stringify({code:$('promoCode').value.trim().toUpperCase(),type:$('promoType').value,

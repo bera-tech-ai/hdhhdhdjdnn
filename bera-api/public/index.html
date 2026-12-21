@@ -120,11 +120,28 @@ footer .fine{color:#5c6a8f;font-size:13px;letter-spacing:1px}
  .ctarow{flex-direction:column}
  .cta-primary,.cta-ghost{text-align:center;width:100%}
 }
-</style></head><body>
+
+@media(max-width:640px){
+ .topbar{padding:10px 10px;gap:7px}
+ .burger{width:40px;height:40px}
+ .wordmark{font-size:14px;letter-spacing:.5px;white-space:nowrap}
+ .topbar .right{gap:6px}
+ .acctbtn{padding:8px 9px;font-size:12.5px}
+ .getkey{padding:9px 10px;font-size:12.5px}
+}
+.acct-mini{display:none}@media(max-width:640px){.acct-full{display:none}.acct-mini{display:inline}}
+</style><style id="authcss">[data-auth]{display:none!important}
+body.auth-out [data-auth="out"].dlink,body.auth-in [data-auth="in"].dlink{display:block!important}
+body.auth-out footer a[data-auth="out"],body.auth-in footer a[data-auth="in"]{display:block!important}
+body.auth-out [data-auth="out"].cta-ghost,body.auth-in [data-auth="in"].cta-ghost{display:inline-block!important}
+body.auth-out [data-auth="out"].navlink,body.auth-in [data-auth="in"].navlink{display:inline-block!important}
+button[data-logout]{cursor:pointer;font-family:inherit}
+footer button[data-logout]{background:none;border:0;color:#8b98bb;padding:4px 0;font-size:14.5px;text-align:left}
+footer button[data-logout]:hover{color:#ff3b30}</style></head><body>
 <div class="topbar">
 <button class="burger" id="burger" aria-label="Open navigation">☰</button>
 <div class="wordmark">BERA <b>API</b></div>
-<nav class="right"><a href="/movies">Movies</a><a href="/pricing">Pricing</a><a href="/status">Status</a><a href="#tryit">Docs</a><a href="https://github.com/bera-tech-ai" target="_blank" rel="noopener">GitHub</a><a class="acctbtn" href="/account">Account</a><a class="getkey" href="/pricing">Get API Key</a></nav>
+<nav class="right"><a href="/movies">Movies</a><a href="/pricing">Pricing</a><a href="/status">Status</a><a href="#tryit">Docs</a><a href="https://github.com/bera-tech-ai" target="_blank" rel="noopener">GitHub</a><a class="acctbtn" data-acct-label href="/login?next=%2Faccount">Log in</a><a class="getkey" data-getkey href="/register?next=%2Fpricing">Get API Key</a></nav>
 </div>
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer" aria-label="Navigation">
@@ -135,10 +152,12 @@ footer .fine{color:#5c6a8f;font-size:13px;letter-spacing:1px}
 <a class="dlink" href="/movies">🍿 Movies page</a>
 <div class="dlabel">Account</div>
 <div class="dacct">
-<a class="dget" href="/pricing">Get API Key</a>
-<a class="dlink" href="/register">Create account</a>
-<a class="dlink" href="/login">Log in</a>
-<a class="dlink" href="/account">My account</a>
+<a class="dget" data-getkey href="/register?next=%2Fpricing">Get API Key</a>
+<a class="dlink" data-auth="out" href="/register?next=%2Fpricing">Create account</a>
+<a class="dlink" data-auth="out" href="/login?next=%2Fpricing">Log in</a>
+<a class="dlink" data-auth="in" href="/account">My account</a>
+<button class="dlink" data-auth="in" data-logout>Log out</button>
+<a class="dlink" href="/account#recover">Already paid? Recover your key</a>
 </div>
 <div id="drawerCats"></div>
 <div class="dlabel">Connect</div>
@@ -152,7 +171,7 @@ footer .fine{color:#5c6a8f;font-size:13px;letter-spacing:1px}
 <header class="hero">
 <h1>BERA <b>API</b></h1>
 <p class="strap">Movies, music, video, lyrics, AI, OCR, downloaders and tools — one clean API. Search, trending rows, Top 10, stream/download routes and a live test panel for every endpoint. Movie endpoints need an API key (<a href="/pricing">Starter KES 300/month, Unlimited KES 1,000/year — unlimited requests</a>); music, AI and tools are open.</p>
-<div class="ctarow"><a class="cta-primary" href="/pricing">Get API Key — from KES 300/month</a><a class="cta-ghost" href="/register">Create account</a><a class="cta-ghost" href="/login">Log in</a></div>
+<div class="ctarow"><a class="cta-primary" data-getkey href="/register?next=%2Fpricing">Get API Key — from KES 300/month</a><a class="cta-ghost" data-auth="out" href="/register?next=%2Fpricing">Create account</a><a class="cta-ghost" data-auth="out" href="/login?next=%2Fpricing">Log in</a><a class="cta-ghost" data-auth="in" href="/account">My account</a><button class="cta-ghost" data-auth="in" data-logout>Log out</button></div>
 <p class="ctanote">Unlimited requests · Starter KES 300/month · Yearly KES 1,000/year · Pay with M-Pesa</p>
 <div class="badges">
 <span class="badge" id="epCount">endpoints</span>
@@ -201,7 +220,7 @@ GET <span class="origin"></span>/api/ai/chat?q=Hello</code></div>
 <div class="cols">
 <div><h4>LEGAL</h4><a href="#footer">Terms</a><a href="#footer">Privacy</a><a href="#footer">Disclaimer</a></div>
 <div><h4>CONNECT</h4><a href="https://github.com/bera-tech-ai" target="_blank" rel="noopener">GitHub</a><a href="/movies">Movies</a></div>
-<div><h4>ACCOUNT</h4><a href="/pricing">Get API Key</a><a href="/register">Create account</a><a href="/login">Log in</a><a href="/account">My account</a></div>
+<div><h4>ACCOUNT</h4><a data-getkey href="/register?next=%2Fpricing">Get API Key</a><a data-auth="out" href="/register?next=%2Fpricing">Create account</a><a data-auth="out" href="/login?next=%2Fpricing">Log in</a><a data-auth="in" href="/account">My account</a><button data-auth="in" data-logout>Log out</button><a href="/account#recover">Already paid? Recover your key</a></div>
 <div><h4>START</h4><a href="#top">Home</a><a href="#tryit">Docs</a></div>
 </div>
 <div class="fine">BERA API · BERA TECH · BRUCE BERA</div>
@@ -468,4 +487,20 @@ fetch('/api/health').then(r=>r.json()).then(d=>{
  }catch(e){}
 })();
 </script>
-</body></html>
+<script>
+(function(){
+ function apply(d){
+  var inn=!!(d&&d.loggedIn);
+  document.body.classList.remove('auth-out','auth-in');
+  document.body.classList.add(inn?'auth-in':'auth-out');
+  document.querySelectorAll('[data-getkey]').forEach(function(a){a.href=inn?'/pricing':'/register?next=%2Fpricing'});
+  document.querySelectorAll('[data-acct-label]').forEach(function(a){
+   if(inn){a.href='/account';a.innerHTML='<span class="acct-full">'+(d.user&&d.user.initial?d.user.initial+' · ':'')+'My account</span><span class="acct-mini">'+(d.user&&d.user.initial?d.user.initial:'A')+'</span>'}
+   else{a.href='/login?next=%2Faccount';a.textContent='Log in'}});
+ }
+ window.beraApplyAuth=apply;
+ document.querySelectorAll('[data-logout]').forEach(function(b){b.addEventListener('click',function(){
+  fetch('/api/account/logout',{method:'POST'}).then(function(){location.href='/'}).catch(function(){location.href='/'})})});
+ fetch('/api/account/session').then(function(r){return r.json()}).then(apply).catch(function(){apply({loggedIn:false})});
+})();
+</script></body></html>

@@ -122,6 +122,65 @@ function payheroConfigured(){return !!(process.env.PAYHERO_USERNAME&&process.env
 function payheroAuth(){return 'Basic '+Buffer.from(process.env.PAYHERO_USERNAME+':'+process.env.PAYHERO_PASSWORD).toString('base64')}
 function normPhone(p){let s=String(p||'').replace(/\D/g,'');if(s.startsWith('0'))s='254'+s.slice(1);if(s.startsWith('7')||s.startsWith('1'))s='254'+s;return /^254[17]\d{8}$/.test(s)?s:null}
 async function readBody(req){let b='';for await(const c of req)b+=c;try{return JSON.parse(b||'{}')}catch(e){return{}}}
+
+function receiptHash(r){return bcrypto.createHash('sha256').update(String(r||'').trim().toUpperCase()).digest('hex')}
+function parseMpesaMessage(msg){
+ const t=String(msg||'').trim();if(!t)return null;
+ const codeM=t.match(/\b([A-Z][A-Z0-9]{9})\b/)||t.toUpperCase().match(/^([A-Z0-9]{10})$/);
+ const amtM=t.match(/(?:Ksh|KES|KSH)\.?\s*([\d,]+(?:\.\d{1,2})?)/i);
+ const phoneM=t.match(/\b(?:254[17]\d{8}|0[17]\d{8})\b/);
+ const dateM=t.match(/\b(\d{1,2}\/\d{1,2}\/\d{2,4})(?:\s+at\s+(\d{1,2}:\d{2}\s*(?:AM|PM)?))?/i);
+ const payeeM=t.match(/(?:paid to|sent to|payment to)\s+([^.\n]+?)(?:\s+on\s+\d|\.|$)/i);
+ return{receipt:codeM?codeM[1].toUpperCase():null,
+  amount:amtM?Math.round(parseFloat(amtM[1].replace(/,/g,''))):null,
+  phone:phoneM?normPhone(phoneM[0]):null,
+  date:dateM?dateM[1]+(dateM[2]?' '+dateM[2]:''):null,
+  payee:payeeM?payeeM[1].trim().slice(0,80):null,
+  messageHash:bcrypto.createHash('sha256').update(t).digest('hex')}}
+function payheroReceiptOf(d){
+ if(!d||typeof d!=='object')return null;
+ const r=d.response||d.data||d;
+ const v=r.MpesaReceiptNumber||r.mpesaReceiptNumber||r.providerReference||r.ProviderReference||r.receipt||r.ReceiptNumber||d.MpesaReceiptNumber||d.providerReference||null;
+ return v?String(v).trim().toUpperCase():null}
+async function fulfillPaidOrder(ref,o,receipt){
+ let rec=null;
+ const existingHash=o.renewKeyHash||null;
+ let existing=existingHash?await blobGetJson('keys/'+existingHash+'.json'):null;
+ if(!existing&&o.userId){const bu=await loadUser(o.userId);if(bu){const ks=await userKeys(bu);existing=ks.find(k=>!k.revoked&&k.plan!=='test')||null}}
+ const amount=o.amount||PLANS[o.plan].price;
+ if(existing){
+  rec=existing;rec.plan=o.plan;rec.revoked=false;rec.suspended=false;
+  rec.expiresAt=new Date(Math.max(Date.now(),Date.parse(rec.expiresAt)||0)+PLANS[o.plan].days*864e5).toISOString();
+  if(o.userId)rec.userId=o.userId;
+  await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+ }else{
+  rec=await issueKey(o.plan,o.phone,ref,{paid:true});
+  if(o.userId){rec.userId=o.userId;await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);
+   const bu=await loadUser(o.userId);if(bu&&!bu.keyHashes.includes(keyHash(rec.key))){bu.keyHashes.push(keyHash(rec.key));await saveUser(bu)}}
+ }
+ const order={ref,plan:o.plan,phone:o.phone,key:rec.key,paid:true,payhero:true,amount,paidAt:new Date().toISOString(),
+  ...(o.userId?{userId:o.userId}:{}),...(o.promo?{promo:o.promo}:{}),...(existing?{renewed:true}:{}),
+  ...(receipt?{receipt,receiptHash:receiptHash(receipt)}:{})};
+ await blobPutJson('orders/'+ref+'.json',order);
+ if(o.promo){const promo=await blobGetJson('promos/'+o.promo+'.json');if(promo){promo.uses=(promo.uses||0)+1;await blobPutJson('promos/'+o.promo+'.json',promo)}}
+ audit(o.email||o.phone||'buyer','payment-success',o.plan+' KES '+amount+' ref '+ref);
+ addAlert('payment-success','Paid '+o.plan+' KES '+amount+' ref '+ref);
+ return{rec,order}}
+async function issueOrExtendForUser(user,planId,ref,amount,receipt){
+ const ks=await userKeys(user);
+ let rec=ks.find(k=>!k.revoked&&k.plan!=='test')||null;
+ if(rec){rec.plan=planId;rec.revoked=false;rec.suspended=false;rec.userId=user.id;
+  rec.expiresAt=new Date(Math.max(Date.now(),Date.parse(rec.expiresAt)||0)+PLANS[planId].days*864e5).toISOString();
+  await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+ }else{rec=await issueKey(planId,user.phone,ref,{paid:true});rec.userId=user.id;
+  await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);
+  if(!user.keyHashes.includes(keyHash(rec.key))){user.keyHashes.push(keyHash(rec.key));await saveUser(user)}}
+ const order={ref,plan:planId,phone:user.phone,key:rec.key,paid:true,payhero:true,amount:amount||PLANS[planId].price,
+  paidAt:new Date().toISOString(),userId:user.id,claimedByUserId:user.id,recoveryClaimedAt:new Date().toISOString(),
+  ...(receipt?{receipt,receiptHash:receiptHash(receipt)}:{})};
+ await blobPutJson('orders/'+ref+'.json',order);
+ return{rec,order}}
+const recoveryAttempts=new Map();
 async function keysRoute(req,res,u,p){
  if(p==='/api/keys/plans')return json(res,200,{plans:Object.values(PLANS),currency:'KES',payment:'M-Pesa via PayHero',paymentsConfigured:payheroConfigured(),keyFormat:'BERA-XXXXXX',movieApiKeyRequired:true,note:'Every /api/movies/* request requires a valid API key. There is no free/no-key movie access.',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX) on every /api/movies/* request',pricing:'https://bera-api.vercel.app/pricing'});
  if(req.method==='POST'&&p==='/api/keys/buy'){
@@ -144,7 +203,18 @@ async function keysRoute(req,res,u,p){
   try{await blobPutJson('pending/'+ref+'.json',{ref,plan:plan.id,phone,amount,createdAt:new Date().toISOString(),status:'pending',
    ...(buyer?{userId:buyer.id,email:buyer.email}:{}),...(promo?{promo:promo.code}:{}),...(renewKey?{renewKeyHash:keyHash(renewKey.key)}:{})})}catch(e){}
   return json(res,200,{reference:ref,plan:plan.id,amount,phone,promo:promo?promo.code:null,loggedIn:!!buyer,message:'Check your phone and enter M-Pesa PIN',statusUrl:'/api/keys/status?reference='+ref,payhero:d})}
- if(p==='/api/keys/callback'){const b=await readBody(req);return json(res,200,{received:true,reference:b?.response?.ExternalReference||b?.ExternalReference||null})}
+ if(p==='/api/keys/callback'){const b=await readBody(req);
+  const ref=b?.response?.ExternalReference||b?.ExternalReference||b?.external_reference||b?.user_reference||null;
+  const receipt=payheroReceiptOf(b);
+  if(ref&&blob){try{await blobPutJson('callbacks/'+ref+'.json',{ref,receipt,receiptHash:receipt?receiptHash(receipt):null,
+   amount:+(b?.response?.Amount||b?.Amount||b?.amount)||null,phone:normPhone(b?.response?.PhoneNumber||b?.PhoneNumber||b?.phone_number||''),
+   status:String(b?.response?.Status||b?.Status||b?.status||''),receivedAt:new Date().toISOString()});
+   const pend=await blobGetJson('pending/'+ref+'.json');
+   if(pend&&receipt&&!pend.receipt){pend.receipt=receipt;pend.receiptHash=receiptHash(receipt);await blobPutJson('pending/'+ref+'.json',pend)}
+   const ord=await blobGetJson('orders/'+ref+'.json');
+   if(ord&&receipt&&!ord.receipt){ord.receipt=receipt;ord.receiptHash=receiptHash(receipt);await blobPutJson('orders/'+ref+'.json',ord)}
+  }catch(e){}}
+  return json(res,200,{received:true,reference:ref})}
  if(p==='/api/keys/status'){
   const ref=u.searchParams.get('reference')||'';if(!ref)return json(res,400,{error:'reference required'});
   const done=await blobGetJson('orders/'+ref+'.json');
@@ -157,25 +227,8 @@ async function keysRoute(req,res,u,p){
   if(!paid)return json(res,200,{reference:ref,status:st?st.toLowerCase():'pending',payhero:d});
   const pend=await blobGetJson('pending/'+ref+'.json');const o=orders.get(ref)||pend||{plan:(ref.split('-')[1]||'').toLowerCase(),phone:u.searchParams.get('phone')||''};
   if(!PLANS[o.plan])return json(res,502,{error:'paid but plan unknown',payhero:d});
-  let rec=null;
-  const existingHash=o.renewKeyHash||null;
-  let existing=existingHash?await blobGetJson('keys/'+existingHash+'.json'):null;
-  if(!existing&&o.userId){const bu=await loadUser(o.userId);if(bu){const ks=await userKeys(bu);existing=ks.find(k=>!k.revoked&&k.plan!=='test')||null}}
-  if(existing){
-   rec=existing;rec.plan=o.plan;rec.revoked=false;rec.suspended=false;
-   rec.expiresAt=new Date(Math.max(Date.now(),Date.parse(rec.expiresAt)||0)+PLANS[o.plan].days*864e5).toISOString();
-   if(o.userId)rec.userId=o.userId;
-   await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
-   await blobPutJson('orders/'+ref+'.json',{ref,plan:o.plan,phone:o.phone,key:rec.key,paid:true,payhero:true,amount:o.amount||PLANS[o.plan].price,paidAt:new Date().toISOString(),...(o.userId?{userId:o.userId}:{}),...(o.promo?{promo:o.promo}:{}),renewed:true});
-  }else{
-   rec=await issueKey(o.plan,o.phone,ref,{paid:true});
-   if(o.userId){rec.userId=o.userId;await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);
-    const bu=await loadUser(o.userId);if(bu&&!bu.keyHashes.includes(keyHash(rec.key))){bu.keyHashes.push(keyHash(rec.key));await saveUser(bu)}}
-   if(o.amount&&o.amount!==PLANS[o.plan].price){const ord=await blobGetJson('orders/'+ref+'.json');if(ord){ord.amount=o.amount;if(o.promo)ord.promo=o.promo;if(o.userId)ord.userId=o.userId;await blobPutJson('orders/'+ref+'.json',ord)}}
-  }
-  if(o.promo){const promo=await blobGetJson('promos/'+o.promo+'.json');if(promo){promo.uses=(promo.uses||0)+1;await blobPutJson('promos/'+o.promo+'.json',promo)}}
-  audit(o.email||o.phone||'buyer','payment-success',o.plan+' KES '+(o.amount||PLANS[o.plan].price)+' ref '+ref);
-  addAlert('payment-success','Paid '+o.plan+' KES '+(o.amount||PLANS[o.plan].price)+' ref '+ref);
+  const receipt=payheroReceiptOf(d)||o.receipt||null;
+  const {rec}=await fulfillPaidOrder(ref,o,receipt);
   return json(res,200,{reference:ref,status:'paid',apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:effectiveQuota(rec)||'unlimited'})}
  if(req.method==='POST'&&p==='/api/keys/admin-issue'){
   if(!process.env.BERA_ADMIN_KEY||req.headers['x-admin-key']!==process.env.BERA_ADMIN_KEY)return json(res,401,{error:'admin key required'});
@@ -418,6 +471,9 @@ function keyView(rec,st){
   ipAllowlist:rec.ipAllowlist||[],ipLimit:rec.ipLimit||null,createdAt:rec.createdAt}}
 async function accountRoute(req,res,u,p){
  if(!p.startsWith('/api/account/'))return null;
+ if(p==='/api/account/session'){
+  const u0=await sessionUser(req);
+  return json(res,200,u0?{loggedIn:true,user:{email:u0.email,initial:String(u0.email||'?').charAt(0).toUpperCase()}}:{loggedIn:false})}
  if(p==='/api/account/register'&&req.method==='POST'){
   const b=await readBody(req),email=String(b.email||'').trim().toLowerCase(),phone=normPhone(b.phone);
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return json(res,400,{error:'valid email required'});
@@ -479,6 +535,73 @@ async function accountRoute(req,res,u,p){
   await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
   audit(user.email,'key-controls','IP allowlist/limit updated');
   return json(res,200,{ipAllowlist:rec.ipAllowlist||[],ipLimit:rec.ipLimit||null})}
+
+ if(p==='/api/account/recover-key'&&req.method==='POST'){
+  const b=await readBody(req),parsed=parseMpesaMessage(b.message||b.receipt||'');
+  if(!parsed||!parsed.receipt)return json(res,400,{error:'Could not find an M-Pesa confirmation code in that message. Paste the full M-Pesa message you received after paying.'});
+  const rHash=receiptHash(parsed.receipt);
+  const attKey=user.id+'|'+ipHash(ipOf(req)),now=Date.now();
+  const atts=(recoveryAttempts.get(attKey)||[]).filter(t=>now-t<3600000);
+  if(atts.length>=5)return json(res,429,{error:'Too many recovery attempts - wait an hour or contact support.'});
+  atts.push(now);recoveryAttempts.set(attKey,atts);
+  const ordersList=await listBlobJson('orders/');
+  const match=ordersList.find(o=>isRealPaidOrder(o)&&(o.receiptHash===rHash||String(o.receipt||'').toUpperCase()===parsed.receipt));
+  if(match){
+   const amount=match.amount||PLANS[match.plan].price;
+   if(parsed.amount&&parsed.amount!==amount){
+    await addFraud('recovery-amount-mismatch','Receipt amount KES '+parsed.amount+' != order KES '+amount+' for '+user.email,req);
+    return json(res,422,{error:'That M-Pesa code matches a payment of a different amount, so it cannot be claimed automatically. Contact support for review.',savedForReview:false})}
+   if(match.claimedByUserId&&match.claimedByUserId!==user.id)
+    return json(res,409,{error:'This payment has already been claimed by another account. Contact support if this is your payment.'});
+   if(match.userId&&match.userId!==user.id&&match.phone&&normPhone(match.phone)!==user.phone)
+    return json(res,409,{error:'This payment belongs to a different account/phone. Contact support if this is your payment.'});
+   let rec=match.key?await lookupKey(match.key):null;
+   if(rec&&rec.userId&&rec.userId!==user.id)
+    return json(res,409,{error:'The key from this payment is already linked to another account. Contact support if this is your payment.'});
+   if(!rec){
+    const out=await issueOrExtendForUser(user,match.plan,match.ref,amount,parsed.receipt);rec=out.rec;
+   }else{
+    rec.userId=user.id;await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+    const h=keyHash(rec.key);if(!user.keyHashes.includes(h)){user.keyHashes.push(h);await saveUser(user)}
+    match.claimedByUserId=user.id;match.recoveryClaimedAt=new Date().toISOString();match.receipt=parsed.receipt;match.receiptHash=rHash;
+    await blobPutJson('orders/'+match.ref+'.json',match);
+   }
+   audit(user.email,'recover-key','M-Pesa receipt matched '+match.plan+' order '+match.ref);
+   return json(res,200,{recovered:true,plan:rec.plan,apiKey:rec.key,expiresAt:rec.expiresAt,
+    message:'Payment verified. Your key is now on your account - see My account.'})}
+  const pending=await listBlobJson('pending/');
+  const pend=pending.find(o=>o.receiptHash===rHash||String(o.receipt||'').toUpperCase()===parsed.receipt);
+  if(pend&&PLANS[pend.plan]&&payheroConfigured()){
+   try{
+    const r=await fetch('https://backend.payhero.co.ke/api/v2/transaction-status?reference='+enc(pend.ref),{headers:{authorization:payheroAuth()},signal:AbortSignal.timeout(30000)});
+    const d=await r.json().catch(()=>({}));
+    const st=String(d?.status||d?.Status||d?.response?.Status||'').toUpperCase();
+    const paid=st.includes('SUCCESS')||st==='COMPLETED';
+    if(paid&&(!parsed.amount||parsed.amount===(pend.amount||PLANS[pend.plan].price))){
+     pend.userId=user.id;pend.email=user.email;
+     const {rec,order}=await fulfillPaidOrder(pend.ref,pend,parsed.receipt);
+     order.claimedByUserId=user.id;order.recoveryClaimedAt=new Date().toISOString();
+     await blobPutJson('orders/'+pend.ref+'.json',order);
+     audit(user.email,'recover-key','PayHero-verified pending payment '+pend.plan+' ref '+pend.ref);
+     return json(res,200,{recovered:true,plan:rec.plan,apiKey:rec.key,expiresAt:rec.expiresAt,
+      message:'Payment verified with PayHero. Your key is now on your account - see My account.'})}
+   }catch(e){}
+  }
+  const existing=(await listBlobJson('recovery/')).find(x=>x.receiptHash===rHash&&x.status==='pending');
+  if(existing&&existing.userId!==user.id)
+   return json(res,409,{error:'A recovery request for this M-Pesa code is already under review by another account. Contact support if this is your payment.'});
+  let reqId=existing?existing.id:null;
+  if(!existing){
+   reqId='REC-'+Date.now().toString(36).toUpperCase()+'-'+bcrypto.randomBytes(2).toString('hex').toUpperCase();
+   await blobPutJson('recovery/'+reqId+'.json',{id:reqId,userId:user.id,email:user.email,phone:user.phone,
+    receipt:parsed.receipt,receiptHash:rHash,amount:parsed.amount,mpesaDate:parsed.date,payee:parsed.payee,
+    messageHash:parsed.messageHash,status:'pending',createdAt:new Date().toISOString()});
+   addAlert('key-recovery','Recovery request '+reqId+' from '+user.email+' amount '+(parsed.amount?'KES '+parsed.amount:'unknown'));
+   audit(user.email,'recover-key-request','No stored payment match; saved for admin review '+reqId);
+  }
+  if(atts.length>=3)await addFraud('recovery-invalid','Repeated unmatched M-Pesa recovery codes from '+user.email,req);
+  return json(res,202,{recovered:false,savedForReview:true,requestId:reqId,paymentsConfigured:payheroConfigured(),
+   message:'We could not match that M-Pesa code to a stored PayHero payment yet'+(payheroConfigured()?'':' (PayHero is not configured on the server yet, so automatic verification is limited)')+'. Your request is saved for admin review - do not pay again. We will issue your key once the payment is confirmed.'})}
  if(p==='/api/account/change-password'&&req.method==='POST'){
   const b=await readBody(req);
   if(!verifyPassword(b.current||'',user.passHash))return json(res,401,{error:'current password wrong'});
@@ -678,6 +801,27 @@ async function adminRoute(req,res,u,p){
  if(p==='/api/admin/audit'){
   const rows=blob?await blobGetJson('admin/audit.json')||[]:[];
   return ajson(res,200,{count:rows.length,events:rows.slice(0,200)})}
+
+ if(p==='/api/admin/recovery'&&req.method==='GET'){
+  const rows=(await listBlobJson('recovery/')).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
+  return ajson(res,200,{count:rows.length,pending:rows.filter(x=>x.status==='pending').length,requests:rows})}
+ if((p==='/api/admin/recovery/approve'||p==='/api/admin/recovery/reject')&&req.method==='POST'){
+  const b=await readBody(req),rq=await blobGetJson('recovery/'+String(b.id||'')+'.json');
+  if(!rq)return ajson(res,404,{error:'recovery request not found'});
+  if(rq.status!=='pending')return ajson(res,409,{error:'request already '+rq.status});
+  if(p.endsWith('reject')){rq.status='rejected';rq.decidedAt=new Date().toISOString();
+   await blobPutJson('recovery/'+rq.id+'.json',rq);audit('admin','recovery-reject',rq.id+' '+rq.email);
+   return ajson(res,200,{id:rq.id,status:'rejected'})}
+  const planId=PLANS[b.plan]?b.plan:(rq.amount>=1000?'unlimited':'starter');
+  const usr=await loadUser(rq.userId);if(!usr)return ajson(res,404,{error:'buyer account not found'});
+  const dup=(await listBlobJson('orders/')).find(o=>o.receiptHash===rq.receiptHash&&o.claimedByUserId&&o.claimedByUserId!==usr.id);
+  if(dup)return ajson(res,409,{error:'receipt already claimed by another account'});
+  const ref='BERA-'+planId.toUpperCase()+'-REC-'+rq.id.replace(/^REC-/,'');
+  const {rec}=await issueOrExtendForUser(usr,planId,ref,rq.amount||PLANS[planId].price,rq.receipt);
+  rq.status='approved';rq.plan=planId;rq.decidedAt=new Date().toISOString();rq.orderRef=ref;
+  await blobPutJson('recovery/'+rq.id+'.json',rq);
+  audit('admin','recovery-approve',rq.id+' '+usr.email+' '+planId);addAlert('key-recovery-approved','Recovery '+rq.id+' approved for '+usr.email);
+  return ajson(res,200,{id:rq.id,status:'approved',plan:planId,email:usr.email,expiresAt:rec.expiresAt})}
  if(p==='/api/admin/export'){
   const type=u.searchParams.get('type')||'keys';let rows=[];
   if(type==='keys'){const keys=await listBlobJson('keys/');
@@ -1149,4 +1293,4 @@ async function handler(req,res){
  }catch(e){return json(res,502,{error:String(e.message||e)})}
 }
 if(require.main===module)http.createServer(handler).listen(process.env.PORT||8096,()=>console.log('Bera API on '+(process.env.PORT||8096)));
-module.exports=handler;
+module.exports=handler;module.exports.parseMpesaMessage=parseMpesaMessage;module.exports.receiptHash=receiptHash;
