@@ -92,11 +92,39 @@ footer .fine{color:#5c6a8f;font-size:13px;letter-spacing:1px}
 .keyrow input{flex:1;min-width:220px;background:#04070f;border:1px solid #26355c;color:#e8d44d;border-radius:12px;padding:13px 16px;font-family:ui-monospace,Menlo,monospace;font-size:15px;letter-spacing:1px;outline:none;text-transform:uppercase}
 .keyrow input:focus{border-color:#ff3b30}
 .keystate{margin-top:12px;font-size:14px;color:#aeb9d4;line-height:1.6}.keystate a{color:#ff3b30}
+
+/* account + get-key visibility */
+.topbar .right{align-items:center}
+.getkey{background:#e5322b;color:#fff!important;font-weight:700;font-size:14px;letter-spacing:.2px;padding:10px 18px;border-radius:10px;white-space:nowrap}
+.getkey:hover{background:#ff5248;color:#fff!important}
+.acctbtn{border:1px solid #2c3d68;background:transparent;color:#e8ecf4!important;padding:9px 15px;border-radius:10px;font-weight:600;white-space:nowrap}
+.acctbtn:hover{border-color:#ff3b30;color:#fff!important}
+.dget{display:block;text-align:center;background:#e5322b;color:#fff!important;font-weight:700;font-size:15.5px;letter-spacing:.2px;border-radius:12px;padding:14px 16px;margin:2px 4px 10px}
+.dacct{background:#0a1122;border:1px solid #1e2c52;border-radius:16px;padding:12px 10px;margin:2px 0 8px}
+.dacct .dlink{font-size:16px;padding:12px 14px}
+.ctarow{display:flex;gap:12px;flex-wrap:wrap;margin:28px 0 22px}
+.cta-primary{display:inline-block;background:#e5322b;color:#fff!important;font-weight:700;font-size:16px;letter-spacing:.2px;padding:15px 28px;border-radius:12px}
+.cta-primary:hover{background:#ff5248}
+.cta-ghost{display:inline-block;background:transparent;border:1px solid #2c3d68;color:#e8ecf4!important;font-weight:600;font-size:15.5px;padding:14px 24px;border-radius:12px}
+.cta-ghost:hover{border-color:#ff3b30}
+.ctanote{color:#8b98bb;font-size:13.5px;margin:-10px 0 24px}
+@media(max-width:640px){
+ .topbar{padding:12px 14px;gap:10px}
+ .wordmark{font-size:17px;letter-spacing:1px}
+ .burger{width:42px;height:42px;flex:none}
+ .topbar .right{display:flex;gap:8px}
+ .topbar .right a:not(.getkey):not(.acctbtn){display:none}
+ .getkey{padding:10px 14px;font-size:13.5px}
+ .acctbtn{padding:9px 12px;font-size:13.5px}
+ .hero{padding:44px 0 6px}
+ .ctarow{flex-direction:column}
+ .cta-primary,.cta-ghost{text-align:center;width:100%}
+}
 </style></head><body>
 <div class="topbar">
 <button class="burger" id="burger" aria-label="Open navigation">☰</button>
 <div class="wordmark">BERA <b>API</b></div>
-<nav class="right"><a href="/movies">Movies</a><a href="/pricing">Pricing</a><a href="/account">Account</a><a href="/status">Status</a><a href="#tryit">Docs</a><a href="https://github.com/bera-tech-ai" target="_blank" rel="noopener">GitHub</a></nav>
+<nav class="right"><a href="/movies">Movies</a><a href="/pricing">Pricing</a><a href="/status">Status</a><a href="#tryit">Docs</a><a href="https://github.com/bera-tech-ai" target="_blank" rel="noopener">GitHub</a><a class="acctbtn" href="/account">Account</a><a class="getkey" href="/pricing">Get API Key</a></nav>
 </div>
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer" aria-label="Navigation">
@@ -105,6 +133,13 @@ footer .fine{color:#5c6a8f;font-size:13px;letter-spacing:1px}
 <button class="dlink" data-goto="top">Home</button>
 <button class="dlink" data-goto="tryit">Docs</button>
 <a class="dlink" href="/movies">🍿 Movies page</a>
+<div class="dlabel">Account</div>
+<div class="dacct">
+<a class="dget" href="/pricing">Get API Key</a>
+<a class="dlink" href="/register">Create account</a>
+<a class="dlink" href="/login">Log in</a>
+<a class="dlink" href="/account">My account</a>
+</div>
 <div id="drawerCats"></div>
 <div class="dlabel">Connect</div>
 <a class="dlink" href="https://github.com/bera-tech-ai" target="_blank" rel="noopener">GitHub</a>
@@ -117,6 +152,8 @@ footer .fine{color:#5c6a8f;font-size:13px;letter-spacing:1px}
 <header class="hero">
 <h1>BERA <b>API</b></h1>
 <p class="strap">Movies, music, video, lyrics, AI, OCR, downloaders and tools — one clean API. Search, trending rows, Top 10, stream/download routes and a live test panel for every endpoint. Movie endpoints need an API key (<a href="/pricing">Starter KES 300/month, Unlimited KES 1,000/year — unlimited requests</a>); music, AI and tools are open.</p>
+<div class="ctarow"><a class="cta-primary" href="/pricing">Get API Key — from KES 300/month</a><a class="cta-ghost" href="/register">Create account</a><a class="cta-ghost" href="/login">Log in</a></div>
+<p class="ctanote">Unlimited requests · Starter KES 300/month · Yearly KES 1,000/year · Pay with M-Pesa</p>
 <div class="badges">
 <span class="badge" id="epCount">endpoints</span>
 <span class="badge">JSON</span>
@@ -164,6 +201,7 @@ GET <span class="origin"></span>/api/ai/chat?q=Hello</code></div>
 <div class="cols">
 <div><h4>LEGAL</h4><a href="#footer">Terms</a><a href="#footer">Privacy</a><a href="#footer">Disclaimer</a></div>
 <div><h4>CONNECT</h4><a href="https://github.com/bera-tech-ai" target="_blank" rel="noopener">GitHub</a><a href="/movies">Movies</a></div>
+<div><h4>ACCOUNT</h4><a href="/pricing">Get API Key</a><a href="/register">Create account</a><a href="/login">Log in</a><a href="/account">My account</a></div>
 <div><h4>START</h4><a href="#top">Home</a><a href="#tryit">Docs</a></div>
 </div>
 <div class="fine">BERA API · BERA TECH · BRUCE BERA</div>
