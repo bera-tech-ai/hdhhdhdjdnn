@@ -2925,7 +2925,7 @@ async function handler(req,res){
      const winner=await Promise.any(cands.slice(0,4).map(cid=>hlsSegments({...r,tmdbId:cid},quality).then(x=>({cid,x}))));
      global.__hlsWin[winKey]=winner.cid;return winner.x;
    })();
-   const token=crypto.randomBytes(18).toString('hex');
+   const token=bcrypto.randomBytes(18).toString('hex');
    const durs=resolved.durs&&resolved.durs.length===resolved.segs.length?resolved.durs:resolved.segs.map(()=>10);
    await blobPutJson('hls/'+token+'.json',{segs:resolved.segs,headers:resolved.headers||{},exp:Date.now()+1800000});
    const target=Math.ceil(Math.max(...durs,1));
