@@ -2192,6 +2192,45 @@ async function handler(req,res){
    {code:'MYS',name:'Malaysia',flag:'🇲🇾',leagues:{'mys.1':'Malaysian Super League'}},
    {code:'INT',name:'International',flag:'🌍',leagues:{'uefa.champions':'UEFA Champions League','uefa.europa':'UEFA Europa League','uefa.europa.conf':'UEFA Conference League','uefa.nations':'UEFA Nations League','uefa.euro':'UEFA Euro','uefa.wchampions':"UEFA Women's Champions League",'fifa.world':'FIFA World Cup','fifa.wwc':"FIFA Women's World Cup",'fifa.friendly':'International Friendly','fifa.worldq.uefa':'World Cup Qualifying UEFA','fifa.worldq.caf':'World Cup Qualifying CAF','fifa.worldq.afc':'World Cup Qualifying AFC','fifa.worldq.concacaf':'World Cup Qualifying Concacaf','fifa.worldq.conmebol':'World Cup Qualifying CONMEBOL','caf.champions':'CAF Champions League','caf.confed':'CAF Confederation Cup','caf.nations':'Africa Cup of Nations','afc.champions':'AFC Champions League Elite','concacaf.gold':'Concacaf Gold Cup','conmebol.libertadores':'Copa Libertadores','conmebol.sudamericana':'Copa Sudamericana'}}
   ];
+  // Extra validated leagues (lower divisions, cups, women, youth) — every
+  // slug below was live-tested against the scoreboard source before adding.
+  const EXTRA_LEAGUES={
+   ENG:{'eng.5':'National League','eng.trophy':'EFL Trophy','eng.w.fa':"Women's FA Cup",'eng.w.league_cup':'WSL Players Cup'},
+   SCO:{'sco.2':'Scottish Championship','sco.3':'Scottish League One','sco.4':'Scottish League Two'},
+   ESP:{'esp.super_cup':'Supercopa de España'},
+   ITA:{'ita.3':'Serie C1-A','ita.4':'Serie C1-B','ita.super_cup':'Supercoppa Italiana'},
+   GER:{'ger.super_cup':'DFL-Supercup'},
+   FRA:{'fra.w.1':'Première Ligue (Women)','fra.super_cup':'Trophée des Champions'},
+   NED:{'ned.3':'Tweede Divisie','ned.cup':'KNVB Beker','ned.w.1':'Vrouwen Eredivisie'},
+   AUT:{'aut.2':'Austrian Division I'},SUI:{'sui.2':'Swiss Challenge League'},
+   DEN:{'den.2':'Danish 1. Division','den.3':'Danish 2. Division'},
+   NOR:{'nor.2':'Norwegian 1. Division','nor.3':'Norwegian 2. Division'},
+   SWE:{'swe.2':'Superettan'},FIN:{'fin.2':'Finnish 1. Division'},
+   RSA:{'rsa.2':'South African First Division'},
+   USA:{'usa.nwsl':'NWSL','usa.usl.1':'USL Championship','usa.w.1':"Women's United Soccer Association"},
+   MEX:{'mex.2':'Liga de Expansión MX','mex.w.1':'Liga MX Femenil'},
+   BRA:{'bra.2':'Brasileirão Série B','bra.3':'Brasileirão Série C','bra.4':'Brasileirão Série D'},
+   ARG:{'arg.2':'Nacional B','arg.3':'Primera B'},
+   CHI:{'chi.2':'Chilean Segunda División'},COL:{'col.2':'Colombian Primera B'},
+   PER:{'per.2':'Peruvian Segunda División'},URU:{'uru.2':'Uruguayan Segunda División'},
+   PAR:{'par.2':'Paraguayan Segunda División'},ECU:{'ecu.2':'Ecuador Serie B'},
+   VEN:{'ven.2':'Venezuelan Segunda División'},
+   AUS:{'aus.w.1':'A-League Women'},IND:{'ind.2':'Indian Football League'},
+   INT:{'uefa.champions_qual':'UEFA Champions League Qualifying','uefa.europa_qual':'UEFA Europa League Qualifying',
+    'uefa.wchampions_qual':"UEFA Women's Champions League Qualifying",'uefa.super_cup':'UEFA Super Cup',
+    'fifa.worldq.ofc':'World Cup Qualifying OFC','concacaf.champions':'Concacaf Champions Cup',
+    'concacaf.league':'Concacaf League','concacaf.w.gold':'Concacaf W Gold Cup','conmebol.recopa':'CONMEBOL Recopa',
+    'caf.w.nations':"Women's Africa Cup of Nations",'afc.cup':'AFC Champions League Two',
+    'afc.asian.cup':'AFC Asian Cup','afc.w.asian.cup':"AFC Women's Asian Cup",
+    'club.friendly':'Club Friendly','fifa.friendly.w':"Women's International Friendly"},
+  };
+  for(const c of COUNTRIES)if(EXTRA_LEAGUES[c.code])Object.assign(c.leagues,EXTRA_LEAGUES[c.code]);
+  COUNTRIES.push(
+   {code:'CYP',name:'Cyprus',flag:'🇨🇾',leagues:{'cyp.1':'Cypriot First Division'}},
+   {code:'MLT',name:'Malta',flag:'🇲🇹',leagues:{'mlt.1':'Maltese Premier League'}},
+   {code:'SGP',name:'Singapore',flag:'🇸🇬',leagues:{'sgp.1':'Singapore Premier League'}},
+   {code:'SLV',name:'El Salvador',flag:'🇸🇻',leagues:{'slv.1':'Salvadoran Primera Division'}},
+  );
   const LEAGUES=Object.assign({},...COUNTRIES.map(c=>c.leagues));
   const LEAGUE_COUNTRY={};for(const c of COUNTRIES)for(const slug of Object.keys(c.leagues))LEAGUE_COUNTRY[slug]={code:c.code,name:c.name,flag:c.flag};
   function findCountry(v){const s=String(v||'').trim().toLowerCase();return COUNTRIES.find(c=>c.code.toLowerCase()===s||c.name.toLowerCase()===s)||null}
@@ -2219,23 +2258,56 @@ async function handler(req,res){
    const d=await espn(`${sport}/${league}/scoreboard${q}`,date?300000:30000);
    return(d.events||[]).map(e=>espnEvent(e,LEAGUES[league]));
   }
-  async function livescoreFixtures(date){
+  // Full-day world list (Betika-style: Cyprus, Israel, Jamaica, Norway
+  // amateur/U21/women, Kenya, Oman...). ESPN only carries ~150 leagues;
+  // this feed carries every league playing that day, grouped by country.
+  const LS_COUNTRY_ALIAS={turkiye:'Turkey','korea republic':'South Korea','usa':'USA','england':'England'};
+  const LS_FLAGS={cameroon:'🇨🇲',oman:'🇴🇲',vietnam:'🇻🇳',azerbaijan:'🇦🇿',cyprus:'🇨🇾',malta:'🇲🇹',singapore:'🇸🇬','el salvador':'🇸🇻',poland:'🇵🇱',ukraine:'🇺🇦',hungary:'🇭🇺',bulgaria:'🇧🇬',serbia:'🇷🇸',croatia:'🇭🇷',slovakia:'🇸🇰',slovenia:'🇸🇮',estonia:'🇪🇪',latvia:'🇱🇻',lithuania:'🇱🇹',belarus:'🇧🇾',georgia:'🇬🇪',armenia:'🇦🇲',kazakhstan:'🇰🇿',uzbekistan:'🇺🇿',qatar:'🇶🇦','united arab emirates':'🇦🇪',iran:'🇮🇷',iraq:'🇮🇶',jordan:'🇯🇴',lebanon:'🇱🇧',kuwait:'🇰🇼',bahrain:'🇧🇭',egypt:'🇪🇬',morocco:'🇲🇦',tunisia:'🇹🇳',algeria:'🇩🇿',libya:'🇱🇾',sudan:'🇸🇩',ethiopia:'🇪🇹',tanzania:'🇹🇿',mozambique:'🇲🇿',angola:'🇦🇴',mali:'🇲🇱',senegal:'🇸🇳','ivory coast':'🇨🇮',canada:'🇨🇦',panama:'🇵🇦',nicaragua:'🇳🇮','south korea':'🇰🇷','new zealand':'🇳🇿',philippines:'🇵🇭','hong kong':'🇭🇰',iceland:'🇮🇸',albania:'🇦🇱','north macedonia':'🇲🇰',montenegro:'🇲🇪','bosnia and herzegovina':'🇧🇦',moldova:'🇲🇩',luxembourg:'🇱🇺',andorra:'🇦🇩',gibraltar:'🇬🇮',fiji:'🇫🇯'};
+  async function livescoreStages(date){
    const ymd=String(date||new Date().toISOString().slice(0,10)).replace(/-/g,'');
-   const d=await cached('ls:'+ymd,60000,()=>getJson(`https://prod-cdn-public-api.livescore.com/v1/api/app/date/soccer/${ymd}/3`,{timeout:15000}));
-   const out=[];
-   for(const s of d.Stages||[])for(const m of s.Events||[]){
-    const st=String(m.Eps||'');
-    out.push({id:String(m.Eid),name:`${m.T1?.[0]?.Nm||''} vs ${m.T2?.[0]?.Nm||''}`,date:m.Esd?String(m.Esd).replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/,'$1-$2-$3T$4:$5:$6Z'):null,
-     league:s.Snm||null,country:s.Cnm||null,status:{state:st==='FT'?'post':(/^\d+$/.test(st)||st==='HT')?'in':'pre',detail:st,completed:st==='FT'},
-     live:/^\d+$/.test(st)||st==='HT',finished:st==='FT',
-     home:{id:m.T1?.[0]?.ID||null,name:m.T1?.[0]?.Nm||null,score:m.Tr1!=null?Number(m.Tr1):null},
-     away:{id:m.T2?.[0]?.ID||null,name:m.T2?.[0]?.Nm||null,score:m.Tr2!=null?Number(m.Tr2):null}});
-   }
-   return out;
+   return cached('ls-stages:'+ymd,60000,async()=>{
+    let d;
+    try{d=await getJson(`https://prod-public-api.livescore.com/v1/api/app/date/soccer/${ymd}/1?MD=1`,{timeout:15000,headers:{referer:'https://www.livescore.com/'}})}
+    catch(e){d=await getJson(`https://prod-cdn-public-api.livescore.com/v1/api/app/date/soccer/${ymd}/3`,{timeout:15000})}
+    return(d.Stages||[]).map(s=>{
+     const cname=LS_COUNTRY_ALIAS[String(s.Cnm||'').toLowerCase()]||s.Cnm||'International';
+     return{countryName:cname,leagueName:s.Snm||'League',slug:'ls-'+s.Sid,
+      matches:(s.Events||[]).map(m=>{
+       const st=String(m.Eps||'');
+       const live=/^\d+$/.test(st)||st==='HT'||st==='ET'||st==='Pen';
+       const hn=m.T1?.[0]?.Nm||'',an=m.T2?.[0]?.Nm||'';
+       return{id:'ls-'+m.Eid,name:`${hn} vs ${an}`,
+        date:m.Esd?String(m.Esd).replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/,'$1-$2-$3T$4:$5:$6Z'):null,
+        league:s.Snm||null,leagueSlug:'ls-'+s.Sid,
+        status:{state:st==='FT'||st==='AET'||st==='AP'?'post':live?'in':'pre',detail:st,shortDetail:st,completed:st==='FT',clock:live?st+"'":null},
+        live,finished:st==='FT'||st==='AET'||st==='AP',minute:live?st+"'":null,
+        home:{id:m.T1?.[0]?.ID||null,name:hn,score:m.Tr1!=null&&m.Tr1!==''?Number(m.Tr1):null,logo:m.T1?.[0]?.Img?'https://storage.livescore.com/images/team/medium/'+m.T1[0].Img:null},
+        away:{id:m.T2?.[0]?.ID||null,name:an,score:m.Tr2!=null&&m.Tr2!==''?Number(m.Tr2):null,logo:m.T2?.[0]?.Img?'https://storage.livescore.com/images/team/medium/'+m.T2[0].Img:null},
+        detail:`/api/sports/match/ls-${m.Eid}`,streams:`/api/sports/match/ls-${m.Eid}/streams?home=${encodeURIComponent(hn)}&away=${encodeURIComponent(an)}`};
+      })};
+    }).filter(g=>g.matches.length);
+   });
+  }
+  async function livescoreFixtures(date){
+   const stages=await livescoreStages(date);
+   return stages.flatMap(g=>g.matches.map(m=>({...m,country:g.countryName})));
+  }
+  const normTeam=v=>String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\b(fc|cf|sc|afc|fk|sk|if|bk|club|de|the)\b/g,'').replace(/[^a-z0-9]/g,'');
+  const matchKey=m=>normTeam(m.home?.name)+'|'+normTeam(m.away?.name);
+  function mergeMatches(primary,extra){
+   const seen=new Set(primary.map(matchKey));const out=[...primary];
+   for(const m of extra){const k=matchKey(m);if(k!=='|'&&!seen.has(k)){seen.add(k);out.push(m)}}
+   return out.sort((a,b)=>(b.live-a.live)||String(a.date).localeCompare(String(b.date)));
   }
   async function footballBoard(date,league){
-   try{return{source:'bera-sports',matches:await espnScoreboard('soccer',league||'all',date)}}
-   catch(e){return{source:'bera-sports-backup',matches:await livescoreFixtures(date)}}
+   if(league){try{return{source:'bera-sports',matches:await espnScoreboard('soccer',league,date)}}
+    catch(e){return{source:'bera-sports-backup',matches:await livescoreFixtures(date)}}}
+   // All leagues today: ESPN top leagues + full world list merged/deduped.
+   const [espnM,lsM]=await Promise.all([
+    espnScoreboard('soccer','all',date).catch(()=>[]),
+    livescoreFixtures(date).catch(()=>[])]);
+   if(!espnM.length&&!lsM.length)throw new Error('no matches source');
+   return{source:'bera-sports',matches:mergeMatches(espnM,lsM)};
   }
   // GoalNivo match centre (Cinemax-proven upstream)
   async function goalnivo(path,ttl){return cached('gn:'+path,ttl||30000,async()=>{
@@ -2526,14 +2598,44 @@ async function handler(req,res){
       let matches=[];try{matches=await espnScoreboard('soccer',slug,date)}catch(e){}
       return{slug,name:c.leagues[slug],count:matches.length,matches,standings:`/api/sports/standings?league=${slug}`,teams:`/api/sports/teams?league=${slug}`}}));
      return{code:c.code,name:c.name,flag:c.flag,count:leagues.reduce((a,l)=>a+l.count,0),leagues}}));
+    // Merge the full world day-list (Cyprus, Israel Liga Leumit, Jamaica,
+    // Norway qualification, U21/women/amateur, Kenya, Oman...) deduped
+    // against ESPN matches already listed.
+    try{
+     const stages=await livescoreStages(date);
+     const seen=new Set(cats.flatMap(c=>c.leagues.flatMap(l=>l.matches.map(matchKey))));
+     for(const g of stages){
+      if(cc&&g.countryName.toLowerCase()!==cc.name.toLowerCase())continue;
+      let cat=cats.find(c=>c.name.toLowerCase()===g.countryName.toLowerCase());
+      if(!cat){
+       if(cc)continue;
+       cat={code:g.countryName.replace(/[^A-Za-z]/g,'').slice(0,3).toUpperCase(),name:g.countryName,
+        flag:LS_FLAGS[g.countryName.toLowerCase()]||'🌍',count:0,leagues:[]};
+       cats.push(cat);
+      }
+      const fresh=g.matches.filter(m=>{const k=matchKey(m);if(seen.has(k))return false;seen.add(k);return true});
+      if(!fresh.length)continue;
+      let lg=cat.leagues.find(l=>normTeam(l.name)===normTeam(g.leagueName));
+      if(!lg){lg={slug:g.slug,name:g.leagueName,count:0,matches:[]};cat.leagues.push(lg)}
+      lg.matches.push(...fresh.map(m=>({...m,leagueSlug:lg.slug.startsWith('ls-')?g.slug:lg.slug})));
+      lg.count=lg.matches.length;
+     }
+     for(const c of cats)c.count=c.leagues.reduce((a,l)=>a+l.count,0);
+     cats.sort((a,b)=>b.count-a.count);
+    }catch(e){}
     return json(res,200,{source:'bera-sports',date:date||new Date().toISOString().slice(0,10),country:cc?cc.code:'all',
-     count:cats.reduce((a,c)=>a+c.count,0),categories:cats})}
+     count:cats.reduce((a,c)=>a+c.count,0),
+     countryCount:cats.filter(c=>c.count).length,
+     leagueCount:cats.reduce((a,c)=>a+c.leagues.filter(l=>l.count).length,0),
+     categories:cats})}
    if(sub==='leagues'){const cc=u.searchParams.get('country')?findCountry(u.searchParams.get('country')):null;
     if(u.searchParams.get('country')&&!cc)return json(res,404,{error:'country not found',countries:'/api/sports/countries'});
     const slugs=cc?Object.keys(cc.leagues):Object.keys(LEAGUES);
     return json(res,200,{source:'bera-sports',country:cc?cc.code:'all',count:slugs.length,leagues:slugs.map(leagueInfo)})}
    if(sub==='live'&&u.searchParams.get('country')){const cc=findCountry(u.searchParams.get('country'));if(!cc)return json(res,404,{error:'country not found'});
-    const all=(await Promise.all(Object.keys(cc.leagues).map(slug=>espnScoreboard('soccer',slug,'').catch(()=>[])))).flat().filter(m=>m.live);
+    const espnM=(await Promise.all(Object.keys(cc.leagues).map(slug=>espnScoreboard('soccer',slug,'').catch(()=>[])))).flat().filter(m=>m.live);
+    const lsM=(await livescoreFixtures('').catch(()=>[])).filter(m=>m.live&&String(m.country).toLowerCase()===cc.name.toLowerCase());
+    const all=mergeMatches(espnM,lsM);
     return json(res,200,{source:'bera-sports',country:cc.code,count:all.length,matches:all})}
    if(sub==='live'){const b=await footballBoard('',u.searchParams.get('league')?league:null);
     const live=b.matches.filter(m=>m.live);
@@ -2541,6 +2643,10 @@ async function handler(req,res){
    if(sub==='fixtures'||sub==='results'){
     if(u.searchParams.get('country')&&!u.searchParams.get('league')){const cc=findCountry(u.searchParams.get('country'));if(!cc)return json(res,404,{error:'country not found',countries:'/api/sports/countries'});
      let all=(await Promise.all(Object.keys(cc.leagues).map(async slug=>(await espnScoreboard('soccer',slug,date).catch(()=>[])).map(m=>({...m,leagueSlug:slug,league:cc.leagues[slug],country:{code:cc.code,name:cc.name,flag:cc.flag}}))))).flat();
+     const lsM=(await livescoreFixtures(date).catch(()=>[]))
+      .filter(m=>String(m.country).toLowerCase()===cc.name.toLowerCase())
+      .map(m=>({...m,country:{code:cc.code,name:cc.name,flag:cc.flag}}));
+     all=mergeMatches(all,lsM);
      if(sub==='results')all=all.filter(m=>m.finished);
      return json(res,200,{source:'bera-sports',date:date||new Date().toISOString().slice(0,10),country:cc.code,count:all.length,matches:all})}
     const b=await footballBoard(date,u.searchParams.get('league')?league:null);
