@@ -486,6 +486,8 @@ async function movieGate(req,res,u){
  if(!rec||!ALL_PLANS[rec.plan]){noteInvalidKey(req);json(res,401,{error:'invalid API key',pricing:'https://bera-api.vercel.app/pricing'});return false}
  if(rec.revoked){json(res,401,{error:'API key revoked',pricing:'https://bera-api.vercel.app/pricing'});return false}
  if(rec.suspended){json(res,403,{error:'API key suspended — contact support or check your account',pricing:'https://bera-api.vercel.app/pricing'});return false}
+ const rd=await regionCheck(req,{key:rec.key,userId:rec.userId});
+ if(rd){region403(res,rd);return false}
  if(Date.now()>Date.parse(rec.expiresAt)){
   if(rec.bonusCredits>0){await deductCredit(rec);res.setHeader('x-ratelimit-plan',rec.plan);res.setHeader('x-bera-credits-remaining',rec.bonusCredits);try{await trackReferralActivity(rec)}catch(e){}return true}
   json(res,401,{error:'API key expired',plan:rec.plan,expiresAt:rec.expiresAt,pricing:'https://bera-api.vercel.app/pricing'});return false}
@@ -547,6 +549,32 @@ async function blockCheck(req,{key,userId}={}){
  return activeBlock(list,'ip',ipOf(req))||activeBlock(list,'device',deviceFp(req))
   ||(key?activeBlock(list,'key',String(key).toUpperCase()):null)
   ||(userId?activeBlock(list,'user',userId):null)}
+// ---- Region restrictions (admin-managed, Blob-persisted) ----
+// Country comes from Vercel geo headers. Rules: global, per API key, per user.
+// mode 'block' = listed countries denied; mode 'allow' = only listed countries
+// allowed (unknown country denied under allowlist). Admin/status/payments exempt.
+let regionCache=null,regionCacheAt=0;
+function countryOf(req){const c=String(req.headers['x-vercel-ip-country']||req.headers['cf-ipcountry']||req.headers['x-country-code']||'').trim().toUpperCase();return /^[A-Z]{2}$/.test(c)&&c!=='XX'?c:null}
+async function loadRegions(force){
+ if(!force&&regionCache&&Date.now()-regionCacheAt<30000)return regionCache;
+ const saved=blob?await blobGetJson('admin/region-restrictions.json'):null;
+ regionCache=saved&&typeof saved==='object'?{global:saved.global||null,keys:saved.keys||{},users:saved.users||{}}:(regionCache||{global:null,keys:{},users:{}});
+ regionCacheAt=Date.now();return regionCache}
+async function saveRegions(r){regionCache=r;regionCacheAt=Date.now();
+ if(blob)await blobPutJson('admin/region-restrictions.json',r)}
+function regionDenied(rule,country){
+ if(!rule||!rule.mode||rule.mode==='off'||!Array.isArray(rule.countries)||!rule.countries.length)return null;
+ if(rule.mode==='block'&&country&&rule.countries.includes(country))return{mode:'block',country,countries:rule.countries};
+ if(rule.mode==='allow'&&(!country||!rule.countries.includes(country)))return{mode:'allow',country:country||'unknown',countries:rule.countries};
+ return null}
+async function regionCheck(req,{key,userId,globalOnly}={}){
+ const r=await loadRegions();const country=countryOf(req);
+ const g=regionDenied(r.global,country);if(g)return{scope:'global',...g};
+ if(globalOnly)return null;
+ if(key){const d=regionDenied(r.keys[keyHash(key)],country);if(d)return{scope:'key',...d}}
+ if(userId){const d=regionDenied(r.users[userId],country);if(d)return{scope:'user',...d}}
+ return null}
+function region403(res,d){return json(res,403,{error:'Access not available in your region ('+d.country+') — contact support if this is a mistake',regionRestricted:true,country:d.country,scope:d.scope,pricing:'https://bera-api.vercel.app/pricing'})}
 function categoryOf(p){if(p.startsWith('/api/movies/'))return 'movies';if(p.startsWith('/api/sports/'))return 'sports';if(p.startsWith('/api/music/'))return 'music';if(p.startsWith('/api/keys/'))return 'keys';if(p.startsWith('/api/admin/'))return 'admin';const m=p.match(/^\/api\/([^/]+)/);return m?m[1]:'web'}
 async function loadStats(){
  const d=today();
@@ -562,7 +590,7 @@ async function flushStats(force){
  statsDirty=0;statsFlushAt=Date.now();
  try{await blobPutJson('admin/stats-'+statsCache.date+'.json',statsCache)}catch(e){}}
 async function addFraud(type,detail,req){
- const ev={type,detail,ip:ipHash(ipOf(req)),at:new Date().toISOString()};
+ const ev={type,detail,ip:ipHash(ipOf(req)),rawIp:ipOf(req),fp:deviceFp(req),country:countryOf(req),at:new Date().toISOString()};
  fraudEvents.unshift(ev);if(fraudEvents.length>200)fraudEvents.length=200;
  if(blob){try{const old=await blobGetJson('admin/fraud.json')||[];old.unshift(ev);await blobPutJson('admin/fraud.json',old.slice(0,200))}catch(e){}}
  return ev}
@@ -571,7 +599,7 @@ function logRequest(req,res,p,u){
  res.on('finish',async()=>{
   try{
    const ip=ipOf(req),key=(req.headers['x-api-key']||u.searchParams.get('api_key')||'').toUpperCase();
-   const entry={at:new Date().toISOString(),method:req.method,path:p,status:res.statusCode,ms:Date.now()-started,ip:ipHash(ip),key:key?('BERA-••••'+key.slice(-2)):null,plan:res.getHeader('x-ratelimit-plan')||null};
+   const entry={at:new Date().toISOString(),method:req.method,path:p,status:res.statusCode,ms:Date.now()-started,ip:ipHash(ip),rawIp:ip,fp:deviceFp(req),country:countryOf(req),key:key?('BERA-••••'+key.slice(-2)):null,plan:res.getHeader('x-ratelimit-plan')||null};
    reqLog.unshift(entry);if(reqLog.length>300)reqLog.length=300;
    const st=await loadStats();st.total++;
    const cat=categoryOf(p);st.byCategory[cat]=(st.byCategory[cat]||0)+1;
@@ -711,11 +739,12 @@ async function sessionUser(req){
  if(activeBlock(await loadBlocks(),'user',u.id))return null;return u}
 function publicUser(u){return{id:u.id,email:u.email,phone:u.phone,createdAt:u.createdAt,lastLoginAt:u.lastLoginAt||null}}
 async function audit(actor,action,detail){
- const ev={at:new Date().toISOString(),actor,action,detail:String(detail||'').slice(0,200)};
+ const ev={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),at:new Date().toISOString(),actor,action,detail:String(detail||'').slice(0,200)};
  if(blob){try{const old=await blobGetJson('admin/audit.json')||[];old.unshift(ev);await blobPutJson('admin/audit.json',old.slice(0,500))}catch(e){}}
  return ev}
+function alertId(type,detail,at){return 'al-'+bcrypto.createHash('sha256').update(type+'|'+detail+'|'+(at||'')).digest('hex').slice(0,16)}
 async function addAlert(type,detail){
- const ev={at:new Date().toISOString(),type,detail:String(detail||'').slice(0,200)};
+ const ev={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),at:new Date().toISOString(),type,detail:String(detail||'').slice(0,200),read:false};
  if(blob){try{const old=await blobGetJson('admin/alerts.json')||[];old.unshift(ev);await blobPutJson('admin/alerts.json',old.slice(0,200))}catch(e){}}
  if(process.env.BERA_ALERT_WEBHOOK_URL){try{fetch(process.env.BERA_ALERT_WEBHOOK_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({provider:'BERA API',...ev}),signal:AbortSignal.timeout(5000)}).catch(()=>{})}catch(e){}}
  return ev}
@@ -1162,12 +1191,15 @@ async function adminRoute(req,res,u,p){
    note:'IPs/devices shown only in admin. Device = hashed browser fingerprint (user-agent + language). Sharing signal = many distinct IPs/devices on one key.'})}
  if((p==='/api/admin/abuse/block'||p==='/api/admin/abuse/unblock')&&req.method==='POST'){
   const b=await readBody(req);const list=await loadBlocks(true);
-  if(p.endsWith('/unblock')){const blk=list.find(x=>x.id===b.id);if(!blk)return ajson(res,404,{error:'block not found'});
+  if(p.endsWith('/unblock')){const blk=list.find(x=>x.id===b.id)||list.find(x=>x.active&&x.type===b.type&&x.value===String(b.value||'').trim());if(!blk)return ajson(res,404,{error:'block not found'});
    blk.active=false;blk.unblockedAt=new Date().toISOString();await saveBlocks(list);
    audit('admin','unblock',blk.type+' '+blk.value);return ajson(res,200,{unblocked:blk})}
   const type=['ip','device','key','user'].includes(b.type)?b.type:null;
   const value=String(b.value||'').trim();if(!type||!value)return ajson(res,400,{error:'type and value required'});
   const norm=type==='key'?value.toUpperCase():value;
+  if(type==='ip'&&!/^(\d{1,3}\.){3}\d{1,3}$/.test(norm)&&!/^[0-9a-fA-F:]{3,45}$/.test(norm))return ajson(res,400,{error:'enter a real IP address to block'});
+  if(type==='device'&&!/^[0-9a-f]{16}$/.test(norm))return ajson(res,400,{error:'device fingerprint not recognised'});
+  if(type==='key'&&!/^BERA-[A-Z2-9]{6}$/.test(norm))return ajson(res,400,{error:'enter a full BERA-XXXXXX key to block'});
   const existing=activeBlock(list,type,norm);if(existing)return ajson(res,200,{block:existing,already:true});
   const blk={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),type,value:norm,
    label:String(b.label||'').slice(0,120),reason:String(b.reason||'abuse').slice(0,200),
@@ -1272,23 +1304,97 @@ async function adminRoute(req,res,u,p){
   const promo=await blobGetJson('promos/'+code+'.json');if(!promo)return ajson(res,404,{error:'promo not found'});
   promo.disabled=b.disabled!==false;await blobPutJson('promos/'+code+'.json',promo);audit('admin','promo-disable',code);
   return ajson(res,200,{code,disabled:promo.disabled})}
- if(p==='/api/admin/alerts'){
-  const stored=blob?await blobGetJson('admin/alerts.json')||[]:[];
-  const st=await loadStats();const derived=[];
-  const fivexx=st.byStatus['5xx']||0;
-  if(fivexx>=20)derived.push({at:new Date().toISOString(),type:'error-spike',detail:fivexx+' 5xx responses today'});
-  const keys=await listBlobJson('keys/');const now=Date.now();
-  for(const k of keys){const left=Date.parse(k.expiresAt)-now;
-   if(!k.revoked&&left>0&&left<3*864e5)derived.push({at:new Date().toISOString(),type:'key-expiring',detail:k.plan+' key '+maskKey(k.key)+' expires in '+Math.ceil(left/864e5)+'d'})}
-  const fraudSaved=blob?await blobGetJson('admin/fraud.json')||[]:[];
-  for(const f of fraudSaved.slice(0,10))derived.push({at:f.at,type:'fraud',detail:f.type+': '+f.detail});
-  return ajson(res,200,{alerts:[...derived,...stored].slice(0,100),
+ if(p==='/api/admin/alerts'||p.startsWith('/api/admin/alerts/')){
+  const loadState=async()=>{const st=blob?await blobGetJson('admin/alert-state.json'):null;return{deleted:(st&&st.deleted)||[],read:(st&&st.read)||[]}};
+  const saveState=async(st)=>{st.deleted=[...new Set(st.deleted)].slice(-1000);st.read=[...new Set(st.read)].slice(-1000);if(blob)await blobPutJson('admin/alert-state.json',st)};
+  const collect=async()=>{
+   const stored=(blob?await blobGetJson('admin/alerts.json')||[]:[]).map(x=>({read:false,...x,id:x.id||alertId(x.type,x.detail,x.at),source:'stored'}));
+   const st=await loadStats();const derived=[];
+   const fivexx=st.byStatus['5xx']||0;
+   if(fivexx>=20)derived.push({at:new Date().toISOString(),type:'error-spike',detail:fivexx+' 5xx responses today',id:alertId('error-spike',st.date),source:'derived',read:false});
+   const keys=await listBlobJson('keys/');const now=Date.now();
+   for(const k of keys){const left=Date.parse(k.expiresAt)-now;
+    if(!k.revoked&&left>0&&left<3*864e5)derived.push({at:new Date().toISOString(),type:'key-expiring',detail:k.plan+' key '+maskKey(k.key)+' expires in '+Math.ceil(left/864e5)+'d',id:alertId('key-expiring',k.key+k.expiresAt),source:'derived',read:false})}
+   const fraudSaved=blob?await blobGetJson('admin/fraud.json')||[]:[];
+   for(const f of fraudSaved.slice(0,50))derived.push({at:f.at,type:'fraud',detail:f.type+': '+f.detail,id:alertId('fraud',f.type+f.detail,f.at),source:'derived',read:false});
+   const state=await loadState();const del=new Set(state.deleted),rd=new Set(state.read);
+   const seen=new Set(),all=[];
+   for(const x of [...derived,...stored]){if(del.has(x.id)||seen.has(x.id))continue;seen.add(x.id);all.push({...x,read:!!x.read||rd.has(x.id)})}
+   all.sort((x,y)=>String(y.at).localeCompare(String(x.at)));
+   return{all,stored,state}};
+  if(req.method==='POST'){
+   const b=await readBody(req);const action=String(b.action||'');
+   const{all,stored,state}=await collect();
+   const persistStored=async(list)=>{if(blob)await blobPutJson('admin/alerts.json',list.slice(0,200))};
+   if(action==='delete-all'){
+    const ids=all.map(x=>x.id);state.deleted.push(...ids);state.read=[];
+    await persistStored([]);await saveState(state);
+    audit('admin','alerts-delete-all',ids.length+' alerts deleted');
+    return ajson(res,200,{deleted:ids.length,alerts:[],total:0,unread:0})}
+   if(action==='mark-all-read'){
+    state.read.push(...all.map(x=>x.id));
+    await persistStored(stored.map(x=>({...x,read:true})));await saveState(state);
+    audit('admin','alerts-mark-all-read',all.length+' alerts marked read');
+    return ajson(res,200,{marked:all.length,unread:0})}
+   const ids=(Array.isArray(b.ids)?b.ids:[b.id]).map(x=>String(x||'')).filter(Boolean).slice(0,500);
+   if(!ids.length)return ajson(res,400,{error:'alert id required'});
+   if(action==='delete'){
+    state.deleted.push(...ids);
+    await persistStored(stored.filter(x=>!ids.includes(x.id)));await saveState(state);
+    audit('admin','alert-delete',ids.length+' alert(s) deleted');
+    return ajson(res,200,{deleted:ids.length})}
+   if(action==='read'||action==='unread'){
+    if(action==='read')state.read.push(...ids);else state.read=state.read.filter(x=>!ids.includes(x));
+    await persistStored(stored.map(x=>ids.includes(x.id)?{...x,read:action==='read'}:x));await saveState(state);
+    return ajson(res,200,{updated:ids.length,read:action==='read'})}
+   return ajson(res,400,{error:'action must be delete, delete-all, read, unread or mark-all-read'})}
+  const{all}=await collect();
+  const filter=String(u.searchParams.get('filter')||'all'),type=String(u.searchParams.get('type')||''),q=String(u.searchParams.get('q')||'').toLowerCase();
+  const page=Math.max(1,+u.searchParams.get('page')||1),limit=Math.min(100,Math.max(5,+u.searchParams.get('limit')||25));
+  let rows=all;
+  if(filter==='unread')rows=rows.filter(x=>!x.read);else if(filter==='read')rows=rows.filter(x=>x.read);
+  if(type)rows=rows.filter(x=>x.type===type);
+  if(q)rows=rows.filter(x=>(x.type+' '+x.detail).toLowerCase().includes(q));
+  return ajson(res,200,{alerts:rows.slice((page-1)*limit,page*limit),total:rows.length,allTotal:all.length,
+   unread:all.filter(x=>!x.read).length,page,pages:Math.max(1,Math.ceil(rows.length/limit)),limit,
+   types:[...new Set(all.map(x=>x.type))].sort(),
    webhookConfigured:!!process.env.BERA_ALERT_WEBHOOK_URL,
    note:'Alerts show in admin'+(process.env.BERA_ALERT_WEBHOOK_URL?' and POST to BERA_ALERT_WEBHOOK_URL.':'. No webhook/email/WhatsApp channel configured — set BERA_ALERT_WEBHOOK_URL for external alerts.')})}
+ if(p==='/api/admin/regions'){
+  if(req.method==='POST'){
+   const b=await readBody(req);const scope=['global','key','user'].includes(b.scope)?b.scope:null;
+   const mode=['off','allow','block'].includes(b.mode)?b.mode:null;
+   const countries=[...new Set((Array.isArray(b.countries)?b.countries:[]).map(x=>String(x).trim().toUpperCase()).filter(x=>/^[A-Z]{2}$/.test(x)))].slice(0,300);
+   if(!scope||!mode)return ajson(res,400,{error:'scope (global|key|user) and mode (off|allow|block) required'});
+   if(mode!=='off'&&!countries.length)return ajson(res,400,{error:'select at least one country'});
+   const r=await loadRegions(true);let label='All API traffic';
+   if(scope==='global'){r.global=mode==='off'?null:{mode,countries,updatedAt:new Date().toISOString()}}
+   else if(scope==='key'){
+    const key=String(b.target||'').trim().toUpperCase();
+    if(!/^BERA-[A-Z2-9]{6}$/.test(key))return ajson(res,400,{error:'enter a full BERA-XXXXXX key'});
+    label=maskKey(key);
+    if(mode==='off')delete r.keys[keyHash(key)];else r.keys[keyHash(key)]={mode,countries,label,updatedAt:new Date().toISOString()}}
+   else{
+    const target=String(b.target||'').trim();
+    let usr=await loadUser(target);
+    if(!usr&&target.includes('@'))usr=await loadUser(userIdFor(target));
+    if(!usr)return ajson(res,404,{error:'buyer not found — use their email or user id'});
+    label=usr.email;
+    if(mode==='off')delete r.users[usr.id];else r.users[usr.id]={mode,countries,label,updatedAt:new Date().toISOString()}}
+   await saveRegions(r);
+   audit('admin','region-restriction',scope+' '+label+' mode='+mode+(countries.length?' countries='+countries.join(','):''));
+   return ajson(res,200,{saved:true,scope,label,mode,countries,regions:r})}
+  const r=await loadRegions(true);
+  return ajson(res,200,{regions:r,currentCountry:countryOf(req),
+   note:'Country from Vercel geo headers. Block = listed countries denied. Allow only = everyone else denied (unknown country denied). Applies to API, Movies, Sports and try-it; admin, status and payment callbacks are exempt.'})}
+ if(p==='/api/admin/audit/clear'&&req.method==='POST'){
+  const rows=blob?await blobGetJson('admin/audit.json')||[]:[];
+  if(blob)await blobPutJson('admin/audit.json',[]);
+  audit('admin','audit-clear',rows.length+' audit events cleared');
+  return ajson(res,200,{cleared:rows.length})}
  if(p==='/api/admin/audit'){
   const rows=blob?await blobGetJson('admin/audit.json')||[]:[];
   return ajson(res,200,{count:rows.length,events:rows.slice(0,200)})}
-
  if(p==='/api/admin/recovery'&&req.method==='GET'){
   const rows=(await listBlobJson('recovery/')).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
   return ajson(res,200,{count:rows.length,pending:rows.filter(x=>x.status==='pending').length,requests:rows})}
@@ -1319,7 +1425,11 @@ async function adminRoute(req,res,u,p){
    rows=[['ref','plan','amount_kes','phone','paid_at'],...paid.map(o=>[o.ref,o.plan,o.amount||PLANS[o.plan].price,o.phone||'',o.paidAt])]}
   else if(type==='visitors'){const recent=blob?await blobGetJson('analytics/recent.json')||[]:[];
    rows=[['time','page','country','city','device','browser','referrer','visitor'],...recent.map(v=>[v.at,v.page,v.country,v.city||'',v.device,v.browser,v.referrer,v.newVisitor?'new':'returning'])]}
-  else return ajson(res,400,{error:'type must be keys|users|payments|visitors'});
+  else if(type==='audit'){const ev=blob?await blobGetJson('admin/audit.json')||[]:[];
+    rows=[['time','actor','action','detail'],...ev.map(x=>[x.at,x.actor,x.action,x.detail])]}
+   else if(type==='alerts'){const ev=blob?await blobGetJson('admin/alerts.json')||[]:[];
+    rows=[['time','type','detail','read'],...ev.map(x=>[x.at,x.type,x.detail,x.read?'yes':'no'])]}
+   else return ajson(res,400,{error:'type must be keys|users|payments|visitors|audit|alerts'});
   res.writeHead(200,{'content-type':'text/csv','content-disposition':'attachment; filename="bera-'+type+'.csv"','cache-control':'no-store'});
   return res.end(rows.map(r=>r.map(csvCell).join(',')).join('\n'))}
 
@@ -1356,7 +1466,10 @@ async function handler(req,res){
  logRequest(req,res,p,u);
  if(p.startsWith('/api/')&&!p.startsWith('/api/admin/')&&p!=='/api/status'&&p!=='/api/track'&&!p.startsWith('/api/payments/')){
   const blk=await blockCheck(req,{});
-  if(blk)return json(res,403,{error:'Access blocked ('+blk.type+') — contact support if this is a mistake'})}
+   if(blk)return json(res,403,{error:'Access blocked ('+blk.type+') — contact support if this is a mistake'})}
+  if(p.startsWith('/api/')&&!p.startsWith('/api/admin/')&&p!=='/api/status'&&p!=='/api/track'&&!p.startsWith('/api/payments/')){
+   const rd=await regionCheck(req,{globalOnly:true});
+   if(rd)return region403(res,rd)}
  if(req.method==='OPTIONS'){res.writeHead(204);return res.end()}
  try{
   const iconName=p.replace(/^\//,'').replace(/^api\//,'');

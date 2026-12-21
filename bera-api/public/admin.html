@@ -268,6 +268,8 @@ th{white-space:nowrap}
  header.adminbar{padding:10px 14px;min-height:56px}
 }
 @media(max-width:400px){.kpi .l{font-size:10.5px}.kpi .n{font-size:21px}}
+#regionCountries input[type=checkbox]{width:18px;height:18px;min-height:0;flex:none;accent-color:var(--red)}
+#alerts .it{align-items:flex-start}#alerts .it button{flex:none;margin-top:2px}
 </style></head><body>
 <header class="adminbar"><span class="wordmark"><span class="mark">B<i>▶</i></span>Bera API <span style="color:var(--dim);font-weight:600">Admin</span></span><div class="row"><a href="/">Docs</a><a href="/pricing">Pricing</a><button class="ghost small" id="logout" style="display:none">Log out</button></div></header>
 <main class="adminmain">
@@ -293,6 +295,7 @@ th{white-space:nowrap}
 <div class="lbl">Monitor</div>
 <a href="#alerts" data-nav="alerts">Alerts <span class="bdg" id="bdgAlerts"></span></a>
 <a href="#abuse" data-nav="abuse">Abuse &amp; blocks</a>
+<a href="#regions" data-nav="regions">Region restrictions</a>
 <a href="#fraud" data-nav="fraud">Fraud watch</a>
 <a href="#requests" data-nav="requests">Requests</a>
 <a href="#audit" data-nav="audit">Audit log</a>
@@ -369,39 +372,61 @@ th{white-space:nowrap}
 <section class="card" data-view="recovery"><h2>Key recovery requests</h2><p class="muted">Paid-but-no-key requests from pasted M-Pesa messages. Approve only after confirming the receipt in M-Pesa/Daraja. Approving issues/extends the buyer's key; the receipt cannot be claimed again.</p>
 <div class="scroll"><table><thead><tr><th>When</th><th>Buyer</th><th>M-Pesa code</th><th>Amount</th><th>Payee / date</th><th>Status</th><th></th></tr></thead><tbody id="recovery"></tbody></table></div>
 <p class="muted" id="recoveryMsg"></p></section>
-<section class="card" data-view="alerts"><h2>Alerts</h2><p class="muted" id="alertNote"></p><ul class="muted" id="alerts"></ul></section>
-<section class="card" data-view="audit"><h2>Audit log</h2><div class="scroll"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Detail</th></tr></thead><tbody id="audit"></tbody></table></div></section>
+<section class="card" data-view="alerts"><div class="row" style="justify-content:space-between"><h2>Alerts</h2><span class="muted" id="alertCount"></span></div>
+<p class="muted" id="alertNote"></p>
+<div class="row"><select id="alertFilter"><option value="all">All alerts</option><option value="unread">Unread</option><option value="read">Read</option></select>
+<select id="alertType"><option value="">All types</option></select>
+<input id="alertSearch" placeholder="Search alerts" style="flex:1">
+<button class="ghost small" onclick="alertAction('mark-all-read')">Mark all read</button>
+<button class="ghost small" onclick="alertDeleteFiltered()">Delete shown</button>
+<button class="small" onclick="alertDeleteAll()">Delete all alerts</button></div>
+<p class="muted" id="alertMsg"></p><div id="alerts"></div>
+<div class="row" style="justify-content:space-between;margin-top:12px"><button class="ghost small" id="alertPrev" onclick="alertPageGo(-1)">← Prev</button><span class="muted" id="alertPageInfo"></span><button class="ghost small" id="alertNext" onclick="alertPageGo(1)">Next →</button></div></section>
+<section class="card" data-view="audit"><div class="row" style="justify-content:space-between"><h2>Audit log</h2><span class="row"><a href="/api/admin/export?type=audit"><button class="ghost small">Export CSV</button></a><button class="ghost small" onclick="auditClear()">Clear audit log</button></span></div><p class="muted" id="auditMsg"></p><div class="scroll"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Detail</th></tr></thead><tbody id="audit"></tbody></table></div></section>
 <section class="card" data-view="settings"><h2>System status</h2><div class="health" id="health2"></div>
 <p class="muted">Payments provider and configuration are shown from live checks. Secrets are never shown here.</p></section>
 <section class="card" data-view="settings"><h2>Export CSV</h2><p class="muted">Admin-only. Keys are masked; no passwords or password hashes.</p>
 <div class="row"><a href="/api/admin/export?type=keys"><button class="ghost">Keys CSV</button></a>
 <a href="/api/admin/export?type=users"><button class="ghost">Users CSV</button></a>
 <a href="/api/admin/export?type=payments"><button class="ghost">Payments CSV</button></a>
-<a href="/api/admin/export?type=visitors"><button class="ghost">Visitors CSV</button></a></div></section>
+<a href="/api/admin/export?type=visitors"><button class="ghost">Visitors CSV</button></a><a href="/api/admin/export?type=audit"><button class="ghost">Audit CSV</button></a><a href="/api/admin/export?type=alerts"><button class="ghost">Alerts CSV</button></a></div></section>
 <section class="card" data-view="abuse"><h2>Blocklist</h2><p class="muted" id="abuseNote">Loading…</p>
 <div class="scroll"><table><thead><tr><th>Type</th><th>Value</th><th>Reason</th><th>Expires</th><th>Status</th><th></th></tr></thead><tbody id="blocklist"></tbody></table></div></section>
 <section class="card" data-view="abuse"><h2>Key sharing signals</h2><p class="muted">Many distinct IPs/devices on one key can mean sharing. IPs shown only here in admin.</p>
 <div class="scroll"><table><thead><tr><th>Key</th><th>Requests</th><th>IPs</th><th>Devices</th><th>Last IP</th><th>Last seen</th><th>Block</th></tr></thead><tbody id="keySignals"></tbody></table></div></section>
 <section class="card" data-view="abuse"><h2>Top IPs today</h2>
 <div class="scroll"><table><thead><tr><th>IP</th><th>Requests</th><th>Device</th><th>Browser / OS</th><th>Last seen</th><th>Block</th></tr></thead><tbody id="ipSignals"></tbody></table></div></section>
+<section class="card" data-view="abuse"><h2>Block manually</h2><p class="muted">Block any IP, device fingerprint, API key or buyer id — even if they have not appeared in the lists below.</p>
+<div class="row"><select id="manualBlockType"><option value="ip">IP address</option><option value="device">Device fingerprint</option><option value="key">API key</option><option value="user">Buyer id</option></select>
+<input id="manualBlockValue" placeholder="Value to block" style="flex:1"><input id="manualBlockReason" placeholder="Reason" value="abuse">
+<button onclick="manualBlock()">Block</button></div><p class="muted" id="manualBlockMsg"></p></section>
+<section class="card" data-view="regions"><h2>Region restrictions</h2><p class="muted" id="regionNote">Loading…</p>
+<div class="row"><select id="regionScope"><option value="global">Global — all API traffic</option><option value="key">One API key</option><option value="user">One buyer</option></select>
+<input id="regionTarget" placeholder="Key (BERA-XXXXXX) or buyer email" list="regionTargets" style="flex:1"><datalist id="regionTargets"></datalist>
+<select id="regionMode"><option value="block">Block selected countries</option><option value="allow">Allow only selected countries</option><option value="off">Off — remove restriction</option></select></div>
+<div class="row" style="margin-top:10px"><input id="regionSearch" placeholder="Search country, e.g. Kenya or KE" style="flex:1">
+<span class="muted" id="regionSelectedCount">0 selected</span><button class="ghost small" onclick="regionClearSelection()">Clear selection</button>
+<button onclick="regionSave()">Save restriction</button></div>
+<p class="muted" id="regionMsg"></p>
+<div id="regionCountries" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:6px;max-height:340px;overflow:auto;margin-top:10px"></div></section>
+<section class="card" data-view="regions"><h2>Active restrictions</h2><div class="scroll"><table><thead><tr><th>Scope</th><th>Target</th><th>Mode</th><th>Countries</th><th>Updated</th><th></th></tr></thead><tbody id="regionRules"></tbody></table></div></section>
 <section class="card" data-view="fraud"><h2>Fraud watch</h2><ul class="muted" id="rules"></ul>
-<div class="scroll"><table><thead><tr><th>Type</th><th>Detail</th><th>IP</th><th>When</th></tr></thead><tbody id="fraud"></tbody></table></div></section>
+<div class="scroll"><table><thead><tr><th>Type</th><th>Detail</th><th>IP</th><th>Country</th><th>When</th><th>Block</th></tr></thead><tbody id="fraud"></tbody></table></div></section>
 <section class="card" data-view="requests"><h2>Recent requests</h2><p class="muted" id="reqNote"></p>
-<div class="scroll"><table><thead><tr><th>When</th><th>Path</th><th>Status</th><th>ms</th><th>Plan / Key</th><th>IP</th></tr></thead><tbody id="requests"></tbody></table></div></section>
+<div class="scroll"><table><thead><tr><th>When</th><th>Path</th><th>Status</th><th>ms</th><th>Plan / Key</th><th>IP</th><th>Country</th><th>Block</th></tr></thead><tbody id="requests"></tbody></table></div></section>
 </div></div>
 <nav class="bottomnav" id="bottomnav" aria-label="Admin sections">
 <a href="#overview" data-nav="overview">Overview</a><a href="#analytics" data-nav="analytics">Analytics</a>
 <a href="#payments" data-nav="payments">Payments</a><a href="#keys" data-nav="keys">Keys</a>
-<a href="#users" data-nav="users">Buyers</a><a href="#alerts" data-nav="alerts">Alerts</a>
-<a href="#settings" data-nav="settings">More</a></nav>
+<a href="#users" data-nav="users">Buyers</a><a href="#alerts" data-nav="alerts">Alerts</a><a href="#abuse" data-nav="abuse">Abuse</a><a href="#regions" data-nav="regions">Regions</a><a href="#fraud" data-nav="fraud">Fraud</a><a href="#requests" data-nav="requests">Requests</a><a href="#audit" data-nav="audit">Audit</a><a href="#settings" data-nav="settings">More</a></nav>
 </div></main>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,opts){const r=await fetch(path,{headers:{'content-type':'application/json'},...opts});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d}
 let allKeys=[],allPayments=[],overviewData=null,analyticsData=null,rangeDays=30,activityItems=[];
-const VIEWS=['overview','analytics','payments','keys','users','recovery','promos','referrals','alerts','abuse','fraud','requests','audit','settings'];
-const TITLES={overview:['Overview','Revenue, usage, health and activity at a glance'],analytics:['Analytics','Visitors, conversion and API performance'],payments:['Payments','Monthly subscriptions, revenue and orders'],keys:['API keys','Issue, monitor and revoke keys'],users:['Buyers','Accounts, plans and access'],recovery:['Key recovery','Paid-but-no-key requests'],promos:['Promo codes','Discounts and usage'],referrals:['Referrals','Top referrers, fraud flags and reward revocation'],alerts:['Alerts','Operational alerts'],abuse:['Abuse & blocks','IPs, devices, key sharing and blocklist'],fraud:['Fraud watch','Abuse signals and rules'],requests:['Requests','Recent API traffic on this instance'],audit:['Audit log','Admin and system actions'],settings:['Export & status','Downloads and system checks']};
+const VIEWS=['overview','analytics','payments','keys','users','recovery','promos','referrals','alerts','abuse','regions','fraud','requests','audit','settings'];
+const TITLES={overview:['Overview','Revenue, usage, health and activity at a glance'],analytics:['Analytics','Visitors, conversion and API performance'],payments:['Payments','Monthly subscriptions, revenue and orders'],keys:['API keys','Issue, monitor and revoke keys'],users:['Buyers','Accounts, plans and access'],recovery:['Key recovery','Paid-but-no-key requests'],promos:['Promo codes','Discounts and usage'],referrals:['Referrals','Top referrers, fraud flags and reward revocation'],alerts:['Alerts','Operational alerts'],abuse:['Abuse & blocks','IPs, devices, key sharing and blocklist'],regions:['Region restrictions','Allow or block countries globally, per key or per buyer'],fraud:['Fraud watch','Abuse signals and rules'],requests:['Requests','Recent API traffic on this instance'],audit:['Audit log','Admin and system actions'],settings:['Export & status','Downloads and system checks']};
 function showView(v){if(!VIEWS.includes(v))v='overview';
  document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('on',el.dataset.view===v));
  document.querySelectorAll('[data-nav]').forEach(el=>el.classList.toggle('on',el.dataset.nav===v));
@@ -474,9 +499,9 @@ async function loadAll(){
  $('payments').innerHTML=p.payments.map(x=>`<tr><td class="mono">${esc(x.ref)}</td><td>${esc(x.plan)}</td><td>KES ${esc(x.amount||0)}</td><td>${esc(x.phone||'—')}</td><td><span class="pill ${esc(x.status)}">${esc(x.status)}</span></td><td class="mono">${esc(x.key||'—')}</td><td>${esc(String(x.paidAt||x.createdAt||'').slice(0,16).replace('T',' '))}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">No payments yet</td></tr>';
  const f=await api('/api/admin/fraud');
  $('rules').innerHTML=f.rules.map(r=>'<li>'+esc(r)+'</li>').join('');
- $('fraud').innerHTML=f.events.map(e=>`<tr><td class="mono">${esc(e.type)}</td><td>${esc(e.detail)}</td><td>${esc(e.ip)}</td><td>${esc(String(e.at).slice(0,16).replace('T',' '))}</td></tr>`).join('')||'<tr><td colspan="4" class="ok">No fraud events. Clean.</td></tr>';
+ $('fraud').innerHTML=f.events.map(e=>`<tr><td class="mono">${esc(e.type)}</td><td>${esc(e.detail)}</td><td class="mono">${esc(e.rawIp||e.ip)}</td><td>${esc(e.country||'—')}</td><td>${esc(String(e.at).slice(0,16).replace('T',' '))}</td><td>${e.rawIp?`<button class="ghost small" onclick="blockIt('ip','${esc(e.rawIp)}')">IP</button>`:''}${e.fp?` <button class="ghost small" onclick="blockIt('device','${esc(e.fp)}')">Device</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6" class="ok">No fraud events. Clean.</td></tr>';
  const r=await api('/api/admin/requests');$('reqNote').textContent=r.note;
- $('requests').innerHTML=r.requests.map(x=>`<tr><td>${esc(String(x.at).slice(11,19))}</td><td class="mono">${esc(x.path)}</td><td>${esc(x.status)}</td><td>${esc(x.ms)}</td><td>${esc(x.plan||'—')} ${x.key?'<span class="mono">'+esc(x.key)+'</span>':''}</td><td>${esc(x.ip)}</td></tr>`).join('')||'<tr><td colspan="6" class="muted">No requests on this instance yet</td></tr>';
+ $('requests').innerHTML=r.requests.map(x=>`<tr><td>${esc(String(x.at).slice(11,19))}</td><td class="mono">${esc(x.path)}</td><td>${esc(x.status)}</td><td>${esc(x.ms)}</td><td>${esc(x.plan||'—')} ${x.key?'<span class="mono">'+esc(x.key)+'</span>':''}</td><td class="mono">${esc(x.rawIp||x.ip)}</td><td>${esc(x.country||'—')}</td><td>${x.rawIp?`<button class="ghost small" onclick="blockIt('ip','${esc(x.rawIp)}')">IP</button>`:''}${x.fp?` <button class="ghost small" onclick="blockIt('device','${esc(x.fp)}')">Device</button>`:''}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">No requests on this instance yet</td></tr>';
 }
 
 function renderKpis(o){
@@ -603,7 +628,7 @@ async function blockIt(type,value,label){
  const reason=prompt('Block '+type+' '+value+'\nReason:','abuse');if(reason===null)return;
  const days=prompt('Days (blank = permanent):','');if(days===null)return;
  try{await api('/api/admin/abuse/block',{method:'POST',body:JSON.stringify({type,value,label:label||value,reason,days:days?+days:null})});
-  alert('Blocked '+type+' '+value);loadAbuse()}catch(e){alert(e.message)}}
+  alert('Blocked '+type+' '+value);loadAbuse();loadAll()}catch(e){alert(e.message)}}
 async function unblockIt(id){if(!confirm('Unblock this entry?'))return;
  await api('/api/admin/abuse/unblock',{method:'POST',body:JSON.stringify({id})});loadAbuse()}
 async function loadAbuse(){
@@ -636,6 +661,83 @@ async function loadReferrals(){try{const r=await api('/api/admin/referrals');
 async function referralRevoke(id){if(!confirm('Revoke this referral rewards? Signup/activity credits are removed from the referrer.'))return;
  try{const d=await api('/api/admin/referrals/revoke',{method:'POST',body:JSON.stringify({referredId:id,reason:'admin review'})});
  $('refMsg').textContent='Revoked. Credits removed: '+d.creditsRevoked+'. '+d.note;loadReferrals()}catch(e){$('refMsg').textContent=e.message}}
+let alertPage=1,alertPages=1,alertShownIds=[];
+async function loadAlerts(){
+ try{const qs=new URLSearchParams({filter:$('alertFilter').value,type:$('alertType').value,q:$('alertSearch').value,page:alertPage,limit:25});
+  const a=await api('/api/admin/alerts?'+qs);alertPages=a.pages;alertShownIds=a.alerts.map(x=>x.id);
+  $('alertNote').textContent=a.note;$('bdgAlerts').textContent=a.unread||'';
+  $('alertCount').textContent=a.unread+' unread · '+a.allTotal+' total';
+  const cur=$('alertType').value;$('alertType').innerHTML='<option value="">All types</option>'+a.types.map(t=>'<option'+(t===cur?' selected':'')+'>'+esc(t)+'</option>').join('');
+  activityItems=activityItems.filter(x=>x.src!=='alert').concat(a.alerts.slice(0,8).map(x=>({src:'alert',at:x.at,text:'Alert: '+x.type+' — '+x.detail})));renderActivity();
+  $('alerts').innerHTML=a.alerts.map(x=>`<div class="feed"><div class="it" style="${x.read?'opacity:.55':''}"><span class="dot"></span><div style="flex:1"><b>${esc(x.type)}</b> — ${esc(x.detail)}<br><span class="muted">${esc(String(x.at).slice(0,16).replace('T',' '))} · ${x.read?'read':'unread'}</span></div>
+   <button class="ghost small" onclick="alertAction('${x.read?'unread':'read'}','${esc(x.id)}')">${x.read?'Mark unread':'Mark read'}</button>
+   <button class="ghost small" onclick="alertDeleteOne('${esc(x.id)}')">Delete</button></div></div>`).join('')
+   ||'<p class="ok">No alerts match. Clean.</p>';
+  $('alertPageInfo').textContent='Page '+a.page+' of '+a.pages+' · '+a.total+' shown';
+  $('alertPrev').disabled=a.page<=1;$('alertNext').disabled=a.page>=a.pages;
+ }catch(e){$('alertMsg').textContent='Alerts unavailable: '+e.message}}
+function alertPageGo(d){alertPage=Math.min(alertPages,Math.max(1,alertPage+d));loadAlerts()}
+async function alertAction(action,id){
+ try{await api('/api/admin/alerts',{method:'POST',body:JSON.stringify({action,id})});
+  $('alertMsg').textContent=action==='mark-all-read'?'All alerts marked read.':'Alert updated.';loadAlerts()}
+ catch(e){$('alertMsg').textContent=e.message}}
+async function alertDeleteOne(id){if(!confirm('Delete this alert?'))return;
+ try{await api('/api/admin/alerts',{method:'POST',body:JSON.stringify({action:'delete',id})});
+  $('alertMsg').textContent='Alert deleted.';loadAlerts()}catch(e){$('alertMsg').textContent=e.message}}
+async function alertDeleteFiltered(){if(!alertShownIds.length)return;
+ if(!confirm('Delete the '+alertShownIds.length+' alerts shown on this page?'))return;
+ try{const d=await api('/api/admin/alerts',{method:'POST',body:JSON.stringify({action:'delete',ids:alertShownIds})});
+  $('alertMsg').textContent=d.deleted+' alerts deleted.';loadAlerts()}catch(e){$('alertMsg').textContent=e.message}}
+async function alertDeleteAll(){if(!confirm('Delete ALL alerts? This cannot be undone.'))return;
+ try{const d=await api('/api/admin/alerts',{method:'POST',body:JSON.stringify({action:'delete-all'})});
+  alertPage=1;$('alertMsg').textContent=d.deleted+' alerts deleted. All clear.';loadAlerts()}
+ catch(e){$('alertMsg').textContent=e.message}}
+async function auditClear(){if(!confirm('Clear the whole audit log? Export CSV first if you need it.'))return;
+ try{const d=await api('/api/admin/audit/clear',{method:'POST',body:'{}'});
+  $('auditMsg').textContent=d.cleared+' audit events cleared.';loadExtras()}
+ catch(e){$('auditMsg').textContent=e.message}}
+async function manualBlock(){const type=$('manualBlockType').value,value=$('manualBlockValue').value.trim();
+ if(!value){$('manualBlockMsg').textContent='Enter a value to block.';return}
+ if(!confirm('Block '+type+' '+value+'?'))return;
+ try{await api('/api/admin/abuse/block',{method:'POST',body:JSON.stringify({type,value,label:value,reason:$('manualBlockReason').value||'abuse'})});
+  $('manualBlockMsg').textContent='Blocked '+type+' '+value;loadAbuse()}
+ catch(e){$('manualBlockMsg').textContent=e.message}}
+const COUNTRIES=(()=>{try{const dn=new Intl.DisplayNames(['en'],{type:'region'});const out=[];
+ for(let i=65;i<91;i++)for(let j=65;j<91;j++){const c=String.fromCharCode(i,j);
+  try{const n=dn.of(c);if(n&&n!==c)out.push([c,n])}catch(e){}}
+ return out.sort((x,y)=>x[1].localeCompare(y[1]))}catch(e){return[['KE','Kenya'],['TZ','Tanzania'],['UG','Uganda'],['US','United States'],['GB','United Kingdom']]}})();
+let regionSelected=new Set();
+function regionRenderCountries(){const q=($('regionSearch').value||'').toLowerCase();
+ $('regionCountries').innerHTML=COUNTRIES.filter(([c,n])=>!q||c.toLowerCase()===q||n.toLowerCase().includes(q))
+  .map(([c,n])=>`<label style="display:flex;gap:8px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13.5px"><input type="checkbox" data-country="${c}" ${regionSelected.has(c)?'checked':''} onchange="regionToggle('${c}',this.checked)"> ${esc(n)} <span class="muted mono">${c}</span></label>`).join('')
+  ||'<p class="muted">No country matches.</p>';
+ $('regionSelectedCount').textContent=regionSelected.size+' selected'+(regionSelected.size?': '+[...regionSelected].sort().join(', '):'')}
+function regionToggle(c,on){on?regionSelected.add(c):regionSelected.delete(c);regionRenderCountries()}
+function regionClearSelection(){regionSelected.clear();regionRenderCountries()}
+async function loadRegions(){
+ try{const d=await api('/api/admin/regions');const r=d.regions;
+  $('regionNote').textContent=d.note+(d.currentCountry?' Your current country: '+d.currentCountry+'.':'');
+  const rows=[];
+  if(r.global)rows.push({scope:'global',target:'',label:'All API traffic',...r.global});
+  for(const v of Object.values(r.keys||{}))rows.push({scope:'key',target:'',...v});
+  for(const v of Object.values(r.users||{}))rows.push({scope:'user',target:v.label||'',...v});
+  $('regionRules').innerHTML=rows.map(x=>`<tr><td>${esc(x.scope)}</td><td>${esc(x.label||'—')}</td><td><span class="pill">${esc(x.mode==='allow'?'allow only':'block')}</span></td><td class="mono">${esc((x.countries||[]).join(', '))}</td><td>${esc(String(x.updatedAt||'').slice(0,10))}</td>
+   <td>${x.scope==='global'?`<button class="ghost small" onclick="regionRemove('global','')">Remove</button>`:x.scope==='user'?`<button class="ghost small" onclick="regionRemove('user','${esc(x.label||'')}')">Remove</button>`:'<span class="muted">re-save key with Off</span>'}</td></tr>`).join('')
+   ||'<tr><td colspan="6" class="ok">No region restrictions. Open everywhere.</td></tr>';
+  const opts=[...allKeys.map(k=>k.key),...allUsers.map(u=>u.email)];
+  $('regionTargets').innerHTML=opts.map(x=>'<option value="'+esc(x)+'">').join('');
+  if(!$('regionCountries').innerHTML)regionRenderCountries();
+ }catch(e){$('regionNote').textContent='Region data unavailable: '+e.message}}
+async function regionSave(){const scope=$('regionScope').value,mode=$('regionMode').value,target=$('regionTarget').value.trim();
+ if(scope!=='global'&&!target){$('regionMsg').textContent='Enter the key or buyer email.';return}
+ if(mode!=='off'&&!regionSelected.size){$('regionMsg').textContent='Select at least one country.';return}
+ if(mode==='allow'&&scope==='global'&&!confirm('Allow ONLY '+[...regionSelected].join(', ')+' for all API traffic? Everyone else gets 403.'))return;
+ try{const d=await api('/api/admin/regions',{method:'POST',body:JSON.stringify({scope,target,mode,countries:[...regionSelected]})});
+  $('regionMsg').textContent='Saved: '+d.scope+' '+d.label+' mode='+d.mode+(d.countries.length?' ('+d.countries.join(', ')+')':'');
+  loadRegions()}catch(e){$('regionMsg').textContent=e.message}}
+async function regionRemove(scope,target){if(!confirm('Remove this region restriction?'))return;
+ try{await api('/api/admin/regions',{method:'POST',body:JSON.stringify({scope,target,mode:'off',countries:[]})});
+  $('regionMsg').textContent='Restriction removed.';loadRegions()}catch(e){$('regionMsg').textContent=e.message}}
 async function loadExtras(){loadAbuse();loadReferrals();
  try{const u=await api('/api/admin/users');allUsers=u.users;renderUsers()}catch(e){}
  try{const p=await api('/api/admin/promos');
@@ -652,8 +754,7 @@ async function loadExtras(){loadAbuse();loadReferrals();
    <button class="small" onclick="recoveryAction('approve','${esc(x.id)}','unlimited')">Approve Yearly</button>
    <button class="ghost small" onclick="recoveryAction('reject','${esc(x.id)}')">Reject</button>`:''}</td></tr>`).join('')
    ||'<tr><td colspan="7" class="muted">No recovery requests</td></tr>'}catch(e){}
- try{const a=await api('/api/admin/alerts');$('alertNote').textContent=a.note;$('bdgAlerts').textContent=a.alerts.length||'';activityItems=activityItems.filter(x=>x.src!=='alert').concat(a.alerts.slice(0,8).map(x=>({src:'alert',at:x.at,text:'Alert: '+x.type+' — '+x.detail})));renderActivity();
-  $('alerts').innerHTML=a.alerts.map(x=>'<li>'+esc(String(x.at).slice(5,16).replace('T',' '))+' · <b>'+esc(x.type)+'</b> — '+esc(x.detail)+'</li>').join('')||'<li>No alerts</li>'}catch(e){}
+ loadAlerts();loadRegions();
  try{const a=await api('/api/admin/audit');activityItems=activityItems.filter(x=>x.src!=='audit').concat(a.events.slice(0,8).map(x=>({src:'audit',at:x.at,cls:'g',text:x.actor+' · '+x.action+' — '+x.detail})));renderActivity();
   $('audit').innerHTML=a.events.map(x=>`<tr><td>${esc(String(x.at).slice(5,16).replace('T',' '))}</td><td>${esc(x.actor)}</td><td>${esc(x.action)}</td><td>${esc(x.detail)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">No audit events yet</td></tr>'}catch(e){}
 }
@@ -667,6 +768,11 @@ $('promoBtn').onclick=async()=>{try{
   expiresAt:$('promoExpiry').value||null,plans:$('promoPlan').value?[$('promoPlan').value]:[]})});
  loadExtras()}catch(e){alert(e.message)}};
 $('userSearch').oninput=renderUsers;
+$('alertFilter').onchange=()=>{alertPage=1;loadAlerts()};
+$('alertType').onchange=()=>{alertPage=1;loadAlerts()};
+let alertSearchT;$('alertSearch').oninput=()=>{clearTimeout(alertSearchT);alertSearchT=setTimeout(()=>{alertPage=1;loadAlerts()},300)};
+$('regionSearch').oninput=regionRenderCountries;
+$('regionScope').onchange=()=>{$('regionTarget').disabled=$('regionScope').value==='global'};$('regionTarget').disabled=true;
 
 async function showDash(){$('login').style.display='none';$('dash').style.display='block';$('logout').style.display='block';
  showView(location.hash.slice(1)||'overview');await loadAll();loadAnalytics();loadExtras()}
