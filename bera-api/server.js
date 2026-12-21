@@ -2,7 +2,7 @@ const http=require('http'),fs=require('fs'),path=require('path');
 let blob=null;try{if(process.env.BLOB_READ_WRITE_TOKEN)blob=require('@vercel/blob')}catch(e){}
 const enc=encodeURIComponent,cache=new Map();
 const UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36';
-const CSP="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src 'self' https: blob:; connect-src 'self' https://bera-api.vercel.app; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+const CSP="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src 'self' https: blob:; connect-src 'self' https://bera-api.vercel.app https://beratech.loc.cc https://api.beratech.loc.cc; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 function secHeaders(res){res.setHeader('content-security-policy',CSP);res.setHeader('x-content-type-options','nosniff');res.setHeader('x-frame-options','DENY');res.setHeader('referrer-policy','strict-origin-when-cross-origin');res.setHeader('permissions-policy','camera=(), microphone=(), geolocation=(), payment=()');res.setHeader('cross-origin-opener-policy','same-origin');res.setHeader('x-permitted-cross-domain-policies','none');if(process.env.VERCEL)res.setHeader('strict-transport-security','max-age=63072000; includeSubDomains; preload')}
 function json(res,code,obj){secHeaders(res);const b=JSON.stringify({provider:'BERA TECH',creator:'Bruce Bera',success:code<400,...obj},null,2);res.writeHead(code,{'content-type':'application/json',...(res.__auth?{}:{'access-control-allow-origin':'*'}),'cache-control':(code<400&&!res.__auth)?'public, s-maxage=300':'private, no-store','vary':'x-api-key, authorization','access-control-expose-headers':'x-ratelimit-plan,x-ratelimit-limit,x-ratelimit-remaining,x-ratelimit-used,x-bera-pricing'});res.end(b)}
 async function cached(key,ttl,fn){const c=cache.get(key);if(c&&Date.now()-c.t<ttl)return c.v;const v=await fn();cache.set(key,{t:Date.now(),v});return v}
@@ -311,7 +311,7 @@ async function verifyAndFulfill(ref){
 const recoveryAttempts=new Map();
 const stkInFlight=new Set();
 async function keysRoute(req,res,u,p){
- if(p==='/api/keys/plans')return json(res,200,{plans:Object.values(PLANS),currency:'KES',payment:darajaConfigured()?'M-Pesa Till (Daraja direct)':(payheroConfigured()?'M-Pesa':'M-Pesa Till'),paymentProvider:paymentProvider(),paymentsConfigured:paymentsConfigured(),darajaConfigured:darajaConfigured(),keyFormat:'BERA-XXXXXX',movieApiKeyRequired:true,note:'Every /api/movies/* request requires a valid API key. There is no free/no-key movie access.',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX) on every /api/movies/* request',pricing:'https://bera-api.vercel.app/pricing'});
+ if(p==='/api/keys/plans')return json(res,200,{plans:Object.values(PLANS),currency:'KES',payment:darajaConfigured()?'M-Pesa Till (Daraja direct)':(payheroConfigured()?'M-Pesa':'M-Pesa Till'),paymentProvider:paymentProvider(),paymentsConfigured:paymentsConfigured(),darajaConfigured:darajaConfigured(),keyFormat:'BERA-XXXXXX',movieApiKeyRequired:true,note:'Every /api/movies/* request requires a valid API key. There is no free/no-key movie access.',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX) on every /api/movies/* request',pricing:'https://beratech.loc.cc/pricing'});
  if(req.method==='POST'&&p==='/api/keys/buy'){
   const b=await readBody(req),plan=PLANS[b.plan];
   const buyer=await sessionUser(req);
@@ -467,35 +467,35 @@ async function keysRoute(req,res,u,p){
   return json(res,200,{blob:!!blob,keyRecords:count})}
  if(p==='/api/keys/usage'){
   const k=req.headers['x-api-key']||u.searchParams.get('api_key')||String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
-  if(!k)return json(res,401,{error:'Movie API key required',status:'no-key',pricing:'https://bera-api.vercel.app/pricing'});
-  const rec=await lookupKeyOrTest(k);if(!rec)return json(res,401,{error:'invalid API key',status:'invalid',pricing:'https://bera-api.vercel.app/pricing'});
-  if(rec.revoked)return json(res,401,{error:'API key revoked',status:'revoked',plan:rec.plan,pricing:'https://bera-api.vercel.app/pricing'});
-  if(Date.now()>Date.parse(rec.expiresAt))return json(res,401,{error:'API key expired',status:'expired',plan:rec.plan,expiresAt:rec.expiresAt,pricing:'https://bera-api.vercel.app/pricing'});
+  if(!k)return json(res,401,{error:'Movie API key required',status:'no-key',pricing:'https://beratech.loc.cc/pricing'});
+  const rec=await lookupKeyOrTest(k);if(!rec)return json(res,401,{error:'invalid API key',status:'invalid',pricing:'https://beratech.loc.cc/pricing'});
+  if(rec.revoked)return json(res,401,{error:'API key revoked',status:'revoked',plan:rec.plan,pricing:'https://beratech.loc.cc/pricing'});
+  if(Date.now()>Date.parse(rec.expiresAt))return json(res,401,{error:'API key expired',status:'expired',plan:rec.plan,expiresAt:rec.expiresAt,pricing:'https://beratech.loc.cc/pricing'});
   const quota=effectiveQuota(rec);
   const used=rec.plan==='test'?peekUsage('test:'+ipHash(ipOf(req))):peekUsage('key:'+rec.key);
   return json(res,200,{apiKey:rec.key,plan:rec.plan,...(rec.plan==='test'?{label:'Test key'}:{}),status:'active',expiresAt:rec.expiresAt,quotaPerDay:quota||'unlimited',unlimited:!quota,usedToday:used,remainingToday:quota?Math.max(0,quota-used):'unlimited',bonusCredits:rec.bonusCredits||0})}
  return null}
 async function movieGate(req,res,u){
  const k=req.headers['x-api-key']||u.searchParams.get('api_key')||String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
- res.setHeader('x-bera-pricing','https://bera-api.vercel.app/pricing');
- if(!k){json(res,401,{error:'API key required. Every /api/movies/* and /api/sports/* request needs a valid key (one paid key covers Movies + Sports unlimited; test key 50/day): Starter KES 200/month unlimited requests, Unlimited KES 1000/year unlimited requests. Get a key at https://bera-api.vercel.app/pricing',pricing:'https://bera-api.vercel.app/pricing',keyFormat:'BERA-XXXXXX',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX)'});return false}
- if(invalidKeyLimited(req)){json(res,429,{error:'Too many invalid API key attempts — wait 10 minutes',pricing:'https://bera-api.vercel.app/pricing'});return false}
+ res.setHeader('x-bera-pricing','https://beratech.loc.cc/pricing');
+ if(!k){json(res,401,{error:'API key required. Every /api/movies/* and /api/sports/* request needs a valid key (one paid key covers Movies + Sports unlimited; test key 50/day): Starter KES 200/month unlimited requests, Unlimited KES 1000/year unlimited requests. Get a key at https://beratech.loc.cc/pricing',pricing:'https://beratech.loc.cc/pricing',keyFormat:'BERA-XXXXXX',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX)'});return false}
+ if(invalidKeyLimited(req)){json(res,429,{error:'Too many invalid API key attempts — wait 10 minutes',pricing:'https://beratech.loc.cc/pricing'});return false}
  const blk=await blockCheck(req,{key:k});
- if(blk){json(res,403,{error:'Access blocked ('+blk.type+') — contact support if this is a mistake',pricing:'https://bera-api.vercel.app/pricing'});return false}
+ if(blk){json(res,403,{error:'Access blocked ('+blk.type+') — contact support if this is a mistake',pricing:'https://beratech.loc.cc/pricing'});return false}
  const rec=await lookupKeyOrTest(k);
- if(!rec||!ALL_PLANS[rec.plan]){noteInvalidKey(req);json(res,401,{error:'invalid API key',pricing:'https://bera-api.vercel.app/pricing'});return false}
- if(rec.revoked){json(res,401,{error:'API key revoked',pricing:'https://bera-api.vercel.app/pricing'});return false}
- if(rec.suspended){json(res,403,{error:'API key suspended — contact support or check your account',pricing:'https://bera-api.vercel.app/pricing'});return false}
+ if(!rec||!ALL_PLANS[rec.plan]){noteInvalidKey(req);json(res,401,{error:'invalid API key',pricing:'https://beratech.loc.cc/pricing'});return false}
+ if(rec.revoked){json(res,401,{error:'API key revoked',pricing:'https://beratech.loc.cc/pricing'});return false}
+ if(rec.suspended){json(res,403,{error:'API key suspended — contact support or check your account',pricing:'https://beratech.loc.cc/pricing'});return false}
  const rd=await regionCheck(req,{key:rec.key,userId:rec.userId});
  if(rd){region403(res,rd);return false}
  if(Date.now()>Date.parse(rec.expiresAt)){
   if(rec.bonusCredits>0){await deductCredit(rec);res.setHeader('x-ratelimit-plan',rec.plan);res.setHeader('x-bera-credits-remaining',rec.bonusCredits);try{await trackReferralActivity(rec)}catch(e){}return true}
-  json(res,401,{error:'API key expired',plan:rec.plan,expiresAt:rec.expiresAt,pricing:'https://bera-api.vercel.app/pricing'});return false}
+  json(res,401,{error:'API key expired',plan:rec.plan,expiresAt:rec.expiresAt,pricing:'https://beratech.loc.cc/pricing'});return false}
  if(rec.ipAllowlist&&rec.ipAllowlist.length&&!rec.ipAllowlist.includes(ipOf(req))){
-  json(res,403,{error:'IP not in this key allowlist',pricing:'https://bera-api.vercel.app/pricing'});return false}
+  json(res,403,{error:'IP not in this key allowlist',pricing:'https://beratech.loc.cc/pricing'});return false}
  if(rec.ipLimit){const set=keyIps.get(rec.key)||new Set();
   if(!set.has(ipHash(ipOf(req)))&&set.size>=rec.ipLimit){
-   json(res,403,{error:'IP limit reached for this key ('+rec.ipLimit+' IPs/day)',pricing:'https://bera-api.vercel.app/pricing'});return false}}
+   json(res,403,{error:'IP limit reached for this key ('+rec.ipLimit+' IPs/day)',pricing:'https://beratech.loc.cc/pricing'});return false}}
  const isTest=rec.plan==='test';
  let c;
  if(isTest&&!rec.userId&&blob){
@@ -511,7 +511,7 @@ async function movieGate(req,res,u){
  res.setHeader('x-ratelimit-plan',rec.plan);res.setHeader('x-bera-ip-hash',ipHash(ipOf(req)));res.setHeader('x-ratelimit-used',c.used);
  res.setHeader('x-ratelimit-limit',c.quota||'unlimited');res.setHeader('x-ratelimit-remaining',c.quota?c.remaining:'unlimited');
  if(!c.ok&&rec.bonusCredits>0){await deductCredit(rec);res.setHeader('x-bera-credits-remaining',rec.bonusCredits);res.setHeader('x-ratelimit-remaining',rec.bonusCredits);try{await trackReferralActivity(rec)}catch(e){}return true}
- if(!c.ok){json(res,429,{error:isTest?'Test key limit reached: 50 requests/day per IP. Get your own key for unlimited requests: Starter KES 200/month, Unlimited KES 1000/year — https://bera-api.vercel.app/pricing':'daily quota reached for '+rec.plan+' plan',plan:rec.plan,usedToday:c.used,quotaPerDay:c.quota,pricing:'https://bera-api.vercel.app/pricing'});return false}
+ if(!c.ok){json(res,429,{error:isTest?'Test key limit reached: 50 requests/day per IP. Get your own key for unlimited requests: Starter KES 200/month, Unlimited KES 1000/year — https://beratech.loc.cc/pricing':'daily quota reached for '+rec.plan+' plan',plan:rec.plan,usedToday:c.used,quotaPerDay:c.quota,pricing:'https://beratech.loc.cc/pricing'});return false}
  if(rec.bonusCredits)res.setHeader('x-bera-credits-remaining',rec.bonusCredits);
  try{await trackReferralActivity(rec)}catch(e){}
  return true}
@@ -574,7 +574,7 @@ async function regionCheck(req,{key,userId,globalOnly}={}){
  if(key){const d=regionDenied(r.keys[keyHash(key)],country);if(d)return{scope:'key',...d}}
  if(userId){const d=regionDenied(r.users[userId],country);if(d)return{scope:'user',...d}}
  return null}
-function region403(res,d){return json(res,403,{error:'Access not available in your region ('+d.country+') — contact support if this is a mistake',regionRestricted:true,country:d.country,scope:d.scope,pricing:'https://bera-api.vercel.app/pricing'})}
+function region403(res,d){return json(res,403,{error:'Access not available in your region ('+d.country+') — contact support if this is a mistake',regionRestricted:true,country:d.country,scope:d.scope,pricing:'https://beratech.loc.cc/pricing'})}
 function categoryOf(p){if(p.startsWith('/api/movies/'))return 'movies';if(p.startsWith('/api/sports/'))return 'sports';if(p.startsWith('/api/music/'))return 'music';if(p.startsWith('/api/keys/'))return 'keys';if(p.startsWith('/api/admin/'))return 'admin';const m=p.match(/^\/api\/([^/]+)/);return m?m[1]:'web'}
 async function loadStats(){
  const d=today();
@@ -896,7 +896,7 @@ async function referralView(user){
  const code=await ensureReferralCode(user);
  const records=(await listBlobJson('referrals/')).filter(r=>r.referrerId===user.id)
   .sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
- return{code,link:'https://bera-api.vercel.app/register?ref='+code,
+ return{code,link:'https://beratech.loc.cc/register?ref='+code,
   referred:records.filter(r=>r.status==='valid').length,
   flagged:records.filter(r=>r.status==='flagged').length,
   credits:user.credits||0,creditsEarned:user.creditsEarned||0,
@@ -1483,25 +1483,25 @@ async function handler(req,res){
   if(p==='/status')return servePublic(req,res,'status.html');
   if(p==='/api/status')return statusRoute(req,res);
   if(p.startsWith('/api/account/')){const r=await accountRoute(req,res,u,p);if(r!==null)return r}
-  if(p==='/robots.txt'){res.writeHead(200,{'content-type':'text/plain'});return res.end('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /account\nSitemap: https://bera-api.vercel.app/sitemap.xml\n')}
-  if(p==='/sitemap.xml'){res.writeHead(200,{'content-type':'application/xml'});return res.end('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['/','/movies','/pricing','/status','/register','/login'].map(x=>'<url><loc>https://bera-api.vercel.app'+x+'</loc></url>').join('')+'</urlset>')}
+  if(p==='/robots.txt'){res.writeHead(200,{'content-type':'text/plain'});return res.end('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /account\nSitemap: https://beratech.loc.cc/sitemap.xml\n')}
+  if(p==='/sitemap.xml'){res.writeHead(200,{'content-type':'application/xml'});return res.end('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['/','/movies','/pricing','/status','/register','/login'].map(x=>'<url><loc>https://beratech.loc.cc'+x+'</loc></url>').join('')+'</urlset>')}
   if(p==='/movies'||p==='/movies.html')return servePublic(req,res,'movies.html');
   if(p==='/api/tryit/status'){
    const own=req.headers['x-api-key']||'';
    if(own){const rec=await lookupKeyOrTest(own);
-    if(!rec||rec.revoked||Date.now()>Date.parse(rec.expiresAt))return json(res,401,{error:'key not accepted',status:!rec?'invalid':rec.revoked?'revoked':'expired',pricing:'https://bera-api.vercel.app/pricing'});
+    if(!rec||rec.revoked||Date.now()>Date.parse(rec.expiresAt))return json(res,401,{error:'key not accepted',status:!rec?'invalid':rec.revoked?'revoked':'expired',pricing:'https://beratech.loc.cc/pricing'});
     const quota=effectiveQuota(rec),used=rec.plan==='test'?peekUsage('test:'+ipHash(ipOf(req))):peekUsage('key:'+rec.key);
     return json(res,200,{mode:'own-key',plan:rec.plan,label:rec.plan==='test'?'Test key':rec.plan,limit:quota||'unlimited',usedToday:used,remainingToday:quota?Math.max(0,quota-used):'unlimited',expiresAt:rec.expiresAt})}
    let used=peekUsage('test:'+ipHash(ipOf(req)));
    if(!used&&blob){const cur=await blobGetJson('usage/test-'+today()+'-'+ipHash(ipOf(req))+'.json');if(cur)used=cur.used||0}
-   return json(res,200,{mode:'test-key',plan:'test',label:'Test key · 50 requests/day',testKeyConfigured:!!process.env.BERA_TEST_KEY,limit:TEST_PLAN.quotaPerDay,usedToday:used,remainingToday:Math.max(0,TEST_PLAN.quotaPerDay-used),note:'Try-it uses the site Test key by default (50 requests/day per IP). Paste a Starter/Yearly key for unlimited.',pricing:'https://bera-api.vercel.app/pricing'})}
+   return json(res,200,{mode:'test-key',plan:'test',label:'Test key · 50 requests/day',testKeyConfigured:!!process.env.BERA_TEST_KEY,limit:TEST_PLAN.quotaPerDay,usedToday:used,remainingToday:Math.max(0,TEST_PLAN.quotaPerDay-used),note:'Try-it uses the site Test key by default (50 requests/day per IP). Paste a Starter/Yearly key for unlimited.',pricing:'https://beratech.loc.cc/pricing'})}
   if(p==='/api/tryit'){
    if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'GET only'});
    const target=u.searchParams.get('target')||u.searchParams.get('path')||'';
    let tu;try{tu=new URL(target,'http://x')}catch(e){return json(res,400,{error:'bad path'})}
    if((!tu.pathname.startsWith('/api/movies/')&&!tu.pathname.startsWith('/api/sports/'))||tu.pathname.includes('..'))return json(res,400,{error:'Try-it proxy only serves /api/movies/* and /api/sports/* paths'});
    const own=req.headers['x-api-key']||'';
-   if(!own&&!process.env.BERA_TEST_KEY)return json(res,503,{error:'Test key not configured on server',pricing:'https://bera-api.vercel.app/pricing'});
+   if(!own&&!process.env.BERA_TEST_KEY)return json(res,503,{error:'Test key not configured on server',pricing:'https://beratech.loc.cc/pricing'});
    req.headers['x-api-key']=own||process.env.BERA_TEST_KEY;
    res.setHeader('x-bera-tryit',own?'own-key':'test-key');
    req.url=tu.pathname+tu.search;
@@ -2082,7 +2082,7 @@ async function handler(req,res){
    return cached(`wd:${type}:${id}`,86400000,async()=>{
     const prop=type==='tv'?'P4983':type==='person'?'P4985':'P4947';
     const sparql=`SELECT ?title ?date WHERE { ?item wdt:${prop} "${id}". OPTIONAL{?article schema:about ?item; schema:isPartOf <https://en.wikipedia.org/>; schema:name ?title} OPTIONAL{?item wdt:P577 ?date} } LIMIT 5`;
-    const d=await getJson('https://query.wikidata.org/sparql?query='+enc(sparql),{headers:{accept:'application/sparql-results+json','user-agent':'BeraAPI/1.0 (https://bera-api.vercel.app)'},timeout:20000});
+    const d=await getJson('https://query.wikidata.org/sparql?query='+enc(sparql),{headers:{accept:'application/sparql-results+json','user-agent':'BeraAPI/1.0 (https://beratech.loc.cc)'},timeout:20000});
     const b=(d.results?.bindings||[]).find(x=>x.title?.value);
     if(!b)throw new Error('TMDB id '+id+' not found in Wikidata; pass ?title=Name&year=YYYY');
     const title=b.title.value.replace(/\s*\((film|TV series|television series|miniseries)\)$/i,'').trim();
@@ -2094,7 +2094,7 @@ async function handler(req,res){
    const clean=String(title||'').replace(/\s+S\d+(-S?\d+)?$/i,'').replace(/\s*\(\d{4}\)$/,'').trim();
    return cached('wdc:'+type+':'+normT(clean),86400000,async()=>{
     const prop=type==='movie'?'P4947':'P4983';
-    const wd=q=>getJson('https://query.wikidata.org/sparql?query='+enc(q),{headers:{accept:'application/sparql-results+json','user-agent':'BeraAPI/1.0 (https://bera-api.vercel.app)'},timeout:12000});
+    const wd=q=>getJson('https://query.wikidata.org/sparql?query='+enc(q),{headers:{accept:'application/sparql-results+json','user-agent':'BeraAPI/1.0 (https://beratech.loc.cc)'},timeout:12000});
     // Exact-label lookup first (~1s); CONTAINS scan takes 20s+ and timed out play/download.
     let d=await wd(`SELECT ?tmdb WHERE { ?item wdt:${prop} ?tmdb; rdfs:label ${JSON.stringify(clean)}@en. } LIMIT 5`).catch(()=>null);
     let rows=(d?.results?.bindings||[]).map(x=>({label:clean,tmdb:x.tmdb.value}));

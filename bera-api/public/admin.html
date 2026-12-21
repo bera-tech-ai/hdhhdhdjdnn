@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#070d1d">
 
 <title>Admin — Bera API</title>
+<link rel="canonical" href="https://beratech.loc.cc/admin"><meta property="og:url" content="https://beratech.loc.cc/admin">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#07131d;color:#e8eef4;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 a{color:#f5c518}header{position:sticky;top:0;background:#0b1e2e;border-bottom:1px solid #1d3a52;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;z-index:5}
@@ -560,7 +561,7 @@ async function loadHealth(){
  try{const st=await fetch('/api/status').then(r=>r.json());
   const c=st.checks||{};
   const item=(l,ok,sub)=>'<div class="h"><div class="l muted">'+esc(l)+'</div><b class="'+(ok?'ok':'err')+'">'+(ok?'Operational':'Check')+'</b><div class="muted" style="font-size:13px">'+esc(sub||'')+'</div></div>';
-  const html=[item('API',c.api&&c.api.ok,'bera-api.vercel.app'),
+  const html=[item('API',c.api&&c.api.ok,'api.beratech.loc.cc'),
    item('Database (Blob)',c.blob&&c.blob.ok,'keys, orders, analytics'),
    item('Payments',c.payments&&c.payments.configured,c.payments?('provider: '+c.payments.provider):''),
    item('Daraja',c.daraja&&c.daraja.configured,'direct Till STK push'),

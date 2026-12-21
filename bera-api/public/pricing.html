@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#070d1d">
 
 <title>Pricing — Bera API</title>
+<link rel="canonical" href="https://beratech.loc.cc/pricing"><meta property="og:url" content="https://beratech.loc.cc/pricing">
 <meta name="description" content="BERA API pricing: one key covers Movies + Sports unlimited. Starter KES 200/month, Unlimited KES 1,000/year. Music, lyrics, downloaders, AI and tools free for now. Pay with M-Pesa.">
 <meta property="og:title" content="BERA API — Pricing"><meta property="og:description" content="One key covers Movies + Sports unlimited: KES 200/month or KES 1,000/year."><meta property="og:type" content="website">
 <style>
@@ -265,21 +266,21 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <p class="sub">Sequence: search → detail → stream/download. Send your key as <code>x-api-key</code> header (best), or <code>?api_key=BERA-XXXXXX</code> for direct download links.</p>
 <p><b>JavaScript (fetch)</b></p><pre style="overflow:auto;background:#07131d;padding:14px;border-radius:10px;color:#c4d3df">const key = 'BERA-XXXXXX';
 const h = { 'x-api-key': key };
-const search = await (await fetch('https://bera-api.vercel.app/api/movies/search?q=Wednesday', { headers: h })).json();
+const search = await (await fetch('https://api.beratech.loc.cc/api/movies/search?q=Wednesday', { headers: h })).json();
 const id = search.results[0].subjectId;
-const detail = await (await fetch('https://bera-api.vercel.app/api/movies/detail?subjectId=' + id, { headers: h })).json();
+const detail = await (await fetch('https://api.beratech.loc.cc/api/movies/detail?subjectId=' + id, { headers: h })).json();
 // Download (browser link form):
-location.href = 'https://bera-api.vercel.app/api/movies/download/tv/119051/1/1?api_key=' + key;</pre>
+location.href = 'https://api.beratech.loc.cc/api/movies/download/tv/119051/1/1?api_key=' + key;</pre>
 <p><b>Python (requests)</b></p><pre style="overflow:auto;background:#07131d;padding:14px;border-radius:10px;color:#c4d3df">import requests
 h = {'x-api-key': 'BERA-XXXXXX'}
-r = requests.get('https://bera-api.vercel.app/api/movies/search', params={'q': 'Wednesday'}, headers=h).json()
+r = requests.get('https://api.beratech.loc.cc/api/movies/search', params={'q': 'Wednesday'}, headers=h).json()
 print(r['results'][0]['title'])
-stream = requests.get('https://bera-api.vercel.app/api/movies/stream/movie/550', headers=h).json()</pre>
-<p><b>PHP (cURL)</b></p><pre style="overflow:auto;background:#07131d;padding:14px;border-radius:10px;color:#c4d3df">$ch = curl_init('https://bera-api.vercel.app/api/movies/search?q=Wednesday');
+stream = requests.get('https://api.beratech.loc.cc/api/movies/stream/movie/550', headers=h).json()</pre>
+<p><b>PHP (cURL)</b></p><pre style="overflow:auto;background:#07131d;padding:14px;border-radius:10px;color:#c4d3df">$ch = curl_init('https://api.beratech.loc.cc/api/movies/search?q=Wednesday');
 curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER =&gt; true,
   CURLOPT_HTTPHEADER =&gt; ['x-api-key: BERA-XXXXXX']]);
 $data = json_decode(curl_exec($ch), true);</pre></div>
-<p class="sub" style="margin-top:26px">Already have a key? Paste it in the Try-it panel on the <a href="/">homepage</a> or <a href="/movies">movies page</a> — it is saved only in your browser.<br>Use your key: <code>curl -H "x-api-key: BERA-XXXXXX" https://bera-api.vercel.app/api/movies/search?q=Wednesday</code></p>
+<p class="sub" style="margin-top:26px">Already have a key? Paste it in the Try-it panel on the <a href="/">homepage</a> or <a href="/movies">movies page</a> — it is saved only in your browser.<br>Use your key: <code>curl -H "x-api-key: BERA-XXXXXX" https://api.beratech.loc.cc/api/movies/search?q=Wednesday</code></p>
 </div>
 <script>
 let plan='starter',beraLoggedIn=false;

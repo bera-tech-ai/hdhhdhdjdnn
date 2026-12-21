@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#070d1d">
 
 <title>Bera API — Movies, Music &amp; AI APIs by Bera Tech</title>
+<link rel="canonical" href="https://beratech.loc.cc"><meta property="og:url" content="https://beratech.loc.cc">
 <meta property="og:title" content="BERA API by Bera Tech"><meta property="og:description" content="Movies API (key required), music, video, lyrics, AI and tools. Test key in Try-it: 50 requests/day."><meta property="og:type" content="website"><meta name="twitter:card" content="summary">
 <meta name="description" content="BERA API — Movies + Sports (one API key covers both), music, video, lyrics, AI, OCR, downloaders and tools. Tap any endpoint to test it live.">
 <style>
@@ -319,7 +320,7 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <div class="codewin" aria-label="Example API request"><div class="codebar"><span class="cdot"></span><span class="cdot"></span><span class="cdot"></span>&nbsp;search.js</div>
 <pre><span class="c">// Search movies with your key</span>
 <span class="k">const</span> res = <span class="k">await</span> fetch(
-  <span class="s">"https://bera-api.vercel.app/api/movies/search?q=Wednesday"</span>,
+  <span class="s">"https://api.beratech.loc.cc/api/movies/search?q=Wednesday"</span>,
   { headers: { <span class="s">"x-api-key"</span>: process.env.BERA_API_KEY } }
 );
 <span class="k">const</span> data = <span class="k">await</span> res.json();</pre></div>
@@ -501,7 +502,7 @@ const CATS=[
 {name:'Tools',icon:'•',desc:'QR, weather, translate, currency and utilities.',eps:[
 ['GET','Health','/api/health','API status.'],
 ['GET','QR Code','/api/tools/qr?data=BERA+TECH','QR code PNG.'],
-['GET','Shorten URL','/api/tools/shorten?url=https://bera-api.vercel.app','Short link.'],
+['GET','Shorten URL','/api/tools/shorten?url=https://beratech.loc.cc','Short link.'],
 ['GET','Weather','/api/tools/weather?city=Nairobi','Current weather by city.'],
 ['GET','Translate','/api/tools/translate?text=hello+friend&to=sw','Translate text.'],
 ['GET','Currency','/api/tools/currency?base=USD','Exchange rates.'],
