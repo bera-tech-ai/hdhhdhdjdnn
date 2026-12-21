@@ -5,9 +5,9 @@
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#07131d">
+<meta name="theme-color" content="#070d1d">
 
-<title>BERA API — Movies, Music, Video, AI &amp; Tools by Bera Tech</title>
+<title>Bera API — Movies, Music &amp; AI APIs by Bera Tech</title>
 <meta property="og:title" content="BERA API by Bera Tech"><meta property="og:description" content="Movies API (key required), music, video, lyrics, AI and tools. Test key in Try-it: 50 requests/day."><meta property="og:type" content="website"><meta name="twitter:card" content="summary">
 <meta name="description" content="BERA API — movies (API key required), music, video, lyrics, AI, OCR, downloaders and tools. Tap any endpoint to test it live.">
 <style>
@@ -145,22 +145,149 @@ body.auth-out [data-auth="out"].cta-ghost,body.auth-in [data-auth="in"].cta-ghos
 body.auth-out [data-auth="out"].navlink,body.auth-in [data-auth="in"].navlink{display:inline-block!important}
 button[data-logout]{cursor:pointer;font-family:inherit}
 footer button[data-logout]{background:none;border:0;color:#8b98bb;padding:4px 0;font-size:14.5px;text-align:left}
-footer button[data-logout]:hover{color:#ff3b30}</style></head><body>
+footer button[data-logout]:hover{color:#ff3b30}</style><style id="redesign">/* Bera API redesign system — approved 2026-12-21. Navy/red, clean sans, red CTA only. */
+:root{--bg:#070d1d;--panel:#0b1429;--panel2:#0d1730;--line:#1b2745;--line2:#26355c;--text:#eef2fb;--muted:#aeb9d4;--dim:#7f8db1;--red:#e5322b;--red2:#ff3b30;--green:#2ee06f}
+html{scroll-behavior:smooth}
+body{background:var(--bg)!important;color:var(--text);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important;-webkit-font-smoothing:antialiased;line-height:1.55}
+a{color:#ff7a72}
+.serif,.wordmark,.logo,h1,h2,h2.sec,.modal h3{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important}
+.wordmark,.logo{text-decoration:none;font-size:19px!important;letter-spacing:-.01em!important;font-weight:800;display:inline-flex;align-items:center;gap:10px;color:var(--text);white-space:nowrap}
+.wordmark b,.logo b{color:var(--text)}
+.mark{width:32px;height:32px;border-radius:9px;background:#101c38;border:1px solid var(--line2);display:inline-flex;align-items:center;justify-content:center;font-weight:900;font-size:16px;flex:none}
+.mark i{color:var(--red2);font-style:normal;font-size:9px;margin-left:1px}
+/* one consistent header */
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;padding:12px 22px;background:rgba(7,13,29,.94)!important;backdrop-filter:blur(10px);border-bottom:1px solid var(--line)!important;min-height:64px}
+.topbar .right{margin-left:auto;display:flex;gap:22px;align-items:center;font-size:14px}
+.topbar .right a{color:var(--muted)}
+.topbar .right a:hover{color:#fff}
+.getkey{background:var(--red)!important;color:#fff!important;font-weight:650;padding:9px 16px;border-radius:10px;white-space:nowrap}
+.getkey:hover{background:#f0443c!important}
+.acctbtn{border:1px solid var(--line2);color:var(--text)!important;padding:8px 14px;border-radius:10px;font-weight:600;white-space:nowrap;background:transparent}
+.burger{width:40px;height:40px;border:1px solid var(--line2);background:var(--panel2);color:#fff;border-radius:10px;font-size:18px;cursor:pointer;flex:none}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+/* hero */
+.hero{padding:64px 0 44px!important;background:none!important}
+.eyebrow{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--line2);background:var(--panel2);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--muted)}
+.eyebrow .dot{width:8px;height:8px;border-radius:50%;background:var(--green)}
+.hero h1{font-size:clamp(38px,6vw,62px)!important;line-height:1.05!important;letter-spacing:-.03em!important;margin:22px 0 18px!important;max-width:760px;font-weight:800}
+.hero h1 b,.hero h1 em{color:var(--red2);font-style:normal}
+.hero .strap,.lede{color:var(--muted)!important;font-size:18px;line-height:1.6;max-width:640px}
+.hero .strap a{color:var(--text);text-decoration:underline;text-underline-offset:3px}
+.herogrid{display:grid;grid-template-columns:1.05fr .95fr;gap:40px;align-items:center}
+.codewin{background:#0a1226;border:1px solid #1f2c4f;border-radius:16px;overflow:hidden;margin-top:8px}
+.codebar{display:flex;gap:7px;padding:13px 16px;border-bottom:1px solid #1f2c4f;align-items:center;color:var(--dim);font-size:13px}
+.cdot{width:11px;height:11px;border-radius:50%;background:var(--line2)}
+.codewin pre{margin:0;padding:20px;font:13.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;color:#cfd8ee;overflow:auto;white-space:pre}
+.codewin .k{color:#ff7a72}.codewin .s{color:#9fe8b1}.codewin .c{color:var(--dim)}
+.ctarow{display:flex;gap:12px;flex-wrap:wrap;margin:28px 0 14px}
+.cta-primary{display:inline-flex;align-items:center;justify-content:center;background:var(--red)!important;color:#fff!important;font-weight:650;font-size:15px;padding:13px 22px;border-radius:10px;border:1px solid var(--red)}
+.cta-primary:hover{background:#f0443c!important}
+.cta-ghost{display:inline-flex;align-items:center;justify-content:center;background:var(--panel2);border:1px solid #2a3a63;color:var(--text)!important;font-weight:600;font-size:15px;padding:12px 20px;border-radius:10px;cursor:pointer;font-family:inherit}
+.ctanote{color:var(--dim);font-size:14px;margin:0 0 20px}
+.badges{display:flex;gap:8px;flex-wrap:wrap}
+.badge{border:1px solid var(--line2);background:var(--panel2);color:var(--muted);border-radius:999px;padding:6px 12px;font-size:13px}
+.badge.live{color:var(--green)}
+/* sections / cards / endpoints */
+h2.sec{font-size:32px!important;letter-spacing:-.02em;margin:56px 0 10px!important;font-weight:750}
+.secsub,.sub{color:var(--muted)!important;line-height:1.6}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.card,.tvsec,.example,.buy,.keybox{background:var(--panel)!important;border:1px solid var(--line)!important;border-radius:16px;padding:24px}
+.card h3{font-size:17px;margin:0 0 8px}
+.card p{color:#93a2c4;font-size:15px;line-height:1.6}
+.ep{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:0 0 12px;cursor:pointer;color:inherit;font-family:inherit}
+.ep:hover{border-color:var(--line2)}
+.ep .url{font-family:ui-monospace,Menlo,monospace;color:#cfd8ee!important;font-size:13.5px;word-break:break-all}
+.ep .method{color:var(--green)!important;font-weight:700;font-size:12px;letter-spacing:.06em}
+.ep .desc{color:var(--dim);font-size:13.5px;margin-top:5px;line-height:1.5}
+.get{background:transparent!important;color:var(--green)!important;font-weight:700;font-size:12px;letter-spacing:.06em;border:1px solid #1f7a3d;border-radius:999px;padding:5px 12px;flex:none}
+.tvsec code,.example code{display:block;background:#0a1226;border:1px solid #1f2c4f;border-radius:12px;padding:16px;font-family:ui-monospace,Menlo,monospace;font-size:13px;color:#cfd8ee!important;word-break:break-all;margin:10px 0;line-height:1.7;white-space:pre-wrap}
+code{color:#cfd8ee}
+.keybox{border-color:var(--line)!important;margin:0 0 22px}
+.keyrow{display:flex;gap:10px;flex-wrap:wrap}
+.keyrow input,.modal input,input,textarea,select{background:#0a1226!important;border:1px solid var(--line2)!important;color:var(--text)!important;border-radius:10px}
+.keyrow input{flex:1;min-width:200px;padding:12px 16px;font-family:ui-monospace,Menlo,monospace;font-size:15px;letter-spacing:1px;outline:none;text-transform:uppercase}
+.mono,.key{font-family:ui-monospace,Menlo,monospace;color:#cfd8ee!important}
+.btn{background:var(--red)!important;color:#fff;border:1px solid var(--red);border-radius:10px!important;padding:12px 22px;font-weight:650;font-size:15px;cursor:pointer;font-family:inherit}
+.btn.ghost{background:var(--panel2)!important;border:1px solid #2a3a63;color:var(--text)}
+.searchbox{width:100%;max-width:640px;background:var(--panel2);border:1px solid var(--line2);color:#fff;padding:14px 18px;border-radius:12px!important;font-size:16px;outline:none;margin:6px 0 24px}
+.modal .box{background:#0a1226;border:1px solid var(--line2);border-radius:16px}
+.resp{background:#070d1d;border:1px solid var(--line);color:#cfd8ee}
+footer{border-top:1px solid #141f3a;margin-top:70px;padding:36px 0 48px;color:var(--dim);font-size:14px}
+footer a{color:var(--dim)}footer a:hover{color:#fff}
+footer h4{color:var(--text);letter-spacing:.06em}
+/* pricing / account / status / admin shared */
+.pagewrap{max-width:1120px;margin:0 auto;padding:0 20px 60px}
+.topnav{display:flex;align-items:center;gap:22px;flex-wrap:nowrap;min-height:64px;border-bottom:1px solid var(--line);margin:0 -20px 8px;padding:0 20px;position:sticky;top:0;background:rgba(7,13,29,.94);backdrop-filter:blur(10px);z-index:20}
+.topnav .sp{flex:1}
+.navlink{color:var(--muted)!important;text-decoration:none;font-size:14px;font-weight:550;padding:8px 4px;border:0!important;background:none;white-space:nowrap;cursor:pointer;font-family:inherit}
+.navlink:hover{color:#fff!important}
+.navcta{background:var(--red)!important;color:#fff!important;border-radius:10px;padding:9px 16px;font-weight:650}
+h1{font-size:clamp(34px,5vw,52px);letter-spacing:-.03em;line-height:1.08;margin:36px 0 12px;font-weight:800}
+h1 span,h1 em{color:var(--red2);font-style:normal}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
+.pricegrid{max-width:820px;margin:28px auto 0}
+.plan{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:30px}
+.plan.hot{border-color:var(--red)}
+.tag{display:inline-block;background:var(--red);color:#fff;font-size:12px;font-weight:700;border-radius:999px;padding:4px 10px;margin-bottom:14px}
+.price{font-size:42px!important;font-weight:800;letter-spacing:-.03em}
+.price small{font-size:14px;color:var(--dim);font-weight:500}
+.plan ul,.buy ul{list-style:none;padding:0;margin:22px 0;display:grid;gap:11px;color:#cfd8ee;line-height:1.5}
+.plan li:before{content:"✓";color:var(--green);font-weight:800;margin-right:10px}
+button{background:var(--red);color:#fff;border:1px solid var(--red);border-radius:10px;padding:13px 18px;font-weight:650;cursor:pointer;font-family:inherit}
+button.ghost,button.ghostbtn{background:transparent;border:1px solid #2a3a63;color:var(--text)}
+button:disabled{opacity:.5;cursor:default}
+.trust{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}
+.acctline{background:transparent!important;border:0!important;padding:0!important;color:var(--dim)!important;font-size:14px;min-height:20px}
+.paypanel{background:#0a1226;border:1px solid var(--line);border-radius:14px}
+.spinner{border-color:var(--line2)!important;border-top-color:var(--red)!important}
+.steps .dot{border-color:var(--line2)!important;background:var(--panel)!important}
+.steps li.active .dot{border-color:var(--red)!important}
+/* dashboard sidebar */
+.dashgrid{display:grid;grid-template-columns:220px 1fr;gap:28px;align-items:start;margin-top:28px}
+.side{border:1px solid var(--line);border-radius:16px;padding:14px;display:grid;gap:4px;background:var(--panel);position:sticky;top:84px}
+.side a{padding:10px 12px;border-radius:9px;color:var(--muted);font-size:15px;text-decoration:none}
+.side a:hover,.side a.on{background:#101c38;color:#fff}
+.pill{border:1px solid var(--line2);border-radius:999px;padding:7px 14px;font-size:13.5px;color:var(--muted)!important;text-decoration:none;display:inline-flex;align-items:center}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+table{width:100%;border-collapse:collapse}td,th{padding:10px 8px;border-bottom:1px solid #16203a;text-align:left;font-size:14px}
+th{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+header.adminbar{position:sticky;top:0;background:rgba(7,13,29,.94)!important;border-bottom:1px solid var(--line)!important;padding:12px 22px;display:flex;justify-content:space-between;align-items:center;z-index:5;min-height:64px}
+main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
+.stat{background:var(--panel2)!important;border:1px solid var(--line)!important;border-radius:14px;padding:18px}
+.ok{color:var(--green)!important}.bad,.err{color:#ff7b72}.muted{color:var(--muted)!important}
+.skeleton{color:var(--dim)}
+@media(max-width:900px){.cards{grid-template-columns:repeat(2,1fr)}.herogrid{grid-template-columns:1fr}}
+@media(max-width:760px){
+ .topbar{padding:10px 14px;gap:10px}.topbar .right{gap:8px}
+ .topbar .right a:not(.getkey):not(.acctbtn){display:none}
+ .wordmark{font-size:17px!important}.mark{width:30px;height:30px}
+ .getkey{padding:9px 12px;font-size:13.5px}.acctbtn{padding:8px 11px;font-size:13.5px}
+ .hero{padding:40px 0 32px!important}.hero h1{font-size:40px!important}
+ .ctarow .cta-primary,.ctarow .cta-ghost{flex:1;text-align:center;justify-content:center}
+ .cards,.trust{grid-template-columns:1fr}
+ .dashgrid{grid-template-columns:1fr}.side{display:flex;overflow-x:auto;position:static}.side a{white-space:nowrap}
+ .topnav{gap:10px;padding:0 14px;margin:0 -20px 8px}.topnav .navlink.hide-m{display:none}.topnav a[data-auth="out"][href^="/register"]{display:none!important}.navcta{padding:9px 12px}
+ h2.sec{font-size:27px!important}
+ .keyrow input{min-width:0;flex:1 1 100%}
+}
+@media(max-width:540px){.cards{grid-template-columns:1fr}}
+.acct-mini{display:none}@media(max-width:640px){.acct-full{display:none}.acct-mini{display:inline}}
+</style></head><body>
 <div class="topbar">
 <button class="burger" id="burger" aria-label="Open navigation">☰</button>
-<div class="wordmark">BERA <b>API</b></div>
-<nav class="right"><a href="/movies">Movies</a><a href="/pricing">Pricing</a><a href="/status">Status</a><a href="#tryit">Docs</a><a href="https://github.com/bera-tech-ai" target="_blank" rel="noopener">GitHub</a><a class="acctbtn" data-acct-label href="/login?next=%2Faccount">Log in</a><a class="getkey" data-getkey href="/register?next=%2Fpricing">Get API Key</a></nav>
+<a class="wordmark" href="/"><span class="mark">B<i>▶</i></span>Bera API</a>
+<nav class="right"><a href="/movies">Movies</a><a href="#tryit">Docs</a><a href="/pricing">Pricing</a><a href="/status">Status</a><a class="acctbtn" data-acct-label href="/login?next=%2Faccount">Log in</a><a class="getkey" data-getkey href="/register?next=%2Fpricing">Get API key</a></nav>
 </div>
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer" aria-label="Navigation">
-<div class="dhead"><div class="wordmark" style="font-size:19px">BERA <b>API</b></div><button class="close" id="drawerClose" aria-label="Close">✕</button></div>
+<div class="dhead"><span class="wordmark"><span class="mark">B<i>▶</i></span>Bera API</span><button class="close" id="drawerClose" aria-label="Close">✕</button></div>
 <div class="dlabel">Start</div>
 <button class="dlink" data-goto="top">Home</button>
 <button class="dlink" data-goto="tryit">Docs</button>
-<a class="dlink" href="/movies">🍿 Movies page</a>
+<a class="dlink" href="/movies">Movies page</a>
 <div class="dlabel">Account</div>
 <div class="dacct">
-<a class="dget" data-getkey href="/register?next=%2Fpricing">Get API Key</a>
+<a class="dget" data-getkey href="/register?next=%2Fpricing">Get API key</a>
 <a class="dlink" data-auth="out" href="/register?next=%2Fpricing">Create account</a>
 <a class="dlink" data-auth="out" href="/login?next=%2Fpricing">Log in</a>
 <a class="dlink" data-auth="in" href="/account">My account</a>
@@ -176,19 +303,27 @@ footer button[data-logout]:hover{color:#ff3b30}</style></head><body>
 <button class="dlink" data-goto="footer">Disclaimer</button>
 </aside>
 <div class="wrap" id="top">
-<header class="hero">
-<h1>BERA <b>API</b></h1>
-<p class="strap">Movies, music, video, lyrics, AI, OCR, downloaders and tools — one clean API. Search, trending rows, Top 10, stream/download routes and a live test panel for every endpoint. Movie endpoints need an API key (<a href="/pricing">Starter KES 300/month, Unlimited KES 1,000/year — unlimited requests</a>); music, AI and tools are open.</p>
-<div class="ctarow"><a class="cta-primary" data-getkey href="/register?next=%2Fpricing">Get API Key — from KES 300/month</a><a class="cta-ghost" data-auth="out" href="/register?next=%2Fpricing">Create account</a><a class="cta-ghost" data-auth="out" href="/login?next=%2Fpricing">Log in</a><a class="cta-ghost" data-auth="in" href="/account">My account</a><button class="cta-ghost" data-auth="in" data-logout>Log out</button></div>
-<p class="ctanote">Unlimited requests · Starter KES 300/month · Yearly KES 1,000/year · Pay with M-Pesa</p>
+<header class="hero"><div class="herogrid"><div>
+<span class="eyebrow"><span class="dot"></span><span id="liveBadge">Checking status</span></span>
+<h1>One API for movies, music and <em>AI tools.</em></h1>
+<p class="strap">Search, stream and download routes for movies and TV, plus music, lyrics, OCR and AI endpoints — clean JSON, one key, paid with M-Pesa.</p>
+<div class="ctarow"><a class="cta-primary" data-getkey href="/register?next=%2Fpricing">Get API key — from KES 200/month</a><a class="cta-ghost" data-auth="out" href="/register?next=%2Fpricing">Create account</a><a class="cta-ghost" data-auth="out" href="/login?next=%2Fpricing">Log in</a><a class="cta-ghost" data-auth="in" href="/account">My account</a><button class="cta-ghost" data-auth="in" data-logout>Log out</button></div>
+<p class="ctanote">Unlimited requests · Starter KES 200/month · Yearly KES 1,000/year · Pay with M-Pesa</p>
+<p class="ctanote">Free test key on every endpoint · No card required · Refund guarantee</p>
 <div class="badges">
 <span class="badge" id="epCount">endpoints</span>
-<span class="badge">JSON</span>
-<span class="badge">🔑 Movie key required</span><span class="badge">Music/AI/tools open</span>
-<span class="badge">Stream + download</span>
-<span class="badge live" id="liveBadge">● checking</span>
+<span class="badge">Movie key required</span><span class="badge">Music/AI/tools open</span>
+
 </div>
-</header>
+</div>
+<div class="codewin" aria-label="Example API request"><div class="codebar"><span class="cdot"></span><span class="cdot"></span><span class="cdot"></span>&nbsp;search.js</div>
+<pre><span class="c">// Search movies with your key</span>
+<span class="k">const</span> res = <span class="k">await</span> fetch(
+  <span class="s">"https://bera-api.vercel.app/api/movies/search?q=Wednesday"</span>,
+  { headers: { <span class="s">"x-api-key"</span>: process.env.BERA_API_KEY } }
+);
+<span class="k">const</span> data = <span class="k">await</span> res.json();</pre></div>
+</div></header>
 <h2 class="sec">What it does</h2>
 <div class="cards">
 <div class="card"><h3>Search everything</h3><p>Movies, TV, music, video and web in one call each — type any title in the test panel.</p></div>
@@ -199,8 +334,8 @@ footer button[data-logout]:hover{color:#ff3b30}</style></head><body>
 <h2 class="sec" id="tryit">Try it</h2>
 <p class="secsub">Tap any endpoint to test it live and copy the full URL. Edit the URL in the test panel — type any search title you want. Use ☰ for the navigation panel.</p>
 <div class="keybox" id="keybox">
-<h3>🔑 Movie API key — Test key active</h3>
-<p>Every <b>/api/movies/*</b> endpoint needs a valid key — direct calls without a key return 401, and there is no free/no-key plan for sale. On this test screen, Try-it runs the <b>real endpoints</b> with the site <b>Test key · 50 requests/day per IP</b> by default, so you can test everything now. Paste your own <b>BERA-XXXXXX</b> Starter/Yearly key to override with <b>unlimited</b> requests; it is saved only in this browser (localStorage) and sent automatically as <code>x-api-key</code>. <a href="/pricing">Get a key — Starter KES 300/month or Unlimited KES 1,000/year</a>. Music, AI and tools stay open without a key.</p>
+<h3>Movie API key — test key active</h3>
+<p>Every <b>/api/movies/*</b> endpoint needs a valid key — direct calls without a key return 401, and there is no free/no-key plan for sale. On this test screen, Try-it runs the <b>real endpoints</b> with the site <b>Test key · 50 requests/day per IP</b> by default, so you can test everything now. Paste your own <b>BERA-XXXXXX</b> Starter/Yearly key to override with <b>unlimited</b> requests; it is saved only in this browser (localStorage) and sent automatically as <code>x-api-key</code>. <a href="/pricing">Get a key — Starter KES 200/month or Unlimited KES 1,000/year</a>. Music, AI and tools stay open without a key.</p>
 <div class="keyrow">
 <input id="apiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="BERA-XXXXXX" aria-label="Movie API key">
 <button class="btn" id="apiKeySave" type="button">Save key</button>
@@ -223,12 +358,12 @@ GET <span class="origin"></span>/api/download/mzB1VGEGcSU
 GET <span class="origin"></span>/api/lyrics?title=Lucid+Dreams&amp;artist=Juice+WRLD
 GET <span class="origin"></span>/api/ai/chat?q=Hello</code></div>
 <footer id="footer">
-<div class="wordmark">BERA <b>API</b></div>
+<a class="wordmark" href="/"><span class="mark">B<i>▶</i></span>Bera API</a>
 <p>Movies, music and more.</p>
 <div class="cols">
 <div><h4>LEGAL</h4><a href="#footer">Terms</a><a href="#footer">Privacy</a><a href="#footer">Disclaimer</a></div>
 <div><h4>CONNECT</h4><a href="https://github.com/bera-tech-ai" target="_blank" rel="noopener">GitHub</a><a href="/movies">Movies</a></div>
-<div><h4>ACCOUNT</h4><a data-getkey href="/register?next=%2Fpricing">Get API Key</a><a data-auth="out" href="/register?next=%2Fpricing">Create account</a><a data-auth="out" href="/login?next=%2Fpricing">Log in</a><a data-auth="in" href="/account">My account</a><button data-auth="in" data-logout>Log out</button><a href="/account#recover">Already paid? Recover your key</a></div>
+<div><h4>ACCOUNT</h4><a data-getkey href="/register?next=%2Fpricing">Get API key</a><a data-auth="out" href="/register?next=%2Fpricing">Create account</a><a data-auth="out" href="/login?next=%2Fpricing">Log in</a><a data-auth="in" href="/account">My account</a><button data-auth="in" data-logout>Log out</button><a href="/account#recover">Already paid? Recover your key</a></div>
 <div><h4>START</h4><a href="#top">Home</a><a href="#tryit">Docs</a></div>
 </div>
 <div class="fine">BERA API · BERA TECH · BRUCE BERA</div>
@@ -254,7 +389,7 @@ GET <span class="origin"></span>/api/ai/chat?q=Hello</code></div>
 const ORIGIN=location.origin;
 document.querySelectorAll('.origin').forEach(e=>e.textContent=ORIGIN);
 const CATS=[
-{name:'Music',icon:'🎵',desc:'Songs, artists, albums, playlists, charts, radio and discovery.',eps:[
+{name:'Music',icon:'♪',desc:'Songs, artists, albums, playlists, charts, radio and discovery.',eps:[
 ['GET','Music Search','/api/music/search?q=lucid+dreams','Search songs, artists, albums and playlists.'],
 ['GET','Search Suggestions','/api/music/suggestions?q=lucid','Live search suggestions.'],
 ['GET','Home Shelves','/api/music/home','Home shelves and recommendations.'],
@@ -268,7 +403,7 @@ const CATS=[
 ['GET','Deezer Search','/api/deezer/search?q=juice+wrld','Deezer catalogue with 30s previews.'],
 ['GET','Deezer Chart','/api/deezer/chart','Deezer top tracks.'],
 ['GET','iTunes Search','/api/itunes/search?q=juice+wrld','Apple catalogue with previews.']]},
-{name:'Movies',icon:'🍿',desc:'🔑 API key required (save it above). Direct MovieBox movies/TV + TMDB-id play/download with quality + Range. Search first for subjectId, or use TMDB id routes.',eps:[
+{name:'Movies',icon:'▶',desc:'API key required (save it above). Direct MovieBox movies/TV + TMDB-id play/download with quality + Range. Search first for subjectId, or use TMDB id routes.',eps:[
 ['GET','Movie Search','/api/movies/search?q=Tom+and+Jerry','Search movies and TV. Type any title in Playground.'],
 ['GET','Search Suggest','/api/movies/suggest?q=tom','Title suggestions.'],
 ['GET','Movie Home','/api/movies/home','Home rows.'],
@@ -302,18 +437,18 @@ const CATS=[
 ['GET','Drama','/api/movies/drama','Short dramas.'],
 ['GET','K-Drama','/api/movies/kdrama','Korean dramas.'],
 ['GET','Nollywood','/api/movies/nollywood','Nollywood tab.']]},
-{name:'Video',icon:'🎬',desc:'Video search, info and MP4 downloads in qualities.',eps:[
+{name:'Video',icon:'•',desc:'Video search, info and MP4 downloads in qualities.',eps:[
 ['GET','Video Search','/api/video/search?q=juice+wrld','Search videos.'],
 ['GET','Video Trending','/api/video/trending','Trending videos.'],
 ['GET','Video Info','/api/video/info/mzB1VGEGcSU','Title, artist, thumbnail, qualities.'],
 ['GET','Download MP4 720p','/api/video/download/mzB1VGEGcSU?quality=720','MP4 download. Qualities 144-1080.'],
 ['GET','Download MP4 360p','/api/video/download/mzB1VGEGcSU?quality=360','Smaller MP4 download.']]},
-{name:'Lyrics',icon:'🎤',desc:'Synced and plain lyrics.',eps:[
+{name:'Lyrics',icon:'•',desc:'Synced and plain lyrics.',eps:[
 ['GET','Lyrics (both)','/api/lyrics?title=Lucid+Dreams&artist=Juice+WRLD','Synced lines plus plain text.'],
 ['GET','Synced Lyrics','/api/lyrics/synced?title=Lucid+Dreams&artist=Juice+WRLD','Timestamped lines only.'],
 ['GET','Plain Lyrics','/api/lyrics/plain?title=Lucid+Dreams&artist=Juice+WRLD','Plain text only.'],
 ['GET','Lyrics Search','/api/lyrics/search?title=Lucid+Dreams&artist=Juice+WRLD','Find lyric matches.']]},
-{name:'Downloaders',icon:'⬇️',desc:'MP3, TikTok, Instagram, Facebook, Audiomack, Spotify info.',eps:[
+{name:'Downloaders',icon:'•',desc:'MP3, TikTok, Instagram, Facebook, Audiomack, Spotify info.',eps:[
 ['GET','Stream MP3','/api/stream/mzB1VGEGcSU','Stream audio by video ID.'],
 ['GET','Download MP3','/api/download/mzB1VGEGcSU','Saves as Artist - Title.mp3.'],
 ['GET','TikTok Download','/api/download/tiktok?url=https://www.tiktok.com/@tiktok/video/7106594312292453675','No-watermark video + audio links.'],
@@ -321,19 +456,19 @@ const CATS=[
 ['GET','Facebook Download','/api/download/facebook?url=https://www.facebook.com/watch/?v=123','Facebook video links.'],
 ['GET','Audiomack Search','/api/audiomack/search?q=juice+wrld','Search Audiomack.'],
 ['GET','Spotify Info','/api/spotify/info?url=https://open.spotify.com/track/285pBltuF7vW8TeWk8hdRR','Spotify track title + embed.']]},
-{name:'AI',icon:'🤖',desc:'AI chat and image generation, free.',eps:[
+{name:'AI',icon:'•',desc:'AI chat and image generation, free.',eps:[
 ['GET','AI Chat','/api/ai/chat?q=Hello','Ask anything with ?q=.'],
 ['GET','AI Models','/api/ai/models','Available AI models.'],
 ['GET','AI Image','/api/ai/image?prompt=bera+tech+logo','Generate an image from a prompt.']]},
-{name:'OCR',icon:'📷',desc:'Read text from images.',eps:[
+{name:'OCR',icon:'•',desc:'Read text from images.',eps:[
 ['POST','OCR Extract','/api/ocr','JSON {"image":"data:image/jpeg;base64,..."} returns text.']]},
-{name:'Search',icon:'🔎',desc:'Web, images, wiki and instant answers.',eps:[
+{name:'Search',icon:'•',desc:'Web, images, wiki and instant answers.',eps:[
 ['GET','Web Search','/api/search/web?q=juice+wrld','Web results with snippets.'],
 ['GET','Image Search','/api/search/images?q=juice+wrld','Image URLs.'],
 ['GET','Wikipedia','/api/search/wiki?q=Juice+Wrld','Summary and thumbnail.'],
 ['GET','Instant Answer','/api/search/instant?q=juice+wrld','Instant abstract answer.'],
 ['GET','News Top','/api/news/top','Top tech news stories.']]},
-{name:'Tools',icon:'🛠️',desc:'QR, weather, translate, currency and utilities.',eps:[
+{name:'Tools',icon:'•',desc:'QR, weather, translate, currency and utilities.',eps:[
 ['GET','Health','/api/health','API status.'],
 ['GET','QR Code','/api/tools/qr?data=BERA+TECH','QR code PNG.'],
 ['GET','Shorten URL','/api/tools/shorten?url=https://bera-api.vercel.app','Short link.'],
@@ -350,7 +485,7 @@ const CATS=[
 ['GET','Password','/api/tools/password?length=16','Strong password.'],
 ['GET','Base64','/api/tools/base64?text=bera','Encode/decode.'],
 ['GET','Hash','/api/tools/hash?text=bera','SHA256 + MD5.']]},
-{name:'Fun',icon:'🎲',desc:'Quotes, jokes, memes, cats and dogs.',eps:[
+{name:'Fun',icon:'•',desc:'Quotes, jokes, memes, cats and dogs.',eps:[
 ['GET','Quote','/api/fun/quote','Random quote.'],
 ['GET','Advice','/api/fun/advice','Random advice.'],
 ['GET','Fact','/api/fun/fact','Random fact.'],
@@ -358,7 +493,7 @@ const CATS=[
 ['GET','Meme','/api/fun/meme','Random meme.'],
 ['GET','Cat','/api/fun/cat','Random cat image.'],
 ['GET','Dog','/api/fun/dog','Random dog image.']]},
-{name:'Faith',icon:'🕊️',desc:'Bible and Quran.',eps:[
+{name:'Faith',icon:'•',desc:'Bible and Quran.',eps:[
 ['GET','Bible Verse','/api/faith/bible?ref=john+3:16','Verse by reference.'],
 ['GET','Quran Surah','/api/faith/quran/1','Surah in English.']]}
 ];
@@ -427,7 +562,7 @@ async function refreshKeyState(){
  const k=savedKey();if(inp&&document.activeElement!==inp)inp.value=k;
  if(!k){
   try{const r=await fetch('/api/tryit/status');const d=await r.json();
-   el.innerHTML=d.testKeyConfigured?'🧪 <b>Test key · 50 requests/day</b> per IP — remaining today: <b>'+d.remainingToday+'</b> / '+d.limit+'. Real endpoints, no demo. Paste a Starter/Yearly key above for unlimited.':'⚠️ Test key not configured on the server yet. Paste your own key above, or <a href="/pricing">get one at /pricing</a>.';
+   el.innerHTML=d.testKeyConfigured?'<b>Test key · 50 requests/day</b> per IP — remaining today: <b>'+d.remainingToday+'</b> / '+d.limit+'. Real endpoints, no demo. Paste a Starter/Yearly key above for unlimited.':'⚠️ Test key not configured on the server yet. Paste your own key above, or <a href="/pricing">get one at /pricing</a>.';
   }catch(e){el.textContent='⚠️ Could not check Test key status: '+e.message}
   return}
  el.textContent='Checking key…';
@@ -464,7 +599,7 @@ document.getElementById('modalTry').onclick=async()=>{
    return;
   }
   const t=await r.text();
-  mMeta.innerHTML=`Status <b>${r.status}</b> · ${ms}ms · ~${(t.length/1024).toFixed(1)}KB`+(r.headers.get('x-ratelimit-plan')?` · plan ${r.headers.get('x-ratelimit-plan')} (${r.headers.get('x-ratelimit-limit')||''})`:'')+(r.status===401&&isMovieUrl(url)?' · 🔒 key not accepted — check your saved key or get one at /pricing':'');
+  mMeta.innerHTML=`Status <b>${r.status}</b> · ${ms}ms · ~${(t.length/1024).toFixed(1)}KB`+(r.headers.get('x-ratelimit-plan')?` · plan ${r.headers.get('x-ratelimit-plan')} (${r.headers.get('x-ratelimit-limit')||''})`:'')+(r.status===401&&isMovieUrl(url)?' · key not accepted — check your saved key or get one at /pricing':'');
   try{mResp.textContent=JSON.stringify(JSON.parse(t),null,2).slice(0,12000)}catch(_){mResp.textContent=t.slice(0,12000)}
  }catch(err){mResp.textContent='Error: '+err.message}
 };

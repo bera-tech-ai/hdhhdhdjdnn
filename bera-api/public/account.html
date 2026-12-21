@@ -5,9 +5,9 @@
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#07131d">
+<meta name="theme-color" content="#070d1d">
 
-<title>BERA API — Account</title>
+<title>Account — Bera API</title>
 <meta name="description" content="BERA API buyer account: your movie API key, plan, expiry, usage and payments.">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#050914;color:#e8ecf4;font-family:Inter,system-ui,sans-serif}
@@ -26,8 +26,135 @@ input:focus{border-color:#ff3b30}
 .pill{border:1px solid #26355c;border-radius:999px;padding:4px 12px;font-size:13px}
 .topbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.topbar .sp{flex:1}.topbar a.pill{color:#c4d3df}
 table{width:100%;border-collapse:collapse}td,th{padding:9px 6px;border-bottom:1px solid #16203a;text-align:left;font-size:14px}
-</style></head><body><div class="wrap">
-<div class="topbar"><a class="wordmark" href="/">BERA <b>API</b></a><span class="sp"></span><a class="pill" href="/">Home</a><a class="pill" href="/pricing">Pricing</a><a class="pill" href="/movies">Movies</a></div>
+</style><style id="redesign">/* Bera API redesign system — approved 2026-12-21. Navy/red, clean sans, red CTA only. */
+:root{--bg:#070d1d;--panel:#0b1429;--panel2:#0d1730;--line:#1b2745;--line2:#26355c;--text:#eef2fb;--muted:#aeb9d4;--dim:#7f8db1;--red:#e5322b;--red2:#ff3b30;--green:#2ee06f}
+html{scroll-behavior:smooth}
+body{background:var(--bg)!important;color:var(--text);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important;-webkit-font-smoothing:antialiased;line-height:1.55}
+a{color:#ff7a72}
+.serif,.wordmark,.logo,h1,h2,h2.sec,.modal h3{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important}
+.wordmark,.logo{text-decoration:none;font-size:19px!important;letter-spacing:-.01em!important;font-weight:800;display:inline-flex;align-items:center;gap:10px;color:var(--text);white-space:nowrap}
+.wordmark b,.logo b{color:var(--text)}
+.mark{width:32px;height:32px;border-radius:9px;background:#101c38;border:1px solid var(--line2);display:inline-flex;align-items:center;justify-content:center;font-weight:900;font-size:16px;flex:none}
+.mark i{color:var(--red2);font-style:normal;font-size:9px;margin-left:1px}
+/* one consistent header */
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;padding:12px 22px;background:rgba(7,13,29,.94)!important;backdrop-filter:blur(10px);border-bottom:1px solid var(--line)!important;min-height:64px}
+.topbar .right{margin-left:auto;display:flex;gap:22px;align-items:center;font-size:14px}
+.topbar .right a{color:var(--muted)}
+.topbar .right a:hover{color:#fff}
+.getkey{background:var(--red)!important;color:#fff!important;font-weight:650;padding:9px 16px;border-radius:10px;white-space:nowrap}
+.getkey:hover{background:#f0443c!important}
+.acctbtn{border:1px solid var(--line2);color:var(--text)!important;padding:8px 14px;border-radius:10px;font-weight:600;white-space:nowrap;background:transparent}
+.burger{width:40px;height:40px;border:1px solid var(--line2);background:var(--panel2);color:#fff;border-radius:10px;font-size:18px;cursor:pointer;flex:none}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+/* hero */
+.hero{padding:64px 0 44px!important;background:none!important}
+.eyebrow{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--line2);background:var(--panel2);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--muted)}
+.eyebrow .dot{width:8px;height:8px;border-radius:50%;background:var(--green)}
+.hero h1{font-size:clamp(38px,6vw,62px)!important;line-height:1.05!important;letter-spacing:-.03em!important;margin:22px 0 18px!important;max-width:760px;font-weight:800}
+.hero h1 b,.hero h1 em{color:var(--red2);font-style:normal}
+.hero .strap,.lede{color:var(--muted)!important;font-size:18px;line-height:1.6;max-width:640px}
+.hero .strap a{color:var(--text);text-decoration:underline;text-underline-offset:3px}
+.herogrid{display:grid;grid-template-columns:1.05fr .95fr;gap:40px;align-items:center}
+.codewin{background:#0a1226;border:1px solid #1f2c4f;border-radius:16px;overflow:hidden;margin-top:8px}
+.codebar{display:flex;gap:7px;padding:13px 16px;border-bottom:1px solid #1f2c4f;align-items:center;color:var(--dim);font-size:13px}
+.cdot{width:11px;height:11px;border-radius:50%;background:var(--line2)}
+.codewin pre{margin:0;padding:20px;font:13.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;color:#cfd8ee;overflow:auto;white-space:pre}
+.codewin .k{color:#ff7a72}.codewin .s{color:#9fe8b1}.codewin .c{color:var(--dim)}
+.ctarow{display:flex;gap:12px;flex-wrap:wrap;margin:28px 0 14px}
+.cta-primary{display:inline-flex;align-items:center;justify-content:center;background:var(--red)!important;color:#fff!important;font-weight:650;font-size:15px;padding:13px 22px;border-radius:10px;border:1px solid var(--red)}
+.cta-primary:hover{background:#f0443c!important}
+.cta-ghost{display:inline-flex;align-items:center;justify-content:center;background:var(--panel2);border:1px solid #2a3a63;color:var(--text)!important;font-weight:600;font-size:15px;padding:12px 20px;border-radius:10px;cursor:pointer;font-family:inherit}
+.ctanote{color:var(--dim);font-size:14px;margin:0 0 20px}
+.badges{display:flex;gap:8px;flex-wrap:wrap}
+.badge{border:1px solid var(--line2);background:var(--panel2);color:var(--muted);border-radius:999px;padding:6px 12px;font-size:13px}
+.badge.live{color:var(--green)}
+/* sections / cards / endpoints */
+h2.sec{font-size:32px!important;letter-spacing:-.02em;margin:56px 0 10px!important;font-weight:750}
+.secsub,.sub{color:var(--muted)!important;line-height:1.6}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.card,.tvsec,.example,.buy,.keybox{background:var(--panel)!important;border:1px solid var(--line)!important;border-radius:16px;padding:24px}
+.card h3{font-size:17px;margin:0 0 8px}
+.card p{color:#93a2c4;font-size:15px;line-height:1.6}
+.ep{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:0 0 12px;cursor:pointer;color:inherit;font-family:inherit}
+.ep:hover{border-color:var(--line2)}
+.ep .url{font-family:ui-monospace,Menlo,monospace;color:#cfd8ee!important;font-size:13.5px;word-break:break-all}
+.ep .method{color:var(--green)!important;font-weight:700;font-size:12px;letter-spacing:.06em}
+.ep .desc{color:var(--dim);font-size:13.5px;margin-top:5px;line-height:1.5}
+.get{background:transparent!important;color:var(--green)!important;font-weight:700;font-size:12px;letter-spacing:.06em;border:1px solid #1f7a3d;border-radius:999px;padding:5px 12px;flex:none}
+.tvsec code,.example code{display:block;background:#0a1226;border:1px solid #1f2c4f;border-radius:12px;padding:16px;font-family:ui-monospace,Menlo,monospace;font-size:13px;color:#cfd8ee!important;word-break:break-all;margin:10px 0;line-height:1.7;white-space:pre-wrap}
+code{color:#cfd8ee}
+.keybox{border-color:var(--line)!important;margin:0 0 22px}
+.keyrow{display:flex;gap:10px;flex-wrap:wrap}
+.keyrow input,.modal input,input,textarea,select{background:#0a1226!important;border:1px solid var(--line2)!important;color:var(--text)!important;border-radius:10px}
+.keyrow input{flex:1;min-width:200px;padding:12px 16px;font-family:ui-monospace,Menlo,monospace;font-size:15px;letter-spacing:1px;outline:none;text-transform:uppercase}
+.mono,.key{font-family:ui-monospace,Menlo,monospace;color:#cfd8ee!important}
+.btn{background:var(--red)!important;color:#fff;border:1px solid var(--red);border-radius:10px!important;padding:12px 22px;font-weight:650;font-size:15px;cursor:pointer;font-family:inherit}
+.btn.ghost{background:var(--panel2)!important;border:1px solid #2a3a63;color:var(--text)}
+.searchbox{width:100%;max-width:640px;background:var(--panel2);border:1px solid var(--line2);color:#fff;padding:14px 18px;border-radius:12px!important;font-size:16px;outline:none;margin:6px 0 24px}
+.modal .box{background:#0a1226;border:1px solid var(--line2);border-radius:16px}
+.resp{background:#070d1d;border:1px solid var(--line);color:#cfd8ee}
+footer{border-top:1px solid #141f3a;margin-top:70px;padding:36px 0 48px;color:var(--dim);font-size:14px}
+footer a{color:var(--dim)}footer a:hover{color:#fff}
+footer h4{color:var(--text);letter-spacing:.06em}
+/* pricing / account / status / admin shared */
+.pagewrap{max-width:1120px;margin:0 auto;padding:0 20px 60px}
+.topnav{display:flex;align-items:center;gap:22px;flex-wrap:nowrap;min-height:64px;border-bottom:1px solid var(--line);margin:0 -20px 8px;padding:0 20px;position:sticky;top:0;background:rgba(7,13,29,.94);backdrop-filter:blur(10px);z-index:20}
+.topnav .sp{flex:1}
+.navlink{color:var(--muted)!important;text-decoration:none;font-size:14px;font-weight:550;padding:8px 4px;border:0!important;background:none;white-space:nowrap;cursor:pointer;font-family:inherit}
+.navlink:hover{color:#fff!important}
+.navcta{background:var(--red)!important;color:#fff!important;border-radius:10px;padding:9px 16px;font-weight:650}
+h1{font-size:clamp(34px,5vw,52px);letter-spacing:-.03em;line-height:1.08;margin:36px 0 12px;font-weight:800}
+h1 span,h1 em{color:var(--red2);font-style:normal}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
+.pricegrid{max-width:820px;margin:28px auto 0}
+.plan{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:30px}
+.plan.hot{border-color:var(--red)}
+.tag{display:inline-block;background:var(--red);color:#fff;font-size:12px;font-weight:700;border-radius:999px;padding:4px 10px;margin-bottom:14px}
+.price{font-size:42px!important;font-weight:800;letter-spacing:-.03em}
+.price small{font-size:14px;color:var(--dim);font-weight:500}
+.plan ul,.buy ul{list-style:none;padding:0;margin:22px 0;display:grid;gap:11px;color:#cfd8ee;line-height:1.5}
+.plan li:before{content:"✓";color:var(--green);font-weight:800;margin-right:10px}
+button{background:var(--red);color:#fff;border:1px solid var(--red);border-radius:10px;padding:13px 18px;font-weight:650;cursor:pointer;font-family:inherit}
+button.ghost,button.ghostbtn{background:transparent;border:1px solid #2a3a63;color:var(--text)}
+button:disabled{opacity:.5;cursor:default}
+.trust{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}
+.acctline{background:transparent!important;border:0!important;padding:0!important;color:var(--dim)!important;font-size:14px;min-height:20px}
+.paypanel{background:#0a1226;border:1px solid var(--line);border-radius:14px}
+.spinner{border-color:var(--line2)!important;border-top-color:var(--red)!important}
+.steps .dot{border-color:var(--line2)!important;background:var(--panel)!important}
+.steps li.active .dot{border-color:var(--red)!important}
+/* dashboard sidebar */
+.dashgrid{display:grid;grid-template-columns:220px 1fr;gap:28px;align-items:start;margin-top:28px}
+.side{border:1px solid var(--line);border-radius:16px;padding:14px;display:grid;gap:4px;background:var(--panel);position:sticky;top:84px}
+.side a{padding:10px 12px;border-radius:9px;color:var(--muted);font-size:15px;text-decoration:none}
+.side a:hover,.side a.on{background:#101c38;color:#fff}
+.pill{border:1px solid var(--line2);border-radius:999px;padding:7px 14px;font-size:13.5px;color:var(--muted)!important;text-decoration:none;display:inline-flex;align-items:center}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+table{width:100%;border-collapse:collapse}td,th{padding:10px 8px;border-bottom:1px solid #16203a;text-align:left;font-size:14px}
+th{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+header.adminbar{position:sticky;top:0;background:rgba(7,13,29,.94)!important;border-bottom:1px solid var(--line)!important;padding:12px 22px;display:flex;justify-content:space-between;align-items:center;z-index:5;min-height:64px}
+main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
+.stat{background:var(--panel2)!important;border:1px solid var(--line)!important;border-radius:14px;padding:18px}
+.ok{color:var(--green)!important}.bad,.err{color:#ff7b72}.muted{color:var(--muted)!important}
+.skeleton{color:var(--dim)}
+@media(max-width:900px){.cards{grid-template-columns:repeat(2,1fr)}.herogrid{grid-template-columns:1fr}}
+@media(max-width:760px){
+ .topbar{padding:10px 14px;gap:10px}.topbar .right{gap:8px}
+ .topbar .right a:not(.getkey):not(.acctbtn){display:none}
+ .wordmark{font-size:17px!important}.mark{width:30px;height:30px}
+ .getkey{padding:9px 12px;font-size:13.5px}.acctbtn{padding:8px 11px;font-size:13.5px}
+ .hero{padding:40px 0 32px!important}.hero h1{font-size:40px!important}
+ .ctarow .cta-primary,.ctarow .cta-ghost{flex:1;text-align:center;justify-content:center}
+ .cards,.trust{grid-template-columns:1fr}
+ .dashgrid{grid-template-columns:1fr}.side{display:flex;overflow-x:auto;position:static}.side a{white-space:nowrap}
+ .topnav{gap:10px;padding:0 14px;margin:0 -20px 8px}.topnav .navlink.hide-m{display:none}.topnav a[data-auth="out"][href^="/register"]{display:none!important}.navcta{padding:9px 12px}
+ h2.sec{font-size:27px!important}
+ .keyrow input{min-width:0;flex:1 1 100%}
+}
+@media(max-width:540px){.cards{grid-template-columns:1fr}}
+.acct-mini{display:none}@media(max-width:640px){.acct-full{display:none}.acct-mini{display:inline}}
+</style></head><body><div class="pagewrap">
+<nav class="topnav"><a class="wordmark" href="/"><span class="mark">B<i>▶</i></span>Bera API</a><a class="navlink hide-m" href="/movies">Movies</a><a class="navlink hide-m" href="/#tryit">Docs</a><a class="navlink hide-m" href="/pricing">Pricing</a><a class="navlink hide-m" href="/status">Status</a><span class="sp"></span><a class="navlink navcta" href="/pricing">Get API key</a></nav>
 <div id="authView" style="display:none">
 <h1 id="authTitle">Log in</h1>
 <p class="sub" id="authSub"></p>
@@ -44,8 +171,8 @@ table{width:100%;border-collapse:collapse}td,th{padding:9px 6px;border-bottom:1p
 <p class="sub">Covered by our <a href="/pricing#refund">refund guarantee</a>: paid but no key = full refund or key issued, your choice.</p>
 <p class="sub">Forgot password? There is no email reset yet — contact Bera Tech support and an admin can reset it for you.</p>
 </div></div>
-<div id="dashView" style="display:none">
-<h1>My account</h1>
+<div id="dashView" style="display:none"><div class="dashgrid"><aside class="side" aria-label="Account"><a class="on" href="/account">Overview</a><a href="/account">API key</a><a href="/pricing">Buy / renew</a><a href="/account#recover">Recover key</a><a href="/movies">Movies API</a><a href="/status">Status</a></aside><div>
+<h1 style="margin-top:0">My account</h1>
 <p class="sub" id="who"></p>
 <div class="row"><a class="pill" href="/pricing">Buy / renew</a><a class="pill" href="/movies">Movies API</a><a class="pill" href="/status">Status</a>
 <button class="btn ghost" id="logoutBtn" style="margin:0">Log out</button></div>
@@ -54,7 +181,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:9px 6px;border-bottom:1p
 <div class="msg" id="keyMsg"></div></div>
 <div class="card" id="recover"><h2>Already paid? Recover your key</h2>
 <p class="sub">Paid by M-Pesa but did not get your API key? Paste the full M-Pesa confirmation message. We match its code to your Till payment and put the key on this account. Do not pay again.</p>
-<textarea id="recoverMsg" rows="4" style="width:100%;background:#04070f;border:1px solid #26355c;color:#fff;border-radius:12px;padding:13px 16px;font-size:15px" placeholder="e.g. SG722NMVXQ Confirmed. Ksh300.00 paid to ... on ..."></textarea>
+<textarea id="recoverMsg" rows="4" style="width:100%;background:#04070f;border:1px solid #26355c;color:#fff;border-radius:12px;padding:13px 16px;font-size:15px" placeholder="e.g. SG722NMVXQ Confirmed. Ksh200.00 paid to ... on ..."></textarea>
 <button class="btn" id="recoverBtn">Verify payment &amp; recover key</button><div class="msg" id="recoverOut"></div></div>
 <div class="card"><h2>Claim a key you already bought</h2>
 <p class="sub">Bought as guest before accounts existed? Paste your BERA-XXXXXX key to link it to this account.</p>
@@ -74,7 +201,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:9px 6px;border-bottom:1p
 <label>New password</label><input id="newPw" type="password" autocomplete="new-password">
 <button class="btn" id="pwBtn">Change password</button><div class="msg" id="pwMsg"></div></div>
 </div>
-</div>
+</div></div></div>
 <script>
 const $=id=>document.getElementById(id);
 let mode=location.pathname==='/register'?'register':'login',me=null,realKey='';
@@ -96,7 +223,7 @@ async function loadMe(){
  $('authView').style.display='none';$('dashView').style.display='block';
  $('who').textContent=me.user.email+' · '+me.user.phone+' · joined '+String(me.user.createdAt).slice(0,10);
  const k=me.keys.find(x=>x.status==='active')||me.keys[0];
- if(!k){$('keyBox').innerHTML='No key yet. <a href="/pricing">Buy Starter KES 300/month or Unlimited KES 1,000/year</a>, or claim a key below.';realKey=''}
+ if(!k){$('keyBox').innerHTML='No key yet. <a href="/pricing">Buy Starter KES 200/month or Unlimited KES 1,000/year</a>, or claim a key below.';realKey=''}
  else{realKey=k.key;
   $('keyBox').innerHTML='<span class="mono" id="keyShown">'+k.masked+'</span><br>Plan <b>'+k.plan+'</b> · status <b>'+k.status+'</b> · expires '+String(k.expiresAt).slice(0,10)+' ('+k.daysLeft+' days left)<br>Requests today: <b>'+k.usedToday+'</b> · limit: '+k.quotaPerDay;
   $('ipAllow').value=(k.ipAllowlist||[]).join(', ');$('ipLimit').value=k.ipLimit||'';
@@ -122,25 +249,25 @@ $('recoverBtn').onclick=async()=>{
  try{
   const r=await fetch('/api/account/recover-key',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({message:$('recoverMsg').value})});
   const d=await r.json();
-  if(d.recovered){$('recoverOut').innerHTML='✅ '+d.message+'\n<span class="mono">'+d.apiKey+'</span>\nPlan: '+d.plan+' · expires '+String(d.expiresAt).slice(0,10);loadMe()}
-  else $('recoverOut').textContent=(r.ok?'⏳ ':'⚠️ ')+(d.message||d.error||'Could not verify yet.');
+  if(d.recovered){$('recoverOut').innerHTML=''+d.message+'\n<span class="mono">'+d.apiKey+'</span>\nPlan: '+d.plan+' · expires '+String(d.expiresAt).slice(0,10);loadMe()}
+  else $('recoverOut').textContent=(r.ok?'':'')+(d.message||d.error||'Could not verify yet.');
  }catch(e){$('recoverOut').innerHTML='<span class="err">'+e.message+'</span>'}
  btn.disabled=false;
 };
 $('claimBtn').onclick=async()=>{try{const d=await api('/api/account/claim',{method:'POST',body:JSON.stringify({key:$('claimKey').value.trim().toUpperCase()})});
- $('claimMsg').textContent='✅ Claimed '+d.plan+' key, expires '+String(d.expiresAt).slice(0,10);loadMe()}catch(e){$('claimMsg').innerHTML='<span class="err">'+e.message+'</span>'}};
+ $('claimMsg').textContent='Claimed '+d.plan+' key, expires '+String(d.expiresAt).slice(0,10);loadMe()}catch(e){$('claimMsg').innerHTML='<span class="err">'+e.message+'</span>'}};
 $('regenBtn').onclick=async()=>{
  if(!confirm('Regenerate key? The old key stops working immediately.'))return;
  try{const d=await api('/api/account/regenerate',{method:'POST',body:JSON.stringify({confirm:true})});
-  $('regenMsg').innerHTML='✅ New key: <span class="mono">'+d.apiKey+'</span>\nSave it now — old key revoked.';loadMe();
+  $('regenMsg').innerHTML='New key: <span class="mono">'+d.apiKey+'</span>\nSave it now — old key revoked.';loadMe();
  }catch(e){$('regenMsg').innerHTML='<span class="err">'+e.message+'</span>'}};
 $('ipBtn').onclick=async()=>{try{
  const allow=$('ipAllow').value.split(/[,\n]/).map(x=>x.trim()).filter(Boolean);
  const d=await api('/api/account/key-controls',{method:'POST',body:JSON.stringify({ipAllowlist:allow,ipLimit:$('ipLimit').value?+$('ipLimit').value:null})});
- $('ipMsg').textContent='✅ Saved. Allowlist: '+(d.ipAllowlist.join(', ')||'any IP')+' · limit: '+(d.ipLimit||'none');
+ $('ipMsg').textContent='Saved. Allowlist: '+(d.ipAllowlist.join(', ')||'any IP')+' · limit: '+(d.ipLimit||'none');
  }catch(e){$('ipMsg').innerHTML='<span class="err">'+e.message+'</span>'}};
 $('pwBtn').onclick=async()=>{try{await api('/api/account/change-password',{method:'POST',body:JSON.stringify({current:$('curPw').value,next:$('newPw').value})});
- $('pwMsg').textContent='✅ Password changed'}catch(e){$('pwMsg').innerHTML='<span class="err">'+e.message+'</span>'}};
+ $('pwMsg').textContent='Password changed'}catch(e){$('pwMsg').innerHTML='<span class="err">'+e.message+'</span>'}};
 showAuth();
 loadMe();
 </script>

@@ -3,7 +3,7 @@ APIs by Bera Tech (Bruce Bera). Music search/charts/home, synced lyrics, MP3 str
 
 ## Movie API — key only
 Every `/api/movies/*` request requires a valid, active API key. There is no free/no-key movie access.
-- Starter: KES 300/month, unlimited requests, 30 days
+- Starter: KES 200/month, unlimited requests, 30 days
 - Unlimited: KES 1,000/year, unlimited requests, 365 days
 
 Get a key: https://bera-api.vercel.app/pricing

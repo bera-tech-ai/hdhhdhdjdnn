@@ -80,7 +80,7 @@ function stripTags(x){return String(x||'').replace(/<[^>]+>/g,'').replace(/&amp;
 // ---- Bera API keys: short BERA-XXXXXX, M-Pesa (Daraja direct, PayHero fallback), quota gate ----
 // crypto already required above
 const PLANS={
- starter:{id:'starter',name:'Starter',price:300,days:30,quotaPerDay:0,unlimited:true,label:'Unlimited requests for 30 days'},
+ starter:{id:'starter',name:'Starter',price:200,days:30,quotaPerDay:0,unlimited:true,label:'Unlimited requests for 30 days'},
  unlimited:{id:'unlimited',name:'Unlimited',price:1000,days:365,quotaPerDay:0,unlimited:true,label:'Unlimited requests for 365 days'}
 };
 // Internal only — never listed on /pricing or /api/keys/plans, never for sale.
@@ -473,7 +473,7 @@ async function keysRoute(req,res,u,p){
 async function movieGate(req,res,u){
  const k=req.headers['x-api-key']||u.searchParams.get('api_key')||String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
  res.setHeader('x-bera-pricing','https://bera-api.vercel.app/pricing');
- if(!k){json(res,401,{error:'Movie API key required. Every /api/movies/* request needs a valid key: Starter KES 300/month unlimited requests, Unlimited KES 1000/year unlimited requests. Get a key at https://bera-api.vercel.app/pricing',pricing:'https://bera-api.vercel.app/pricing',keyFormat:'BERA-XXXXXX',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX)'});return false}
+ if(!k){json(res,401,{error:'Movie API key required. Every /api/movies/* request needs a valid key: Starter KES 200/month unlimited requests, Unlimited KES 1000/year unlimited requests. Get a key at https://bera-api.vercel.app/pricing',pricing:'https://bera-api.vercel.app/pricing',keyFormat:'BERA-XXXXXX',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX)'});return false}
  if(invalidKeyLimited(req)){json(res,429,{error:'Too many invalid API key attempts — wait 10 minutes',pricing:'https://bera-api.vercel.app/pricing'});return false}
  const rec=await lookupKeyOrTest(k);
  if(!rec||!ALL_PLANS[rec.plan]){noteInvalidKey(req);json(res,401,{error:'invalid API key',pricing:'https://bera-api.vercel.app/pricing'});return false}
@@ -499,7 +499,7 @@ async function movieGate(req,res,u){
  }else c=countUsage(isTest?'test:'+ipHash(ipOf(req)):'key:'+rec.key,effectiveQuota(rec));
  res.setHeader('x-ratelimit-plan',rec.plan);res.setHeader('x-bera-ip-hash',ipHash(ipOf(req)));res.setHeader('x-ratelimit-used',c.used);
  res.setHeader('x-ratelimit-limit',c.quota||'unlimited');res.setHeader('x-ratelimit-remaining',c.quota?c.remaining:'unlimited');
- if(!c.ok){json(res,429,{error:isTest?'Test key limit reached: 50 requests/day per IP. Get your own key for unlimited requests: Starter KES 300/month, Unlimited KES 1000/year — https://bera-api.vercel.app/pricing':'daily quota reached for '+rec.plan+' plan',plan:rec.plan,usedToday:c.used,quotaPerDay:c.quota,pricing:'https://bera-api.vercel.app/pricing'});return false}
+ if(!c.ok){json(res,429,{error:isTest?'Test key limit reached: 50 requests/day per IP. Get your own key for unlimited requests: Starter KES 200/month, Unlimited KES 1000/year — https://bera-api.vercel.app/pricing':'daily quota reached for '+rec.plan+' plan',plan:rec.plan,usedToday:c.used,quotaPerDay:c.quota,pricing:'https://bera-api.vercel.app/pricing'});return false}
  return true}
 // ---- Bera API admin panel: /admin login, usage, keys, payments, fraud ----
 function ajson(res,code,obj){secHeaders(res);const b=JSON.stringify({provider:'BERA TECH',creator:'Bruce Bera',success:code<400,...obj},null,2);res.writeHead(code,{'content-type':'application/json','cache-control':'no-store'});res.end(b)}
