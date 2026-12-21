@@ -1,6 +1,30 @@
 {
   "rewrites": [
     {
+      "source": "/icon-512.png",
+      "destination": "/api/index.js?__path=icon-512.png"
+    },
+    {
+      "source": "/icon-192.png",
+      "destination": "/api/index.js?__path=icon-192.png"
+    },
+    {
+      "source": "/apple-touch-icon.png",
+      "destination": "/api/index.js?__path=apple-touch-icon.png"
+    },
+    {
+      "source": "/favicon-32x32.png",
+      "destination": "/api/index.js?__path=favicon-32x32.png"
+    },
+    {
+      "source": "/favicon-16x16.png",
+      "destination": "/api/index.js?__path=favicon-16x16.png"
+    },
+    {
+      "source": "/favicon.ico",
+      "destination": "/api/index.js?__path=favicon.ico"
+    },
+    {
       "source": "/",
       "destination": "/index.html"
     },

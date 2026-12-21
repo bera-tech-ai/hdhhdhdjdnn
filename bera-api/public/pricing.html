@@ -1,4 +1,12 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#07131d">
+
 <title>BERA API — Pricing</title>
 <meta name="description" content="BERA Movies API pricing: Starter KES 300/month, Unlimited KES 1,000/year, unlimited requests. Pay with M-Pesa.">
 <meta property="og:title" content="BERA API — Pricing"><meta property="og:description" content="Movie API keys: KES 300/month or KES 1,000/year, unlimited requests."><meta property="og:type" content="website">
@@ -69,8 +77,8 @@ footer button[data-logout]:hover{color:#ff3b30}</style></head><body><div class="
 </div>
 <div class="buy" id="buy" style="display:none">
 <h2 id="buyTitle">Buy</h2>
-<label>M-Pesa phone number</label>
-<input id="phone" inputmode="tel" placeholder="0712345678">
+<label>M-Pesa phone number — type the number to receive the prompt</label>
+<input id="phone" inputmode="tel" autocomplete="off" placeholder="Type M-Pesa number, e.g. 0712345678">
 <label>Promo code (optional)</label>
 <input id="promo" placeholder="e.g. BERA20" style="text-transform:uppercase">
 <label>Renew/upgrade an existing key (optional)</label>
@@ -203,19 +211,21 @@ async function pay(){
  if(payPending)return;
  if(window.beraTrackEvent)beraTrackEvent('buy_attempt');
  const phone=$id('phone').value.trim();
+ if(!phone){msg('⚠️ Type the M-Pesa phone number first — no number is filled in for you.');$id('phone').focus();return}
+ const idempotencyKey=(crypto.randomUUID?crypto.randomUUID():'buy-'+Date.now()+'-'+Math.random().toString(36).slice(2));
  const token=++payToken;
  lockBuy(true);msg('');$id('payResult').innerHTML='';
  setStep(1);
  payUI('Sending M-Pesa prompt…','Sending the prompt to '+phone+'. Keep this page open.');
  $id('payPanel').scrollIntoView({behavior:'smooth',block:'center'});
  try{
-  const r=await fetch('/api/keys/buy',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({plan,phone,promo:$id('promo').value.trim(),key:$id('renewKey').value.trim().toUpperCase()})});
+  const r=await fetch('/api/keys/buy',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({plan,phone,idempotencyKey,promo:$id('promo').value.trim(),key:$id('renewKey').value.trim().toUpperCase()})});
   const d=await r.json().catch(()=>({}));
   if(token!==payToken)return;
   if(!r.ok){lockBuy(false);payUI('Could not send M-Pesa prompt',d.error||'Payment failed to start. Please try again.','bad');return}
   payRef=d.reference;payStartedAt=Date.now();
   setStep(2);
-  payUI('Enter PIN on your phone','Check '+phone+' and enter your M-Pesa PIN to pay KES '+d.amount+'. Waiting for payment…');
+  payUI(d.duplicate?'Prompt already sent — no new prompt':'Enter PIN on your phone',(d.duplicate?'A prompt for this checkout was already sent. ':'Check '+phone+' and enter your M-Pesa PIN to pay KES '+d.amount+'. ')+'Waiting for payment… Do not pay twice.');
   pollPayment(token,Date.now()+120000);
  }catch(e){
   if(token!==payToken)return;
@@ -261,7 +271,7 @@ async function recoverKey(){
 fetch('/api/account/me').then(async r=>{
  const el=document.getElementById('accountState');
  if(r.ok){beraLoggedIn=true;document.getElementById('recoverForm').style.display='block';document.getElementById('recoverLoggedOut').style.display='none';const d=await r.json();el.innerHTML='✅ Logged in as <b>'+d.user.email+'</b> — buying attaches the key to your account; renewals extend the same key. <a href="/account">My account</a>';
-  document.getElementById('phone').value=d.user.phone||'';}
+  /* phone field intentionally starts empty: buyer types/confirms the number each purchase */}
  else el.innerHTML='🔐 <b>Register or log in before buying</b> so your key, renewals and payments live in your account: <a href="/register?next=%2Fpricing">Register</a> · <a href="/login?next=%2Fpricing">Log in</a>. (Bought as guest before? Register, then claim your key in My account.)';
 }).catch(()=>{});
 </script><script>
