@@ -2294,9 +2294,23 @@ async function handler(req,res){
   }
   const normTeam=v=>String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\b(fc|cf|sc|afc|fk|sk|if|bk|club|de|the)\b/g,'').replace(/[^a-z0-9]/g,'');
   const matchKey=m=>normTeam(m.home?.name)+'|'+normTeam(m.away?.name);
+  const teamTokens=v=>new Set(String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/[^a-z0-9]+/).filter(t=>t&&!['fc','cf','sc','afc','cd','rc','sd','ud','club','de','the','w','u21','u20','u19','u18','ii','b','reserves','women'].includes(t)));
+  function teamSimilar(a,b){
+   const A=teamTokens(a),B=teamTokens(b);if(!A.size||!B.size)return false;
+   const shared=[...A].filter(t=>B.has(t)&&t.length>=3);
+   if(!shared.length)return false;
+   const sub=[...A].every(t=>B.has(t))||[...B].every(t=>A.has(t));
+   return sub||shared.length/Math.max(A.size,B.size)>=0.5||shared.some(t=>t.length>=5);
+  }
+  function sameMatch(a,b){
+   if(matchKey(a)===matchKey(b))return true;
+   const da=Date.parse(a.date||''),db=Date.parse(b.date||'');
+   if(!isNaN(da)&&!isNaN(db)&&Math.abs(da-db)>3*3600000)return false;
+   return teamSimilar(a.home?.name,b.home?.name)&&teamSimilar(a.away?.name,b.away?.name);
+  }
   function mergeMatches(primary,extra){
-   const seen=new Set(primary.map(matchKey));const out=[...primary];
-   for(const m of extra){const k=matchKey(m);if(k!=='|'&&!seen.has(k)){seen.add(k);out.push(m)}}
+   const out=[...primary];
+   for(const m of extra){if(!out.some(x=>sameMatch(x,m)))out.push(m)}
    return out.sort((a,b)=>(b.live-a.live)||String(a.date).localeCompare(String(b.date)));
   }
   async function footballBoard(date,league){
@@ -2577,12 +2591,26 @@ async function handler(req,res){
    if(sub==='highlights'||sub==='replays'){
     const kind=sub;
     const base=q||(LEAGUES[league]||'Premier League');
-    const query=kind==='highlights'?`${base} highlights`:`${base} full match replay`;
-    let videos=await ytVideos(query,kind);
-    if(kind==='replays')videos=videos.filter(v=>{const d=v.duration||'';return d.split(':').length===3||parseInt(d)>=45});
-    if(kind==='highlights')videos=videos.filter(v=>!/full match/i.test(v.title));
-    return json(res,200,{source:'bera-sports',kind,query,count:videos.length,videos,
-     note:'Playback is via embed/watch links (publisher-hosted video); no direct stream URL is guaranteed.'})}
+    // Geo-blocked in Kenya (US/UK rights holders): filter out, fall back to
+    // league/club channels that embed worldwide.
+    const GEO_BLOCKED=/^(nbc sports|sky sports|espn|fox sports|cbs sports|paramount|tnt sports|bein sports usa|peacock)/i;
+    const SPAM=/\b(ea fc|pes 20|fifa 20|simulation|gameplay)\b/i;
+    const clean=list=>list.filter(v=>!GEO_BLOCKED.test(v.channel||'')&&!SPAM.test(v.title||''));
+    const shape=list=>kind==='replays'
+      ?list.filter(v=>{const d=v.duration||'';return d.split(':').length===3||parseInt(d)>=45})
+      :list.filter(v=>!/full match/i.test(v.title));
+    const queries=kind==='highlights'
+      ?[`${base} highlights`,`${base} extended highlights official`,`${base} goals highlights`]
+      :[`${base} full match replay`,`${base} full match classic`];
+    let videos=[],query=queries[0];
+    for(const qq of queries){
+     query=qq;
+     const got=shape(clean(await ytVideos(qq,kind).catch(()=>[])));
+     for(const v of got)if(!videos.some(x=>x.id===v.id))videos.push(v);
+     if(videos.length>=10)break;
+    }
+    return json(res,200,{source:'bera-sports',kind,query,count:videos.length,videos:videos.slice(0,20),
+     note:'Geo-blocked channels filtered out; playback via embed/watch links (publisher-hosted video).'})}
    if(sub==='countries')return json(res,200,{source:'bera-sports',count:COUNTRIES.length,leagueCount:Object.keys(LEAGUES).length,
     countries:COUNTRIES.map(c=>({code:c.code,name:c.name,flag:c.flag,leagueCount:Object.keys(c.leagues).length,
      leagues:Object.keys(c.leagues).map(leagueInfo),url:`/api/sports/countries/${c.code}/leagues`,fixtures:`/api/sports/fixtures?country=${c.code}`,categories:`/api/sports/categories?country=${c.code}`}))});
@@ -2603,7 +2631,7 @@ async function handler(req,res){
     // against ESPN matches already listed.
     try{
      const stages=await livescoreStages(date);
-     const seen=new Set(cats.flatMap(c=>c.leagues.flatMap(l=>l.matches.map(matchKey))));
+     const seen=cats.flatMap(c=>c.leagues.flatMap(l=>l.matches));
      for(const g of stages){
       if(cc&&g.countryName.toLowerCase()!==cc.name.toLowerCase())continue;
       let cat=cats.find(c=>c.name.toLowerCase()===g.countryName.toLowerCase());
@@ -2613,7 +2641,7 @@ async function handler(req,res){
         flag:LS_FLAGS[g.countryName.toLowerCase()]||'🌍',count:0,leagues:[]};
        cats.push(cat);
       }
-      const fresh=g.matches.filter(m=>{const k=matchKey(m);if(seen.has(k))return false;seen.add(k);return true});
+      const fresh=g.matches.filter(m=>{if(seen.some(x=>sameMatch(x,m)))return false;seen.push(m);return true});
       if(!fresh.length)continue;
       let lg=cat.leagues.find(l=>normTeam(l.name)===normTeam(g.leagueName));
       if(!lg){lg={slug:g.slug,name:g.leagueName,count:0,matches:[]};cat.leagues.push(lg)}
@@ -2702,6 +2730,95 @@ async function handler(req,res){
     const scorers=cats.find(c=>c.name==='goalsLeaders');
     return json(res,200,{source:'bera-sports',league,name:LEAGUES[league]||league,
      ...(sub==='scorers'?{scorers:scorers?.leaders||[]}:{categories:cats})})}
+
+   const lsMatchM=sub.match(/^match\/ls-(\d+)(?:\/(events|lineups|stats|h2h|streams))?$/);
+   if(lsMatchM){
+    const[,eid,kind]=lsMatchM;
+    const lsGet=path=>cached('ls:'+path,60000,()=>getJson('https://prod-public-api.livescore.com/v1/api/app/'+path,{timeout:15000,headers:{referer:'https://www.livescore.com/'}}).catch(()=>null));
+    const raw=await lsGet('scoreboard/soccer/'+eid);
+    if(!raw||!raw.T1)return json(res,404,{error:'match not found',docs:'/api/sports'});
+    const lsTeam=t=>t?{id:t.ID||null,name:t.Nm||null,abbreviation:t.Abr||null,
+     logo:t.Img?'https://storage.livescore.com/images/team/medium/'+t.Img:null}:null;
+    const st=String(raw.Eps||'');
+    const live=/^\d+$/.test(st)||st==='HT'||st==='ET'||st==='Pen';
+    const match={id:'ls-'+eid,name:`${raw.T1[0]?.Nm||''} vs ${raw.T2[0]?.Nm||''}`,
+     date:raw.Esd?String(raw.Esd).replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/,'$1-$2-$3T$4:$5:$6Z'):null,
+     league:raw.Stg?.Snm||null,leagueSlug:'ls-'+(raw.Stg?.Sid||''),
+     country:raw.Stg?.Cnm||null,
+     status:{state:st==='FT'||st==='AET'||st==='AP'?'post':live?'in':'pre',detail:st,shortDetail:st,completed:st==='FT',clock:live?st+"'":null},
+     live,finished:st==='FT'||st==='AET'||st==='AP',minute:live?st+"'":null,
+     home:{...lsTeam(raw.T1[0]),score:raw.Tr1!=null&&raw.Tr1!==''?Number(raw.Tr1):null},
+     away:{...lsTeam(raw.T2[0]),score:raw.Tr2!=null&&raw.Tr2!==''?Number(raw.Tr2):null},
+     detail:`/api/sports/match/ls-${eid}`,streams:`/api/sports/match/ls-${eid}/streams`};
+    if(kind==='streams'){
+     const home=u.searchParams.get('home')||match.home.name||'',away=u.searchParams.get('away')||match.away.name||'';
+     const pool=[...(await centreMatches().catch(()=>[])),...(await feedEvents().catch(()=>[]))];
+     const ev=pool.find(e=>teamMatch(e,home,away))||null;
+     let channels=[];if(ev)channels=await eventStreams(ev);
+     const alive=channels.filter(c=>c.alive===true&&!c.drm);
+     if(alive.length)return json(res,200,{source:'bera-sports',matchId:match.id,available:true,event:publicEvent(ev),streams:channels,
+      note:'Ordered health-probed alive first; try next stream if one fails'});
+     return json(res,200,{source:'bera-sports',matchId:match.id,available:false,streams:channels,
+      channelStreams:await channelFallback(),channels:'/api/sports/channels',
+      note:'No live match stream for this match right now (streams appear at kickoff). Probed sports channel streams included as fallback.'})}
+    if(kind==='events'){
+     const inc=await lsGet('incidents/soccer/'+eid);
+     const rows=inc?.Incs||inc?.Incidents||inc?.incidents||[];
+     const events=(Array.isArray(rows)?rows:[]).map(e=>({minute:e.Min!=null?e.Min+"'":e.minute||null,
+      type:e.IT===36||e.type==='goal'?'Goal':e.IT===43?'Yellow Card':e.IT===44?'Red Card':e.IT===45?'Substitution':e.type||'Event',
+      text:e.Pn||e.player||e.text||null,team:e.T===1?match.home.name:e.T===2?match.away.name:e.team||null,
+      players:e.Pn?[e.Pn]:[],scoring:e.IT===36||e.type==='goal'}));
+     return json(res,200,{source:'bera-sports',matchId:match.id,match,count:events.length,events,
+      note:events.length?'':'No event feed for this league yet; score updates live on the match page.'})}
+    if(kind==='lineups'){
+     const lu=await lsGet('lineups/soccer/'+eid);
+     const sides=lu?.Lu||lu?.lineups||[];
+     const lineups=(Array.isArray(sides)?sides:[]).map((side,i)=>({team:i===0?match.home:match.away,
+      formation:side.Fo||side.formation||null,
+      players:(side.Pl||side.players||[]).map(pl=>({id:pl.Pid||pl.id||null,name:pl.Pn||pl.name||null,
+       position:pl.Pos||pl.position||null,jersey:pl.Nu||pl.jersey||null,starter:true}))})).filter(x=>x.players.length);
+     return json(res,200,{source:'bera-sports',matchId:match.id,match,lineups,
+      note:lineups.length?'':'Lineups not published for this league.'})}
+    if(kind==='stats'){
+     const stt=await lsGet('statistics/soccer/'+eid);
+     const rows=stt?.Stat||stt?.statistics||[];
+     const home={},away={};
+     for(const r of Array.isArray(rows)?rows:[]){const k=r.Ty||r.type||r.name;if(!k)continue;
+      home[k]=r.T1??r.home??null;away[k]=r.T2??r.away??null}
+     const stats=Object.keys(home).length?[{team:match.home,statistics:home},{team:match.away,statistics:away}]:[];
+     return json(res,200,{source:'bera-sports',matchId:match.id,match,stats,
+      note:stats.length?'':'Match stats not published for this league.'})}
+    if(kind==='h2h'){
+     // Real previous meetings: scan past day-lists for the same pairing.
+     const base=match.date?new Date(match.date):new Date();
+     const dates=[];
+     for(let w=1;w<=60;w++){const d=new Date(base);d.setDate(d.getDate()-w*3);dates.push(d.toISOString().slice(0,10))}
+     const found=[],form={home:[],away:[]};
+     const formRow=(m,side)=>{
+      const mine=side==='home'?m.home:m.away,opp=side==='home'?m.away:m.home;
+      const result=mine.score>opp.score?'W':mine.score<opp.score?'L':'D';
+      return{date:m.date,opponent:opp.name,result,score:mine.score+'-'+opp.score,id:m.id}};
+     await Promise.all(dates.map(async dt=>{
+      const stages=await livescoreStages(dt).catch(()=>[]);
+      for(const g of stages){if(match.country&&g.countryName!==match.country)continue;for(const m of g.matches){
+       if(!m.finished)continue;
+       const pair=(teamSimilar(m.home?.name,match.home?.name)&&teamSimilar(m.away?.name,match.away?.name))
+        ||(teamSimilar(m.home?.name,match.away?.name)&&teamSimilar(m.away?.name,match.home?.name));
+       if(pair&&!found.some(x=>x.id===m.id))found.push(m);
+       for(const side of['home','away']){
+        const teamName=match[side].name;
+        const mine=teamSimilar(m.home?.name,teamName)?'home':teamSimilar(m.away?.name,teamName)?'away':null;
+        if(mine&&!form[side].some(x=>x.id===m.id))form[side].push(formRow(m,mine));
+       }}}
+     }));
+     found.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+     const lastFive=['home','away'].map(side=>({team:match[side].name,
+      events:form[side].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,5)}));
+     return json(res,200,{source:'bera-sports',matchId:match.id,match,count:found.length,headToHead:found.slice(0,10),lastFive,
+      note:found.length?'':'No previous meetings found in the last six months; recent form shown.'})}
+    return json(res,200,{source:'bera-sports',matchId:match.id,league:match.leagueSlug,match,
+     events:[],lineups:[],stats:[],headToHead:[],lastFive:[]});
+   }
    const matchM=sub.match(/^match\/(\d+)(?:\/(events|lineups|stats|h2h|streams))?$/);
    if(matchM){
     const[,id,kind]=matchM;
@@ -2732,7 +2849,18 @@ async function handler(req,res){
       jersey:x.jersey||null,starter:!!x.starter,subbedIn:!!x.subbedIn,subbedOut:!!x.subbedOut}))}));
     const stats=(d.boxscore?.teams||[]).map(t=>({team:{id:t.team?.id,name:t.team?.displayName},
      statistics:Object.fromEntries((t.statistics||[]).map(s=>[s.name,s.displayValue]))}));
-    const h2h=(d.headToHeadGames||[]).flatMap(g=>(g.events||[]).map(e=>espnEvent(e,LEAGUES[league])));
+    const h2h=[...(d.headToHeadGames||[]).flatMap(g=>(g.events||[]).map(e=>espnEvent(e,LEAGUES[league]))),
+     ...(d.seasonseries||[]).flatMap(g=>(g.events||[]).map(e=>{
+      const cs=e.competitors||[];
+      const home=cs.find(c=>c.homeAway==='home')||cs[0],away=cs.find(c=>c.homeAway==='away')||cs[1];
+      const team=c=>c?{id:c.id||c.team?.id||null,name:c.team?.displayName||c.displayName||null,
+       logo:c.team?.logo||c.team?.logos?.[0]?.href||null,score:c.score!=null?Number(c.score):null,winner:!!c.winner}:null;
+      return{id:e.id,date:e.date||null,league:LEAGUES[league]||league,
+       status:{state:e.statusType?.state||e.status||null,detail:e.statusType?.detail||null,completed:!!e.statusType?.completed},
+       finished:(e.statusType?.state||e.status)==='post',live:false,home:team(home),away:team(away),
+       detail:`/api/sports/match/${e.id}?league=${league}`}}))]
+     .filter((e,i,a)=>e.home&&e.away&&a.findIndex(x=>x.id===e.id)===i)
+     .sort((a,b)=>String(b.date).localeCompare(String(a.date)));
     if(kind==='events')return json(res,200,{source:'bera-sports',matchId:id,match,count:events.length,events});
     if(kind==='lineups')return json(res,200,{source:'bera-sports',matchId:id,match,lineups});
     if(kind==='stats')return json(res,200,{source:'bera-sports',matchId:id,match,stats});
