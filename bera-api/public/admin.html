@@ -339,6 +339,11 @@ th{white-space:nowrap}
 <div class="chartcard" style="margin:0 0 16px"><h3>Key usage leaders today</h3><p class="sub">Most active keys, real counted requests</p><div id="keyLeaders"></div></div>
 <div class="row" style="margin-bottom:10px"><label class="muted">Sort</label><select id="keySort"><option value="new">Newest</option><option value="used">Most used today</option><option value="expiry">Expiry soonest</option></select></div>
 <div class="scroll"><table><thead><tr><th>Key</th><th>Plan</th><th>Status</th><th>Phone</th><th>Used today</th><th>IPs / devices</th><th>Last IP</th><th>Expires</th><th></th></tr></thead><tbody id="keys"></tbody></table></div></section>
+<section class="card" data-view="payments"><h2>Test payment — KES 1</h2><p class="muted">Admin-only Daraja test. Sends a real KES 1 M-Pesa prompt to the number you confirm. On payment, a 1-day test key is issued and the order is labelled TEST — excluded from revenue. No public KES 1 plan.</p>
+<div class="row"><input id="testPayPhone" placeholder="M-Pesa number e.g. 0712345678" style="flex:1">
+<label class="muted"><input id="testPayConfirm" type="checkbox"> This is the correct number</label>
+<button onclick="testPayment()">Send KES 1 test prompt</button></div>
+<p class="muted" id="testPayMsg"></p></section>
 <section class="card" data-view="payments"><div class="row" style="justify-content:space-between"><h2>Monthly subscriptions</h2><span class="muted" id="monthLabel"></span></div>
 <div class="kpis" id="monthKpis"></div>
 <div class="chartgrid" style="margin-top:16px">
@@ -794,6 +799,18 @@ async function loadOAuth(){try{const d=await api('/api/admin/oauth');
 async function oauthToggle(pr,enabled){if(!enabled&&!confirm('Disable '+pr+' login? Button hides and the route blocks. Existing sessions stay logged in.'))return;
  try{await api('/api/admin/oauth',{method:'POST',body:JSON.stringify({provider:pr,enabled})});
  $('oauthMsg').textContent=pr+' login '+(enabled?'enabled':'disabled')+'.';loadOAuth()}catch(e){$('oauthMsg').textContent=e.message}}
+async function testPayment(){const phone=$('testPayPhone').value.trim();
+ if(!$('testPayConfirm').checked){$('testPayMsg').textContent='Tick "This is the correct number" first.';return}
+ if(!phone){$('testPayMsg').textContent='Type the M-Pesa number.';return}
+ $('testPayMsg').textContent='Sending KES 1 prompt…';
+ try{const d=await api('/api/admin/payments/test',{method:'POST',body:JSON.stringify({phone,confirm:true})});
+  $('testPayMsg').textContent=d.message+' Ref '+d.reference+' — checking…';
+  const poll=setInterval(async()=>{try{const s=await api(d.statusUrl);
+   if(s.state==='paid'){clearInterval(poll);$('testPayMsg').textContent='✅ KES 1 test paid. Test key '+s.apiKey+' expires '+String(s.expiresAt).slice(0,16).replace('T',' ')+'. Labelled TEST, excluded from revenue.';loadPayments&&loadPayments()}
+   else if(s.state==='failed'||s.state==='cancelled'){clearInterval(poll);$('testPayMsg').textContent='Test payment '+s.state+'. No key issued.'}
+  }catch(e){}},3000);
+  setTimeout(()=>clearInterval(poll),180000);
+ }catch(e){$('testPayMsg').textContent=e.message}}
 function giftFor(email){location.hash='gifts';$('giftEmail').value=email;$('giftMsg').textContent='Gifting to '+email+' — set expiry or duration, then Gift key.'}
 async function loadGifts(){try{const d=await api('/api/admin/gifts');
  $('bdgGifts').textContent=d.expiring7d||'';

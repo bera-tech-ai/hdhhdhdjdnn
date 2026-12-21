@@ -250,6 +250,8 @@ async function issueOrExtendForUser(user,planId,ref,amount,receipt){
 // PayHero by its transaction-status endpoint.
 async function verifyAndFulfill(ref){
  const done=await blobGetJson('orders/'+ref+'.json');
+ if(done&&done.testPayment){const rec=await lookupKey(done.key);
+  return{state:'paid',apiKey:done.key,plan:done.plan,expiresAt:rec?rec.expiresAt:null,provider:done.provider||null,testPayment:true,receipt:done.receipt||null}}
  if(done&&isRealPaidOrder(done)){const rec=await lookupKey(done.key);
   return{state:'paid',apiKey:done.key,plan:done.plan,expiresAt:rec?rec.expiresAt:null,provider:done.provider||null}}
  const pend=await blobGetJson('pending/'+ref+'.json');
@@ -277,6 +279,12 @@ async function verifyAndFulfill(ref){
    if(cb&&cb.phone&&pend.phone&&cb.phone!==pend.phone){
     addAlert('daraja-phone-mismatch','Daraja callback phone differs from checkout ref '+ref);
     return{state:'error',error:'paid phone does not match checkout — contact support, do not pay again',provider}}
+   if(pend.testPayment){
+    const rec=await issueKey('starter',pend.phone,ref,{expiresAt:new Date(Date.now()+864e5).toISOString(),extra:{testPayment:true,label:'Daraja test key'}});
+    await blobPutJson('orders/'+ref+'.json',{ref,plan:'starter',phone:pend.phone,key:rec.key,paid:true,test:true,testPayment:true,provider:'daraja',daraja:true,amount:1,paidAt:new Date().toISOString(),...(receipt?{receipt,receiptHash:receiptHash(receipt)}:{})});
+    audit('admin','test-payment-success','Daraja KES 1 test paid ref '+ref+' receipt '+(receipt||'pending'));
+    addAlert('test-payment','Daraja KES 1 test payment succeeded ref '+ref);
+    return{state:'paid',apiKey:rec.key,plan:'starter',expiresAt:rec.expiresAt,provider,testPayment:true,receipt}}
    const {rec}=await fulfillPaidOrder(ref,o,receipt);
    if(wasCancelled){audit(o.email||o.phone||'buyer','payment-after-cancel','Paid after cancel, key credited ref '+ref);
     addAlert('payment-after-cancel','Payment completed after cancel and was credited ref '+ref)}
@@ -1478,14 +1486,40 @@ async function adminRoute(req,res,u,p){
   rec.revoked=p.endsWith('revoke');rec.revokedAt=rec.revoked?new Date().toISOString():null;
   await blobPutJson('keys/'+keyHash(key)+'.json',rec);keyCache.delete(key);
   return ajson(res,200,{apiKey:key,revoked:rec.revoked})}
+ if(p==='/api/admin/payments/test'&&req.method==='POST'){
+  const b=await readBody(req);const phone=normPhone(b.phone);
+  if(b.confirm!==true)return ajson(res,400,{error:'Confirm the number first — tick confirm to send the KES 1 test prompt.'});
+  if(!phone)return ajson(res,400,{error:'Type the M-Pesa number for the test, e.g. 0712345678'});
+  if(!darajaConfigured())return ajson(res,503,{error:'Daraja not configured in Vercel env'});
+  const pendings=blob?await listBlobJson('pending/'):[];
+  const recent=pendings.filter(o=>o&&o.testPayment&&o.phone===phone&&(o.status==='pending'||o.status==='sending')&&Date.now()-Date.parse(o.createdAt)<10*60*1000)
+   .sort((a,c)=>Date.parse(c.createdAt)-Date.parse(a.createdAt))[0];
+  if(recent)return ajson(res,200,{reference:recent.ref,amount:1,phone,testPayment:true,duplicate:true,
+   message:'A KES 1 test prompt was already sent to this number — no new prompt sent.',statusUrl:'/api/keys/status?reference='+recent.ref});
+  const ref='BERA-TESTPAY-'+Date.now().toString(36).toUpperCase()+'-'+bcrypto.randomBytes(2).toString('hex').toUpperCase();
+  const pendRec={ref,plan:'starter',phone,amount:1,provider:'daraja',testPayment:true,createdAt:new Date().toISOString(),status:'sending',accountReference:darajaAccountRef(ref)};
+  if(blob)await blobPutJson('pending/'+ref+'.json',pendRec);
+  let out;try{out=await darajaStkPush({amount:1,phone,ref})}catch(e){out={ok:false,data:{error:String(e.message||e)}}}
+  const d=out.data||{};
+  if(!out.ok||String(d.ResponseCode)!=='0'||!d.CheckoutRequestID){
+   pendRec.status='failed';pendRec.failedAt=new Date().toISOString();
+   pendRec.darajaError=String(d.errorMessage||d.ResponseDescription||d.error||('HTTP '+out.status)).slice(0,200);
+   if(blob)try{await blobPutJson('pending/'+ref+'.json',pendRec)}catch(e){}
+   audit('admin','test-payment-failed','KES 1 test prompt failed ref '+ref);
+   return ajson(res,502,{error:'M-Pesa test prompt could not be sent.',detail:pendRec.darajaError,reference:ref})}
+  pendRec.checkoutRequestId=d.CheckoutRequestID;pendRec.merchantRequestId=d.MerchantRequestID||null;
+  pendRec.status='pending';pendRec.stkSentAt=new Date().toISOString();
+  if(blob)try{await blobPutJson('pending/'+ref+'.json',pendRec)}catch(e){}
+  audit('admin','test-payment-sent','KES 1 Daraja test prompt sent ref '+ref+' to '+phone.slice(0,6)+'***'+phone.slice(-3));
+  return ajson(res,200,{reference:ref,amount:1,phone,testPayment:true,message:'KES 1 test prompt sent — enter PIN on the phone.',statusUrl:'/api/keys/status?reference='+ref})}
  if(p==='/api/admin/payments'){
   const allOrders=await listBlobJson('orders/'),manual=await listBlobJson('manual/'),pending=await listBlobJson('pending/');
   const paid=allOrders.filter(isRealPaidOrder);
   const manualRows=[...allOrders.filter(o=>!isRealPaidOrder(o)),...manual];
   const doneRefs=new Set([...paid,...manualRows].map(o=>o.ref));
   const rows=[...paid.map(o=>({...o,status:'paid',kind:'paid',amount:o.amount||PLANS[o.plan].price})),
-   ...manualRows.map(o=>({...o,status:orderKind(o),kind:orderKind(o),amount:0})),
-   ...pending.filter(x=>!doneRefs.has(x.ref)).map(x=>({...x,status:'pending',kind:'pending',amount:PLANS[x.plan]?PLANS[x.plan].price:0}))]
+   ...manualRows.map(o=>({...o,status:o.testPayment?'test':orderKind(o),kind:o.testPayment?'test':orderKind(o),amount:o.testPayment?1:0})),
+   ...pending.filter(x=>!doneRefs.has(x.ref)).map(x=>({...x,status:x.testPayment?'test-pending':'pending',kind:x.testPayment?'test':'pending',amount:x.testPayment?1:(PLANS[x.plan]?PLANS[x.plan].price:0)}))]
    .sort((a,b)=>String(b.paidAt||b.createdAt).localeCompare(String(a.paidAt||a.createdAt)));
   return ajson(res,200,{count:rows.length,paidCount:paid.length,manualCount:manualRows.length,revenueKES:paid.reduce((a,o)=>a+(o.amount||PLANS[o.plan].price),0),configured:paymentsConfigured(),paymentProvider:paymentProvider(),note:'Revenue counts only real paid orders (Daraja/PayHero); manual/test entries are KES 0.',payments:rows})}
  if(p==='/api/admin/abuse'){
