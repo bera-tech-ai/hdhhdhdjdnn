@@ -296,6 +296,8 @@ th{white-space:nowrap}
 <div class="lbl">Customers</div>
 <a href="#keys" data-nav="keys">API keys <span class="bdg" id="bdgKeys"></span></a>
 <a href="#users" data-nav="users">Buyers</a>
+<a href="#oauth" data-nav="oauth">Auth / OAuth</a>
+<a href="#gifts" data-nav="gifts">Gift keys <span class="bdg" id="bdgGifts"></span></a>
 <a href="#recovery" data-nav="recovery">Recovery <span class="bdg" id="bdgRecovery"></span></a>
 <div class="lbl">Grow</div>
 <a href="#promos" data-nav="promos">Promo codes</a>
@@ -359,8 +361,9 @@ th{white-space:nowrap}
 <h3 style="margin:18px 0 6px">API today</h3><p class="muted" id="anaApi"></p>
 <h3 style="margin:18px 0 6px">Recent visits</h3>
 <div class="scroll"><table><thead><tr><th>Time</th><th>Page</th><th>Country</th><th>Device</th><th>Browser</th><th>Referrer</th><th>Visitor</th></tr></thead><tbody id="anaRecent"></tbody></table></div></section>
-<section class="card" data-view="users"><h2>Buyers</h2><div class="row"><input id="userSearch" placeholder="Search email / phone / plan" style="flex:1"></div>
-<div class="scroll"><table><thead><tr><th>Email</th><th>Phone</th><th>Plan</th><th>Key</th><th>Expiry</th><th>Last IP / device</th><th>Joined</th><th>Last login</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+<section class="card" data-view="users"><h2>Buyers</h2><div class="row"><input id="userSearch" placeholder="Search email / phone / plan" style="flex:1">
+<select id="userProvider"><option value="">All sign-in methods</option><option value="google">Google</option><option value="github">GitHub</option><option value="password">Password</option><option value="oauth-only">OAuth only</option></select></div>
+<div class="scroll"><table><thead><tr><th>Email</th><th>Sign-in</th><th>Phone</th><th>Plan</th><th>Key</th><th>Expiry</th><th>Last IP / device</th><th>Joined</th><th>Last login</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
 <p class="muted" id="userMsg"></p></section>
 <section class="card" data-view="promos"><h2>Promo codes</h2>
 <div class="row"><input id="promoCode" placeholder="CODE" style="text-transform:uppercase">
@@ -430,6 +433,25 @@ th{white-space:nowrap}
 <p class="muted" id="regionMsg"></p>
 <div id="regionCountries" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:6px;max-height:340px;overflow:auto;margin-top:10px"></div></section>
 <section class="card" data-view="regions"><h2>Active restrictions</h2><div class="scroll"><table><thead><tr><th>Scope</th><th>Target</th><th>Mode</th><th>Countries</th><th>Updated</th><th></th></tr></thead><tbody id="regionRules"></tbody></table></div></section>
+
+<section class="card" data-view="oauth"><h2>Google &amp; GitHub login</h2><p class="muted" id="oauthNote">Loading…</p>
+<div class="grid" id="oauthCards"></div><p class="muted" id="oauthMsg"></p></section>
+<section class="card" data-view="oauth"><h2>Recent OAuth sign-ins</h2>
+<div class="scroll"><table><thead><tr><th>Time</th><th>Provider</th><th>Type</th><th>Email</th></tr></thead><tbody id="oauthRecent"></tbody></table></div></section>
+<section class="card" data-view="gifts"><h2>Gift a key</h2><p class="muted">Free gift (KES 0 revenue). Pick an existing buyer or type a new email — a shell account is created and the key is attached to it. The full key is emailed to them and shown once here; lists stay masked.</p>
+<div class="row"><input id="giftEmail" type="email" placeholder="Recipient email" list="giftUsers" style="flex:1"><datalist id="giftUsers"></datalist>
+<select id="giftMode"><option value="issue">Issue new gift key</option><option value="extend">Extend their existing key</option></select>
+<select id="giftPlan"><option value="starter">Starter</option><option value="unlimited">Unlimited</option></select>
+<input id="giftQuota" type="number" min="0" placeholder="Req/day (blank = unlimited)" style="width:190px"></div>
+<div class="row" style="margin-top:10px"><label class="muted">Expires at <input id="giftExpiry" type="datetime-local"></label>
+<span class="muted">or duration</span><input id="giftHours" type="number" min="1" placeholder="Hours" style="width:100px">
+<input id="giftDays" type="number" min="1" placeholder="Days" style="width:100px">
+<input id="giftNote" placeholder="Note (shown in email)" style="flex:1">
+<label class="muted"><input id="giftSendEmail" type="checkbox" checked> Email key</label>
+<button onclick="giftSend()">🎁 Gift key</button></div>
+<p class="muted" id="giftMsg"></p></section>
+<section class="card" data-view="gifts"><h2>Gift keys</h2><p class="muted" id="giftSummary">Loading…</p>
+<div class="scroll"><table><thead><tr><th>Recipient</th><th>Key</th><th>Plan</th><th>Limit</th><th>Expires</th><th>Status</th><th>Email</th><th>Note</th><th></th></tr></thead><tbody id="giftRows"></tbody></table></div></section>
 <section class="card" data-view="fraud"><h2>Fraud watch</h2><ul class="muted" id="rules"></ul>
 <div class="scroll"><table><thead><tr><th>Type</th><th>Detail</th><th>IP</th><th>Country</th><th>When</th><th>Block</th></tr></thead><tbody id="fraud"></tbody></table></div></section>
 <section class="card" data-view="requests"><h2>Recent requests</h2><p class="muted" id="reqNote"></p>
@@ -438,15 +460,15 @@ th{white-space:nowrap}
 <nav class="bottomnav" id="bottomnav" aria-label="Admin sections">
 <a href="#overview" data-nav="overview">Overview</a><a href="#analytics" data-nav="analytics">Analytics</a>
 <a href="#payments" data-nav="payments">Payments</a><a href="#keys" data-nav="keys">Keys</a>
-<a href="#users" data-nav="users">Buyers</a><a href="#alerts" data-nav="alerts">Alerts</a><a href="#abuse" data-nav="abuse">Abuse</a><a href="#regions" data-nav="regions">Regions</a><a href="#fraud" data-nav="fraud">Fraud</a><a href="#requests" data-nav="requests">Requests</a><a href="#audit" data-nav="audit">Audit</a><a href="#settings" data-nav="settings">More</a></nav>
+<a href="#users" data-nav="users">Buyers</a><a href="#oauth" data-nav="oauth">OAuth</a><a href="#gifts" data-nav="gifts">Gifts</a><a href="#alerts" data-nav="alerts">Alerts</a><a href="#abuse" data-nav="abuse">Abuse</a><a href="#regions" data-nav="regions">Regions</a><a href="#fraud" data-nav="fraud">Fraud</a><a href="#requests" data-nav="requests">Requests</a><a href="#audit" data-nav="audit">Audit</a><a href="#settings" data-nav="settings">More</a></nav>
 </div></main>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,opts){const r=await fetch(path,{headers:{'content-type':'application/json'},...opts});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d}
 let allKeys=[],allPayments=[],overviewData=null,analyticsData=null,rangeDays=30,activityItems=[];
-const VIEWS=['overview','analytics','payments','keys','users','recovery','promos','referrals','alerts','abuse','regions','fraud','requests','audit','settings'];
-const TITLES={overview:['Overview','Revenue, usage, health and activity at a glance'],analytics:['Analytics','Visitors, conversion and API performance'],payments:['Payments','Monthly subscriptions, revenue and orders'],keys:['API keys','Issue, monitor and revoke keys'],users:['Buyers','Accounts, plans and access'],recovery:['Key recovery','Paid-but-no-key requests'],promos:['Promo codes','Discounts and usage'],referrals:['Referrals','Top referrers, fraud flags and reward revocation'],alerts:['Alerts','Operational alerts'],abuse:['Abuse & blocks','IPs, devices, key sharing and blocklist'],regions:['Region restrictions','Allow or block countries globally, per key or per buyer'],fraud:['Fraud watch','Abuse signals and rules'],requests:['Requests','Recent API traffic on this instance'],audit:['Audit log','Admin and system actions'],settings:['Export & status','Downloads and system checks']};
+const VIEWS=['overview','analytics','payments','keys','users','oauth','gifts','recovery','promos','referrals','alerts','abuse','regions','fraud','requests','audit','settings'];
+const TITLES={overview:['Overview','Revenue, usage, health and activity at a glance'],analytics:['Analytics','Visitors, conversion and API performance'],payments:['Payments','Monthly subscriptions, revenue and orders'],keys:['API keys','Issue, monitor and revoke keys'],users:['Buyers','Accounts, plans and access'],oauth:['Auth / OAuth','Google and GitHub login controls'],gifts:['Gift keys','Gift free keys with a set expiry'],recovery:['Key recovery','Paid-but-no-key requests'],promos:['Promo codes','Discounts and usage'],referrals:['Referrals','Top referrers, fraud flags and reward revocation'],alerts:['Alerts','Operational alerts'],abuse:['Abuse & blocks','IPs, devices, key sharing and blocklist'],regions:['Region restrictions','Allow or block countries globally, per key or per buyer'],fraud:['Fraud watch','Abuse signals and rules'],requests:['Requests','Recent API traffic on this instance'],audit:['Audit log','Admin and system actions'],settings:['Export & status','Downloads and system checks']};
 function showView(v){if(!VIEWS.includes(v))v='overview';
  document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('on',el.dataset.view===v));
  document.querySelectorAll('[data-nav]').forEach(el=>el.classList.toggle('on',el.dataset.nav===v));
@@ -629,15 +651,18 @@ async function loadAnalytics(){
 
 
 let allUsers=[];
-function renderUsers(){const q=$('userSearch').value.toLowerCase();
- $('users').innerHTML=allUsers.filter(x=>JSON.stringify(x).toLowerCase().includes(q)).map(x=>`<tr>
- <td>${esc(x.email)}${x.disabled?' <span class="pill revoked">disabled</span>':''}</td><td>${esc(x.phone)}</td><td>${esc(x.plan||'—')}</td>
+function providerBadges(x){const b=(x.providers||[]).map(pr=>'<span class="pill">'+esc(pr)+'</span>').join(' ');
+ return (b||'')+(x.hasPassword?' <span class="pill">password</span>':'')||'<span class="muted">—</span>'}
+function renderUsers(){const q=$('userSearch').value.toLowerCase(),pf=$('userProvider').value;
+ $('users').innerHTML=allUsers.filter(x=>JSON.stringify(x).toLowerCase().includes(q)&&(!pf||(pf==='password'?x.hasPassword:pf==='oauth-only'?!x.hasPassword&&(x.providers||[]).length:(x.providers||[]).includes(pf)))).map(x=>`<tr>
+ <td>${esc(x.email)}${x.disabled?' <span class="pill revoked">disabled</span>':''}</td><td>${providerBadges(x)}</td><td>${esc(x.phone)}</td><td>${esc(x.plan||'—')}</td>
  <td>${esc(x.keyStatus||'no key')}<br><span class="mono">${esc(x.maskedKey||'')}</span></td><td>${esc(String(x.expiresAt||'').slice(0,10))}</td>
  <td>${esc(x.lastIp||'—')}<br><span class="muted">${x.lastDevice?esc(x.lastDevice.device+' · '+x.lastDevice.browser+' · '+x.lastDevice.os):''}</span></td><td>${esc(String(x.createdAt).slice(0,10))}</td><td>${esc(String(x.lastLoginAt||'—').slice(0,16).replace('T',' '))}</td>
  <td><button class="ghost small" onclick="userAction('${x.disabled?'enable':'disable'}','${x.id}')">${x.disabled?'Enable':'Disable'}</button>
+ <button class="ghost small" onclick="giftFor('${esc(x.email)}')">🎁 Gift</button>
  <button class="ghost small" onclick="extendUser('${x.id}')">+30d</button>
  <button class="ghost small" onclick="resetUser('${x.id}')">Reset pw</button>
- <button class="ghost small" onclick="blockIt('user','${x.id}','${esc(x.email)}')">Block user</button>${x.lastIp?` <button class="ghost small" onclick="blockIt('ip','${esc(x.lastIp)}')">Block IP</button>`:''}${x.lastFp?` <button class="ghost small" onclick="blockIt('device','${esc(x.lastFp)}')">Block device</button>`:''}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">No buyers yet</td></tr>'}
+ <button class="ghost small" onclick="blockIt('user','${x.id}','${esc(x.email)}')">Block user</button>${x.lastIp?` <button class="ghost small" onclick="blockIt('ip','${esc(x.lastIp)}')">Block IP</button>`:''}${x.lastFp?` <button class="ghost small" onclick="blockIt('device','${esc(x.lastFp)}')">Block device</button>`:''}</td></tr>`).join('')||'<tr><td colspan="10" class="muted">No buyers match</td></tr>'}
 async function userAction(a,id){await api('/api/admin/users/'+a,{method:'POST',body:JSON.stringify({userId:id})});loadExtras()}
 async function extendUser(id){const d=await api('/api/admin/users/extend',{method:'POST',body:JSON.stringify({userId:id,days:30})});
  $('userMsg').textContent='Extended '+d.email+' by 30 days ('+d.extendedKeys+' key)';loadExtras()}
@@ -758,8 +783,44 @@ async function regionSave(){const scope=$('regionScope').value,mode=$('regionMod
 async function regionRemove(scope,target){if(!confirm('Remove this region restriction?'))return;
  try{await api('/api/admin/regions',{method:'POST',body:JSON.stringify({scope,target,mode:'off',countries:[]})});
   $('regionMsg').textContent='Restriction removed.';loadRegions()}catch(e){$('regionMsg').textContent=e.message}}
-async function loadExtras(){loadAbuse();loadReferrals();
- try{const u=await api('/api/admin/users');allUsers=u.users;renderUsers()}catch(e){}
+async function loadOAuth(){try{const d=await api('/api/admin/oauth');
+ $('oauthNote').textContent='Users: '+d.totals.users+' · Google '+d.totals.google+' · GitHub '+d.totals.github+' · both '+d.totals.both+' · password-only '+d.totals.passwordOnly+' · OAuth-only '+d.totals.oauthOnly+'. '+d.note;
+ $('oauthCards').innerHTML=['google','github'].map(pr=>{const v=d.providers[pr];return `<div class="chartcard"><h3 style="text-transform:capitalize">${pr} login</h3>
+ <p class="sub">${v.configured?(v.enabled?'<span class="pill">enabled</span>':'<span class="pill revoked">disabled</span>'):'<span class="pill revoked">not configured</span>'}</p>
+ <p class="muted">Users linked: <b>${v.users}</b><br>Logins 7d: <b>${v.logins7d}</b> · 30d: <b>${v.logins30d}</b> · signups 30d: <b>${v.signups30d}</b><br>Last login: ${esc(String(v.lastLoginAt||'—').slice(0,16).replace('T',' '))}</p>
+ <button class="${v.settingEnabled?'ghost':''} small" onclick="oauthToggle('${pr}',${v.settingEnabled?'false':'true'})">${v.settingEnabled?'Disable':'Enable'} ${pr}</button></div>`}).join('');
+ $('oauthRecent').innerHTML=d.recent.map(e=>`<tr><td>${esc(String(e.at).slice(5,16).replace('T',' '))}</td><td><span class="pill">${esc(e.provider)}</span></td><td>${e.action.startsWith('register')?'signup':'login'}</td><td>${esc(e.email)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">No OAuth sign-ins yet</td></tr>';
+}catch(e){$('oauthNote').textContent='OAuth unavailable: '+e.message}}
+async function oauthToggle(pr,enabled){if(!enabled&&!confirm('Disable '+pr+' login? Button hides and the route blocks. Existing sessions stay logged in.'))return;
+ try{await api('/api/admin/oauth',{method:'POST',body:JSON.stringify({provider:pr,enabled})});
+ $('oauthMsg').textContent=pr+' login '+(enabled?'enabled':'disabled')+'.';loadOAuth()}catch(e){$('oauthMsg').textContent=e.message}}
+function giftFor(email){location.hash='gifts';$('giftEmail').value=email;$('giftMsg').textContent='Gifting to '+email+' — set expiry or duration, then Gift key.'}
+async function loadGifts(){try{const d=await api('/api/admin/gifts');
+ $('bdgGifts').textContent=d.expiring7d||'';
+ $('giftSummary').textContent=d.count+' gift(s) · '+d.active+' active · '+d.expiring7d+' expiring within 7 days · revenue KES 0. '+d.note;
+ $('giftRows').innerHTML=d.gifts.map(g=>`<tr><td>${esc(g.email)}${g.isNewUser?' <span class="pill">new</span>':''}<br><span class="muted">${esc(g.mode)}</span></td>
+ <td class="mono">${esc(g.maskedKey)}</td><td>${esc(g.plan)}</td><td>${g.quotaPerDay?esc(g.quotaPerDay)+'/day':'unlimited'}</td>
+ <td>${esc(String(g.expiresAt).slice(0,16).replace('T',' '))}<br><span class="muted">${g.status==='active'?g.daysLeft+'d left':''}</span></td>
+ <td><span class="pill${g.status!=='active'?' revoked':''}">${esc(g.status)}</span></td>
+ <td>${g.emailed?'sent':esc(g.emailError||'not sent')}</td><td>${esc(g.note||'')}</td>
+ <td>${g.status==='active'?`<button class="ghost small" onclick="giftRevoke('${esc(g.id)}','${esc(g.email)}')">Revoke</button>`:''}</td></tr>`).join('')
+ ||'<tr><td colspan="9" class="muted">No gift keys yet</td></tr>';
+}catch(e){$('giftSummary').textContent='Gifts unavailable: '+e.message}}
+async function giftSend(){const email=$('giftEmail').value.trim();
+ const body={email,mode:$('giftMode').value,plan:$('giftPlan').value,note:$('giftNote').value.trim(),sendEmail:$('giftSendEmail').checked};
+ if($('giftQuota').value)body.quotaPerDay=+$('giftQuota').value;
+ if($('giftExpiry').value)body.expiresAt=new Date($('giftExpiry').value).toISOString();
+ else if($('giftHours').value)body.durationHours=+$('giftHours').value;
+ else if($('giftDays').value)body.durationDays=+$('giftDays').value;
+ else{$('giftMsg').textContent='Set an expiry date/time or a duration in hours/days.';return}
+ if(!confirm('Gift '+body.plan+' key to '+email+'?'))return;
+ try{const d=await api('/api/admin/gifts',{method:'POST',body:JSON.stringify(body)});
+ $('giftMsg').innerHTML=esc(d.message)+'<br>Key (shown once): <span class="mono">'+esc(d.apiKey)+'</span>';
+ loadGifts();loadExtras()}catch(e){$('giftMsg').textContent=e.message}}
+async function giftRevoke(id,email){if(!confirm('Revoke gift key for '+email+'? It stops working immediately.'))return;
+ try{await api('/api/admin/gifts/revoke',{method:'POST',body:JSON.stringify({id})});loadGifts()}catch(e){alert(e.message)}}
+async function loadExtras(){loadAbuse();loadReferrals();loadOAuth();loadGifts();
+ try{const u=await api('/api/admin/users');allUsers=u.users;renderUsers();$('giftUsers').innerHTML=allUsers.map(x=>'<option value="'+esc(x.email)+'">').join('')}catch(e){}
  try{const p=await api('/api/admin/promos');
   $('promos').innerHTML=p.promos.map(x=>`<tr><td class="mono">${esc(x.code)}</td><td>${x.type==='percent'?esc(x.value)+'%':'KES '+esc(x.value)} off</td>
   <td>${esc(x.uses||0)}${x.maxUses?' / '+esc(x.maxUses):''}</td><td>${esc(String(x.expiresAt||'—').slice(0,10))}</td>
@@ -787,7 +848,7 @@ $('promoBtn').onclick=async()=>{try{
   value:+$('promoValue').value,maxUses:$('promoMax').value?+$('promoMax').value:null,
   expiresAt:$('promoExpiry').value||null,plans:$('promoPlan').value?[$('promoPlan').value]:[]})});
  loadExtras()}catch(e){alert(e.message)}};
-$('userSearch').oninput=renderUsers;
+$('userSearch').oninput=renderUsers;$('userProvider').onchange=renderUsers;
 $('alertFilter').onchange=()=>{alertPage=1;loadAlerts()};
 $('alertType').onchange=()=>{alertPage=1;loadAlerts()};
 let alertSearchT;$('alertSearch').oninput=()=>{clearTimeout(alertSearchT);alertSearchT=setTimeout(()=>{alertPage=1;loadAlerts()},300)};

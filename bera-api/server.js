@@ -86,7 +86,7 @@ const PLANS={
 // Internal only — never listed on /pricing or /api/keys/plans, never for sale.
 const TEST_PLAN={id:'test',name:'Test key',price:0,days:365,quotaPerDay:50,unlimited:false,internal:true,label:'Test key · 50 requests/day per IP'};
 const ALL_PLANS={...PLANS,test:TEST_PLAN};
-function effectiveQuota(rec){const p=ALL_PLANS[rec&&rec.plan];return p?p.quotaPerDay:((rec&&rec.quotaPerDay)||0)}
+function effectiveQuota(rec){if(rec&&rec.quotaPerDay>0)return rec.quotaPerDay;const p=ALL_PLANS[rec&&rec.plan];return p?p.quotaPerDay:((rec&&rec.quotaPerDay)||0)}
 function isRealPaidOrder(o){return !!(o&&PLANS[o.plan]&&/^BERA-(STARTER|UNLIMITED)-/.test(String(o.ref||''))&&(o.payhero===true||o.paid===true||o.paidAt))}
 function orderKind(o){if(isRealPaidOrder(o))return 'paid';if(o&&(o.plan==='test'||/^TEST/.test(String(o.ref||''))))return 'test';return 'manual'}
 const KEY_ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -101,10 +101,10 @@ async function blobPutJson(p,obj){if(!blob)throw new Error('key storage not conn
 async function issueKey(plan,phone,ref,opts={}){
  for(let i=0;i<5;i++){const key=opts.key||newKey(),h=keyHash(key);
   if(await blobGetJson('keys/'+h+'.json')){if(opts.key)throw new Error('key already exists');continue}
-  const rec={key,plan,phone,ref,createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+ALL_PLANS[plan].days*864e5).toISOString(),quotaPerDay:ALL_PLANS[plan].quotaPerDay,...(plan==='test'?{label:'Test key'}:{}),...(opts.paid?{}:{manual:true})};
+  const rec={key,plan,phone,ref,createdAt:new Date().toISOString(),expiresAt:opts.expiresAt||new Date(Date.now()+ALL_PLANS[plan].days*864e5).toISOString(),quotaPerDay:opts.quotaPerDay!==undefined?opts.quotaPerDay:ALL_PLANS[plan].quotaPerDay,...(plan==='test'?{label:'Test key'}:{}),...(opts.paid?{}:{manual:true}),...(opts.extra||{})};
   await blobPutJson('keys/'+h+'.json',rec);
   if(opts.paid)await blobPutJson('orders/'+ref+'.json',{ref,plan,phone,key,paid:true,provider:opts.provider||'payhero',...(opts.provider==='daraja'?{daraja:true}:{payhero:true}),amount:PLANS[plan].price,paidAt:rec.createdAt});
-  else await blobPutJson('manual/'+ref+'.json',{ref,plan,phone,key,amount:0,kind:plan==='test'?'test':'manual',createdAt:rec.createdAt});
+  else await blobPutJson('manual/'+ref+'.json',{ref,plan,phone,key,amount:0,kind:opts.kind||(plan==='test'?'test':'manual'),createdAt:rec.createdAt,...(opts.extra&&opts.extra.gift?{gift:true,giftId:opts.extra.giftId,email:opts.extra.email,expiresAt:rec.expiresAt}:{})});
   return rec}
  throw new Error('could not issue key, retry')}
 // The site test key lives only in server env BERA_TEST_KEY; its record (hash-named
@@ -987,6 +987,16 @@ async function referralView(user){
 // https://api.beratech.loc.cc/auth/<provider>/callback,
 // https://bera-api.vercel.app/auth/<provider>/callback
 const OAUTH_HOSTS=['beratech.loc.cc','api.beratech.loc.cc','bera-api.vercel.app'];
+let oauthSettingsCache=null,oauthSettingsAt=0;
+async function loadOAuthSettings(force){
+ if(!force&&oauthSettingsCache&&Date.now()-oauthSettingsAt<15000)return oauthSettingsCache;
+ const saved=blob?await blobGetJson('admin/oauth-settings.json'):null;
+ oauthSettingsCache=saved&&typeof saved==='object'?{google:{enabled:!saved.google||saved.google.enabled!==false},github:{enabled:!saved.github||saved.github.enabled!==false},updatedAt:saved.updatedAt||null}
+  :(oauthSettingsCache||{google:{enabled:true},github:{enabled:true},updatedAt:null});
+ oauthSettingsAt=Date.now();return oauthSettingsCache}
+async function saveOAuthSettings(v){oauthSettingsCache=v;oauthSettingsAt=Date.now();
+ if(blob)await blobPutJson('admin/oauth-settings.json',v)}
+async function oauthEnabled(provider){return oauthConfigured(provider)&&(await loadOAuthSettings())[provider].enabled}
 function oauthConfigured(provider){
  if(provider==='google')return !!(process.env.GOOGLE_CLIENT_ID&&process.env.GOOGLE_CLIENT_SECRET);
  if(provider==='github')return !!(process.env.GITHUB_CLIENT_ID&&process.env.GITHUB_CLIENT_SECRET);
@@ -1069,7 +1079,7 @@ async function oauthLoginUser(req,provider,profile,refCode){
   try{await processReferralSignup(user,refCode,req)}catch(e){console.error('oauth referralSignup',e.message)}}
  user.oauth=user.oauth||{};
  user.oauth[provider]={id:profile.providerId,email,login:profile.login||undefined,
-  name:profile.name||undefined,avatar:profile.avatar||undefined,linkedAt:(user.oauth[provider]&&user.oauth[provider].linkedAt)||new Date().toISOString()};
+  name:profile.name||undefined,avatar:profile.avatar||undefined,linkedAt:(user.oauth[provider]&&user.oauth[provider].linkedAt)||new Date().toISOString(),lastLoginAt:new Date().toISOString()};
  if(!user.name&&profile.name)user.name=profile.name;
  user.lastLoginAt=new Date().toISOString();user.lastIp=ipOf(req);user.lastIpHash=ipHash(ipOf(req));
  user.lastDevice=uaInfo(req.headers['user-agent']);user.lastFp=deviceFp(req);
@@ -1079,14 +1089,16 @@ async function oauthLoginUser(req,provider,profile,refCode){
  return user}
 async function oauthRoute(req,res,u,p){
  const m=p.match(/^\/auth\/(google|github)(\/callback)?$/);
- if(p==='/api/account/oauth/status')
-  return json(res,200,{google:{configured:oauthConfigured('google'),loginUrl:'/auth/google'},
-   github:{configured:oauthConfigured('github'),loginUrl:'/auth/github'}});
+ if(p==='/api/account/oauth/status'){const st=await loadOAuthSettings();
+  return json(res,200,{google:{configured:oauthConfigured('google'),enabled:oauthConfigured('google')&&st.google.enabled,loginUrl:'/auth/google'},
+   github:{configured:oauthConfigured('github'),enabled:oauthConfigured('github')&&st.github.enabled,loginUrl:'/auth/github'}})}
  if(!m)return null;
  const provider=m[1],isCallback=!!m[2];
  if(req.method!=='GET')return json(res,405,{error:'GET only'});
  if(!oauthConfigured(provider))
   return oauthFail(res,provider,provider==='google'?'Google login is not set up yet — use email + password':'GitHub login is not set up yet — use email + password');
+ if(!(await loadOAuthSettings())[provider].enabled)
+  return oauthFail(res,provider,(provider==='google'?'Google':'GitHub')+' login is currently disabled — use email + password');
  if(!blob)return oauthFail(res,provider,'Account storage not connected — try again later');
  const redirectUri=oauthRedirectUri(req,provider);
  if(!isCallback){
@@ -1518,7 +1530,7 @@ async function adminRoute(req,res,u,p){
   for(const usr of users){const ks=await userKeys(usr);const k=ks.find(x=>!x.revoked)||ks[0];
    rows.push({id:usr.id,email:usr.email,phone:usr.phone,disabled:!!usr.disabled,createdAt:usr.createdAt,lastLoginAt:usr.lastLoginAt||null,
     plan:k?k.plan:null,keyStatus:k?(k.revoked?'revoked':k.suspended?'suspended':Date.parse(k.expiresAt)<=now?'expired':'active'):null,
-    expiresAt:k?k.expiresAt:null,maskedKey:k?maskKey(k.key):null,keyCount:ks.length,lastIp:usr.lastIp||null,lastDevice:usr.lastDevice||null,lastFp:usr.lastFp||null})}
+    expiresAt:k?k.expiresAt:null,maskedKey:k?maskKey(k.key):null,keyCount:ks.length,lastIp:usr.lastIp||null,lastDevice:usr.lastDevice||null,lastFp:usr.lastFp||null,providers:Object.keys(usr.oauth||{}),hasPassword:!!usr.passHash,providerDetails:Object.fromEntries(Object.entries(usr.oauth||{}).map(([pr,v])=>[pr,{login:v.login||null,name:v.name||null,linkedAt:v.linkedAt||null,lastLoginAt:v.lastLoginAt||null}]))})}
   return ajson(res,200,{count:rows.length,users:rows.sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))})}
  if(p.startsWith('/api/admin/users/')&&req.method==='POST'){
   const b=await readBody(req);const usr=await loadUser(b.userId||'');
@@ -1657,6 +1669,102 @@ async function adminRoute(req,res,u,p){
    types:[...new Set(all.map(x=>x.type))].sort(),
    webhookConfigured:!!process.env.BERA_ALERT_WEBHOOK_URL,
    note:'Alerts show in admin'+(process.env.BERA_ALERT_WEBHOOK_URL?' and POST to BERA_ALERT_WEBHOOK_URL.':'. No webhook/email/WhatsApp channel configured — set BERA_ALERT_WEBHOOK_URL for external alerts.')})}
+
+ if(p==='/api/admin/oauth'){
+  if(req.method==='POST'){
+   const b=await readBody(req),provider=['google','github'].includes(b.provider)?b.provider:null;
+   if(!provider||typeof b.enabled!=='boolean')return ajson(res,400,{error:'provider (google|github) and enabled (true|false) required'});
+   if(b.enabled&&!oauthConfigured(provider))return ajson(res,400,{error:provider+' OAuth is not configured in Vercel env yet — add client ID/secret first'});
+   const st=await loadOAuthSettings(true);st[provider]={enabled:b.enabled};st.updatedAt=new Date().toISOString();
+   await saveOAuthSettings(st);
+   audit('admin','oauth-toggle',provider+' login '+(b.enabled?'enabled':'disabled'));
+   return ajson(res,200,{provider,enabled:b.enabled,configured:oauthConfigured(provider),updatedAt:st.updatedAt})}
+  const st=await loadOAuthSettings(true),users=await listBlobJson('users/');
+  const auditRows=blob?await blobGetJson('admin/audit.json')||[]:[];
+  const prov=name=>{
+   const linked=users.filter(u=>u.oauth&&u.oauth[name]);
+   const events=auditRows.filter(e=>['login-'+name,'register-'+name].includes(e.action));
+   const last=[...linked.map(u=>u.oauth[name].lastLoginAt||u.oauth[name].linkedAt),...events.map(e=>e.at)].filter(Boolean).sort().pop()||null;
+   return{configured:oauthConfigured(name),enabled:oauthConfigured(name)&&st[name].enabled,settingEnabled:st[name].enabled,
+    users:linked.length,logins7d:events.filter(e=>Date.now()-Date.parse(e.at)<7*864e5).length,
+    logins30d:events.filter(e=>Date.now()-Date.parse(e.at)<30*864e5).length,
+    signups30d:events.filter(e=>e.action==='register-'+name&&Date.now()-Date.parse(e.at)<30*864e5).length,lastLoginAt:last}};
+  const recent=auditRows.filter(e=>/^(login|register)-(google|github)$/.test(e.action)).slice(0,30)
+   .map(e=>({at:e.at,email:e.actor,action:e.action,provider:e.action.split('-')[1],detail:e.detail}));
+  return ajson(res,200,{providers:{google:prov('google'),github:prov('github')},updatedAt:st.updatedAt,
+   totals:{users:users.length,google:users.filter(u=>u.oauth&&u.oauth.google).length,
+    github:users.filter(u=>u.oauth&&u.oauth.github).length,
+    both:users.filter(u=>u.oauth&&u.oauth.google&&u.oauth.github).length,
+    passwordOnly:users.filter(u=>u.passHash&&!(u.oauth&&(u.oauth.google||u.oauth.github))).length,
+    oauthOnly:users.filter(u=>!u.passHash&&u.oauth&&(u.oauth.google||u.oauth.github)).length},
+   recent,note:'Client secrets stay in Vercel env and are never shown here. Disabling hides the button and blocks the login route.'})}
+ if(p==='/api/admin/gifts/revoke'&&req.method==='POST'){
+  const b=await readBody(req),gift=await blobGetJson('gifts/'+String(b.id||'')+'.json');
+  if(!gift)return ajson(res,404,{error:'gift not found'});
+  const rec=await blobGetJson('keys/'+gift.keyHash+'.json');
+  if(rec){rec.revoked=true;rec.revokedAt=new Date().toISOString();await blobPutJson('keys/'+gift.keyHash+'.json',rec);keyCache.delete(rec.key)}
+  gift.status='revoked';gift.revokedAt=new Date().toISOString();
+  await blobPutJson('gifts/'+gift.id+'.json',gift);
+  audit('admin','gift-revoke','gift '+gift.maskedKey+' for '+gift.email+' revoked');
+  return ajson(res,200,{id:gift.id,status:'revoked',maskedKey:gift.maskedKey,email:gift.email})}
+ if(p==='/api/admin/gifts'){
+  if(req.method==='POST'){
+   const b=await readBody(req);
+   const email=String(b.email||'').trim().toLowerCase();
+   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return ajson(res,400,{error:'valid recipient email required'});
+   const plan=['starter','unlimited'].includes(b.plan)?b.plan:null;
+   if(!plan)return ajson(res,400,{error:'plan must be starter or unlimited'});
+   const quota=b.quotaPerDay===undefined||b.quotaPerDay===null||b.quotaPerDay===''?0:Math.floor(+b.quotaPerDay);
+   if(!(quota>=0&&quota<=1000000))return ajson(res,400,{error:'quotaPerDay must be 0 (unlimited) to 1000000'});
+   let expiresAt=null;
+   if(b.expiresAt){const t=Date.parse(b.expiresAt);if(!t)return ajson(res,400,{error:'invalid expiry date/time'});expiresAt=new Date(t)}
+   else{const hours=b.durationHours!==undefined&&b.durationHours!==''?+b.durationHours:(+b.durationDays||0)*24;
+    if(!(hours>0))return ajson(res,400,{error:'set an expiry date/time or a duration in hours/days'});
+    expiresAt=new Date(Date.now()+hours*3600e3)}
+   if(expiresAt.getTime()<=Date.now()+60000)return ajson(res,400,{error:'expiry must be in the future'});
+   if(expiresAt.getTime()>Date.now()+5*365*864e5)return ajson(res,400,{error:'expiry max 5 years'});
+   const note=String(b.note||'').trim().slice(0,300),mode=b.mode==='extend'?'extend':'issue';
+   let user=b.userId?await loadUser(b.userId):await loadUser(userIdFor(email)),isNewUser=false;
+   if(!user){isNewUser=true;user={id:userIdFor(email),email,phone:normPhone(b.phone)||'',passHash:null,
+     createdAt:new Date().toISOString(),lastLoginAt:null,disabled:false,keyHashes:[],oauth:{},
+     credits:0,creditsEarned:0,freeDaysEarned:0,referralCount:0,rewardsHistory:[]};
+    await ensureReferralCode(user);await saveUser(user)}
+   if(user.disabled)return ajson(res,400,{error:'that buyer account is disabled — enable it first'});
+   const giftId='gift-'+Date.now().toString(36)+bcrypto.randomBytes(3).toString('hex');
+   let rec=null;
+   if(mode==='extend'){
+    const ks=await userKeys(user);rec=ks.filter(k=>!k.revoked).sort((a,c)=>Date.parse(c.expiresAt)-Date.parse(a.expiresAt))[0]||null;
+    if(!rec)return ajson(res,400,{error:'no existing key to extend — use Issue new gift key'});
+    rec.plan=plan;rec.quotaPerDay=quota;rec.expiresAt=expiresAt.toISOString();
+    rec.gift=true;rec.giftId=giftId;rec.giftNote=note||undefined;rec.email=email;rec.userId=user.id;rec.manual=true;
+    await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+    await blobPutJson('manual/GIFT-'+giftId+'.json',{ref:'GIFT-'+giftId,plan,phone:user.phone||'',key:rec.key,amount:0,kind:'gift',gift:true,giftId,email,expiresAt:rec.expiresAt,createdAt:new Date().toISOString()});
+   }else{
+    rec=await issueKey(plan,user.phone||'', 'GIFT-'+giftId,{kind:'gift',expiresAt:expiresAt.toISOString(),quotaPerDay:quota,
+     extra:{gift:true,giftId,giftNote:note||undefined,email,userId:user.id}});
+    rec.userId=user.id;await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+    user.keyHashes=[...new Set([...(user.keyHashes||[]),keyHash(rec.key)])];await saveUser(user)}
+   const gift={id:giftId,email,userId:user.id,isNewUser,mode,plan,quotaPerDay:quota,note,
+    maskedKey:maskKey(rec.key),keyHash:keyHash(rec.key),expiresAt:expiresAt.toISOString(),
+    status:'active',amountKES:0,createdAt:new Date().toISOString(),emailed:false,emailError:null};
+   if(b.sendEmail!==false){
+    if(!emailConfigured())gift.emailError='Gmail email not configured in Vercel env';
+    else try{await sendEmail(email,'Your Bera API gift key 🎁',
+      'Hello,\n\nYou have been gifted a Bera API key.\n\nAPI key: '+rec.key+'\nPlan: '+(plan==='starter'?'Starter':'Unlimited')+
+      '\nRequests: '+(quota?quota+' per day':'unlimited')+'\nExpires: '+expiresAt.toISOString().replace('T',' ').slice(0,16)+' UTC'+
+      (note?'\nNote: '+note:'')+'\n\nUse it in the x-api-key header. Docs: https://beratech.loc.cc\nAccount: https://beratech.loc.cc/account\n\nBera API — beratech.loc.cc');
+     gift.emailed=true}catch(e){gift.emailError=e.message.slice(0,160)}}
+   await blobPutJson('gifts/'+giftId+'.json',gift);
+   audit('admin','gift-key','gift '+gift.maskedKey+' '+plan+' for '+email+' expires '+gift.expiresAt.slice(0,16)+' mode='+mode+' emailed='+gift.emailed+' KES 0');
+   return ajson(res,200,{gift:{...gift,keyHash:undefined},apiKey:rec.key,
+    message:'Gift key '+(mode==='extend'?'extended':'issued')+' for '+email+', expires '+gift.expiresAt+(gift.emailed?'. Email sent.':'. Email NOT sent: '+(gift.emailError||'disabled'))})}
+  const gifts=(await listBlobJson('gifts/')).map(g=>({...g,keyHash:undefined,
+    status:g.status==='revoked'?'revoked':Date.parse(g.expiresAt)<=Date.now()?'expired':'active',
+    daysLeft:Math.max(0,Math.ceil((Date.parse(g.expiresAt)-Date.now())/864e5))}))
+   .sort((a,b)=>Date.parse(a.expiresAt)-Date.parse(b.expiresAt));
+  return ajson(res,200,{count:gifts.length,active:gifts.filter(g=>g.status==='active').length,
+   expiring7d:gifts.filter(g=>g.status==='active'&&Date.parse(g.expiresAt)-Date.now()<7*864e5).length,
+   revenueKES:0,gifts,note:'Gift keys are KES 0 revenue. Full key is emailed to the recipient and shown once here; lists show it masked.'})}
  if(p==='/api/admin/regions'){
   if(req.method==='POST'){
    const b=await readBody(req);const scope=['global','key','user'].includes(b.scope)?b.scope:null;

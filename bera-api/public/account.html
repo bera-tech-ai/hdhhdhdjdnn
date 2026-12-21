@@ -327,8 +327,8 @@ fetch('/api/account/oauth/status').then(r=>r.json()).then(d=>{
  const q=new URLSearchParams();if(nextUrl)q.set('next',nextUrl);if(refCode)q.set('ref',refCode);
  const qs=q.toString()?'?'+q.toString():'';
  let any=false;
- if(d.google&&d.google.configured){$('googleBtn').href='/auth/google'+qs;any=true}else $('googleBtn').style.display='none';
- if(d.github&&d.github.configured){$('githubBtn').href='/auth/github'+qs;any=true}else $('githubBtn').style.display='none';
+ if(d.google&&d.google.enabled){$('googleBtn').href='/auth/google'+qs;any=true}else $('googleBtn').style.display='none';
+ if(d.github&&d.github.enabled){$('githubBtn').href='/auth/github'+qs;any=true}else $('githubBtn').style.display='none';
  if(any){$('oauthBox').style.display='grid';$('orDiv').style.display='flex'}
 }).catch(()=>{});
 function showAuth(){
