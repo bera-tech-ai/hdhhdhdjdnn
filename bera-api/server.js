@@ -97,7 +97,9 @@ function keyHash(k){return bcrypto.createHash('sha256').update(String(k).trim().
 function blobEncKey(){const sec=process.env.BERA_DATA_KEY||process.env.BLOB_READ_WRITE_TOKEN||'';return sec?bcrypto.createHash('sha256').update('bera-data:'+sec).digest():null}
 function encField(v){const k=blobEncKey();if(!k||typeof v!=='string'||!v)return v;const iv=bcrypto.randomBytes(12),c=bcrypto.createCipheriv('aes-256-gcm',k,iv);const ct=Buffer.concat([c.update(v,'utf8'),c.final()]);return 'enc:v1:'+iv.toString('base64')+':'+c.getAuthTag().toString('base64')+':'+ct.toString('base64')}
 function decField(v){if(typeof v!=='string'||!v.startsWith('enc:v1:'))return v;const k=blobEncKey();if(!k)return v;try{const[, ,iv,tag,ct]=v.split(':');const d=bcrypto.createDecipheriv('aes-256-gcm',k,Buffer.from(iv,'base64'));d.setAuthTag(Buffer.from(tag,'base64'));return Buffer.concat([d.update(Buffer.from(ct,'base64')),d.final()]).toString('utf8')}catch(e){return v}}
-async function blobGetJson(p){if(!blob)return null;try{const r=await blob.get(p,{access:'private',useCache:false,token:blobToken()});if(!r||!r.stream)return null;const t=await new Response(r.stream).text();const o=JSON.parse(t);if(o&&typeof o==='object'&&o.key)o.key=decField(o.key);return o}catch(e){console.error('blobGet',p,e.message);return null}}
+async function blobGetJson(p){if(!blob)return null;try{let t=null;try{const r=await blob.get(p,{access:'private',useCache:false,token:blobToken()});if(r&&r.stream)t=await new Response(r.stream).text()}catch(e){console.error('blobGet',p,e.message)}
+ if(t===null){const l=await blob.list({prefix:p,limit:10,token:blobToken()});const b=(l.blobs||[]).find(x=>x.pathname===p);if(!b)return null;const r=await fetch(b.downloadUrl||b.url,{headers:{authorization:'Bearer '+blobToken()}});if(!r.ok)throw new Error('blob fetch '+r.status);t=await r.text()}
+ const o=JSON.parse(t);if(o&&typeof o==='object'&&o.key)o.key=decField(o.key);return o}catch(e){console.error('blobGetFallback',p,e.message);return null}}
 async function blobPutJson(p,obj){if(!blob)throw new Error('key storage not connected');let out=obj;if(obj&&typeof obj==='object'&&!Array.isArray(obj)&&obj.key&&/^(keys|orders|manual)\//.test(p))out={...obj,key:encField(obj.key)};await blob.put(p,JSON.stringify(out),{access:'private',contentType:'application/json',addRandomSuffix:false,allowOverwrite:true,token:blobToken()})}
 async function issueKey(plan,phone,ref,opts={}){
  for(let i=0;i<5;i++){const key=opts.key||newKey(),h=keyHash(key);
@@ -1335,7 +1337,7 @@ async function statusRoute(req,res){
  if(statusCache&&Date.now()-statusCacheAt<60000)return json(res,200,statusCache);
  const checks={};
  checks.api={ok:true};
- let blobOk=false;try{if(blob){const l=await blob.list({prefix:'keys/',limit:1,token:blobToken()});if(l.blobs[0]){const g=await blob.get(l.blobs[0].pathname,{access:'private',useCache:false,token:blobToken()});if(!g||!g.stream)throw new Error('blob get empty')}blobOk=true}}catch(e){console.error('blobStatus',e.message)}
+ let blobOk=false;try{if(blob){const l=await blob.list({prefix:'keys/',limit:1,token:blobToken()});if(l.blobs[0]){const g=await blobGetJson(l.blobs[0].pathname);if(!g)throw new Error('blob get empty')}blobOk=true}}catch(e){console.error('blobStatus',e.message)}
  checks.blob={ok:blobOk};
  checks.payments={provider:paymentProvider(),configured:paymentsConfigured(),daraja:{configured:darajaConfigured()},payhero:{configured:payheroConfigured()},note:darajaConfigured()?'Daraja direct configured':(payheroConfigured()?'PayHero fallback configured; Daraja env not filled yet':'not configured — buy returns 503, no fake success')};
  checks.daraja={configured:darajaConfigured()};checks.payhero={configured:payheroConfigured()};
