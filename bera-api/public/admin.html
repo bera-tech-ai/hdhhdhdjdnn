@@ -154,6 +154,56 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 }
 @media(max-width:540px){.cards{grid-template-columns:1fr}}
 .acct-mini{display:none}@media(max-width:640px){.acct-full{display:none}.acct-mini{display:inline}}
+</style>
+<style id="admin-shell">
+.adminlayout{display:grid;grid-template-columns:228px minmax(0,1fr);gap:22px;align-items:start}#views{min-width:0}input,select{max-width:100%}#anaStats{grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr))}
+.sidenav{position:sticky;top:84px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px;display:grid;gap:2px}
+.sidenav .lbl{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);padding:10px 10px 5px}
+.sidenav a{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:9px;color:var(--muted);text-decoration:none;font-size:14.5px;font-weight:550}
+.sidenav a:hover{background:#101c38;color:#fff}.sidenav a.on{background:var(--red);color:#fff}
+.sidenav .bdg{background:#16264a;color:#cfd8ee;border-radius:99px;font-size:11px;padding:1px 7px}
+.sidenav a.on .bdg{background:rgba(255,255,255,.22);color:#fff}
+[data-view]:not(.on){display:none!important}[data-view].on{animation:fade .18s ease}
+@keyframes fade{from{opacity:0;transform:translateY(3px)}to{opacity:1}}
+.viewhead{display:flex;justify-content:space-between;align-items:end;gap:14px;flex-wrap:wrap;margin:4px 0 16px}
+.viewhead h1{font-size:30px;margin:0}.viewhead p{color:var(--muted);margin:5px 0 0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(170px,100%),1fr));gap:14px}.kpi{min-width:0}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+.kpi .l{color:var(--dim);font-size:12.5px;text-transform:uppercase;letter-spacing:.06em}
+.kpi .n{font-size:30px;font-weight:800;letter-spacing:-.02em;margin:6px 0 2px}
+.delta{font-size:13px;font-weight:650}.up{color:var(--green)}.down{color:#ff7b72}.flat{color:var(--dim)}
+.chartgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:16px}.chartcard{min-width:0}
+.chartcard{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;margin:14px 0}
+.chartgrid .chartcard{margin:0}
+.chartcard h3{margin:0 0 4px;font-size:16px}.chartcard .sub{color:var(--dim);font-size:13px;margin:0 0 14px}
+.chartempty{border:1px dashed var(--line2);border-radius:12px;padding:34px 16px;text-align:center;color:var(--dim);font-size:14px}
+svg.chart{width:100%;height:auto;display:block}
+.hbar{display:grid;gap:10px}.hbar .r{display:grid;grid-template-columns:minmax(90px,1fr) 2fr auto;gap:10px;align-items:center;font-size:13.5px}
+.hbar .track{height:9px;background:#101c38;border-radius:99px;overflow:hidden}.hbar .fill{height:100%;background:var(--red);border-radius:99px}
+.hbar .fill.g{background:var(--green)}.hbar .fill.b{background:#4f7cff}
+.feed{display:grid;gap:0}.feed .it{display:flex;gap:12px;padding:11px 0;border-bottom:1px solid #16203a;font-size:14px}
+.feed .dot{width:9px;height:9px;border-radius:50%;background:var(--red);margin-top:6px;flex:none}
+.feed .dot.g{background:var(--green)}.feed .dot.b{background:#4f7cff}
+.feed time{color:var(--dim);font-size:12.5px;white-space:nowrap}
+.health{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));gap:12px}
+.health .h{background:var(--panel2);border:1px solid var(--line);border-radius:13px;padding:15px}
+.funnel{display:grid;gap:10px}.funnel .step{background:#101c38;border:1px solid var(--line2);border-radius:12px;padding:13px 16px;display:flex;justify-content:space-between;align-items:center}
+.funnel .step b{font-size:20px}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:10px;overflow:hidden}
+.seg button{background:transparent;border:0;color:var(--muted);padding:8px 14px;border-radius:0}
+.seg button.on{background:var(--red);color:#fff}
+.qa{display:flex;gap:10px;flex-wrap:wrap}
+.bottomnav{display:none}
+@media(max-width:860px){header.adminbar{padding:10px 14px}header.adminbar .row a{display:none}
+ .adminlayout{grid-template-columns:minmax(0,1fr)}
+ .sidenav{display:none}
+ .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(7,13,29,.97);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom));overflow-x:auto}
+ .bottomnav a{flex:1 0 auto;text-align:center;color:var(--muted);text-decoration:none;font-size:11.5px;font-weight:600;padding:8px 9px;border-radius:9px;white-space:nowrap}
+ .bottomnav a.on{background:var(--red);color:#fff}
+ main.adminmain{padding-bottom:96px}
+ .viewhead h1{font-size:25px}
+ .hbar .r{grid-template-columns:84px 1fr auto}
+}
 </style></head><body>
 <header class="adminbar"><span class="wordmark"><span class="mark">B<i>▶</i></span>Bera API <span style="color:var(--dim);font-weight:600">Admin</span></span><div class="row"><a href="/">Docs</a><a href="/pricing">Pricing</a><button class="ghost small" id="logout" style="display:none">Log out</button></div></header>
 <main class="adminmain">
@@ -163,29 +213,80 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <p id="loginMsg" class="err"></p>
 <p class="muted" style="font-size:13px">Password is the <span class="mono">BERA_ADMIN_PASSWORD</span> set in Vercel env for project bera-api.</p>
 </section>
-<div id="dash" style="display:none"><p class="muted">Movie API is <b>key-only</b>: every /api/movies/* request needs a valid active key (Starter KES 200/mo, Unlimited KES 1000/year, both unlimited; internal Test key 50/day per IP for the test screens, revocable below). No free/no-key plan for sale. Revenue counts only real paid orders — manual/test keys are KES 0.</p>
-<section class="card"><div class="row" style="justify-content:space-between"><h2>Overview</h2><button class="ghost small" onclick="loadAll()">Refresh</button></div>
-<div class="grid" id="stats"></div><p class="muted" id="note"></p></section>
-<section class="card"><h2>Requests — last 14 days</h2><canvas id="chart" width="1000" height="360"></canvas><p class="muted" id="cats"></p></section>
-<section class="card"><h2>Issue a key</h2><div class="row">
+<div id="dash" style="display:none"><div class="adminlayout">
+<nav class="sidenav" id="sidenav" aria-label="Admin sections">
+<div class="lbl">Operate</div>
+<a href="#overview" data-nav="overview">Overview</a>
+<a href="#analytics" data-nav="analytics">Analytics</a>
+<a href="#payments" data-nav="payments">Payments</a>
+<div class="lbl">Customers</div>
+<a href="#keys" data-nav="keys">API keys <span class="bdg" id="bdgKeys"></span></a>
+<a href="#users" data-nav="users">Buyers</a>
+<a href="#recovery" data-nav="recovery">Recovery <span class="bdg" id="bdgRecovery"></span></a>
+<div class="lbl">Grow</div>
+<a href="#promos" data-nav="promos">Promo codes</a>
+<div class="lbl">Monitor</div>
+<a href="#alerts" data-nav="alerts">Alerts <span class="bdg" id="bdgAlerts"></span></a>
+<a href="#abuse" data-nav="abuse">Abuse &amp; blocks</a>
+<a href="#fraud" data-nav="fraud">Fraud watch</a>
+<a href="#requests" data-nav="requests">Requests</a>
+<a href="#audit" data-nav="audit">Audit log</a>
+<div class="lbl">System</div>
+<a href="#settings" data-nav="settings">Export &amp; status</a>
+<a href="/">← Back to site</a>
+</nav>
+<div id="views">
+<p class="muted" data-view="overview">Movie API is <b>key-only</b>: every /api/movies/* request needs a valid active key (Starter KES 200/mo, Unlimited KES 1000/year, both unlimited; internal Test key 50/day per IP for the test screens, revocable below). No free/no-key plan for sale. Revenue counts only real paid orders — manual/test keys are KES 0.</p>
+<section class="card" data-view="overview"><div class="row" style="justify-content:space-between"><h2>Overview</h2><button class="ghost small" onclick="loadAll()">Refresh</button></div>
+<div class="kpis" id="kpis"></div><p class="muted" id="note"></p>
+<div class="row" style="justify-content:space-between;margin-top:16px"><h3 style="margin:0">Quick actions</h3>
+<div class="seg" id="rangeSeg"><button data-range="7">7d</button><button data-range="30" class="on">30d</button><button data-range="90">90d</button></div></div>
+<div class="qa" style="margin-top:12px"><a href="#keys"><button class="ghost small">Issue a key</button></a>
+<a href="#promos"><button class="ghost small">Create promo</button></a>
+<a href="/api/admin/export?type=payments"><button class="ghost small">Export payments CSV</button></a>
+<a href="/status"><button class="ghost small">Public status</button></a></div></section>
+<section class="card" data-view="overview"><h2>System health</h2><div class="health" id="health"><p class="muted">Checking…</p></div></section>
+<section class="card" data-view="overview"><h2>Recent activity</h2><div class="feed" id="activity"><p class="muted">Loading activity…</p></div></section>
+<div class="chartgrid" data-view="overview" style="margin-top:16px">
+<div class="chartcard"><h3>API requests</h3><p class="sub">Last 14 days, real counted requests</p><div id="chart"></div><p class="muted" id="cats"></p></div>
+<div class="chartcard"><h3>Revenue</h3><p class="sub">Paid orders only, last 30 days (KES)</p><div id="revChart"></div></div>
+<div class="chartcard"><h3>Visitors</h3><p class="sub">Last 30 days, tracked visits</p><div id="visChart"></div></div>
+<div class="chartcard"><h3>Movie usage today</h3><p class="sub">Searches, streams and downloads</p><div id="movieChart"></div></div>
+</div>
+<section class="card" data-view="keys"><h2>Issue a key</h2><div class="row">
 <select id="plan"><option value="starter">Starter — KES 200/mo, unlimited requests</option><option value="unlimited">Unlimited — KES 1000/year, unlimited requests</option><option value="test">Test key — 50 requests/day per IP (internal, not for sale)</option></select>
 <input id="phone" placeholder="Phone (optional)"><button id="issueBtn">Issue key</button></div>
 <p id="issueMsg"></p></section>
-<section class="card"><div class="row" style="justify-content:space-between"><h2>API keys</h2><input id="keySearch" placeholder="Search key / phone / plan"></div>
-<div class="scroll"><table><thead><tr><th>Key</th><th>Plan</th><th>Status</th><th>Phone</th><th>Used today</th><th>IPs</th><th>Expires</th><th></th></tr></thead><tbody id="keys"></tbody></table></div></section>
-<section class="card"><h2>Payments</h2><p id="paySummary" class="muted"></p>
+<section class="card" data-view="keys"><div class="row" style="justify-content:space-between"><h2>API keys</h2><input id="keySearch" placeholder="Search key / phone / plan"></div>
+<div class="chartcard" style="margin:0 0 16px"><h3>Key usage leaders today</h3><p class="sub">Most active keys, real counted requests</p><div id="keyLeaders"></div></div>
+<div class="row" style="margin-bottom:10px"><label class="muted">Sort</label><select id="keySort"><option value="new">Newest</option><option value="used">Most used today</option><option value="expiry">Expiry soonest</option></select></div>
+<div class="scroll"><table><thead><tr><th>Key</th><th>Plan</th><th>Status</th><th>Phone</th><th>Used today</th><th>IPs / devices</th><th>Last IP</th><th>Expires</th><th></th></tr></thead><tbody id="keys"></tbody></table></div></section>
+<section class="card" data-view="payments"><div class="row" style="justify-content:space-between"><h2>Monthly subscriptions</h2><span class="muted" id="monthLabel"></span></div>
+<div class="kpis" id="monthKpis"></div>
+<div class="chartgrid" style="margin-top:16px">
+<div class="chartcard"><h3>Monthly revenue</h3><p class="sub">Last 12 months, paid orders only (KES)</p><div id="monthChart"></div></div>
+<div class="chartcard"><h3>Payment providers</h3><p class="sub">Paid orders by provider</p><div id="providerChart"></div></div>
+<div class="chartcard"><h3>Expiring soon</h3><p class="sub">Active keys by expiry window</p><div id="expiryChart"></div></div>
+</div></section>
+<section class="card" data-view="payments"><div class="row" style="justify-content:space-between"><h2>Payments</h2><input id="paySearch" placeholder="Search ref / phone / plan"></div><p id="paySummary" class="muted"></p>
 <div class="scroll"><table><thead><tr><th>Reference</th><th>Plan</th><th>Amount</th><th>Phone</th><th>Status</th><th>Key</th><th>Date</th></tr></thead><tbody id="payments"></tbody></table></div></section>
-<section class="card"><h2>Visitors &amp; analytics</h2><p class="muted" id="anaNote"></p>
+<section class="card" data-view="analytics"><h2>Visitors &amp; analytics</h2><p class="muted" id="anaNote"></p>
 <div class="grid" id="anaStats"></div>
-<h3 style="margin:18px 0 6px">Visitors — last 30 days</h3><canvas id="anaChart" width="1000" height="300"></canvas>
+<h3 style="margin:18px 0 6px">Visitors &amp; page views — last 30 days</h3><div id="anaChart"></div>
+<div class="chartgrid" style="margin-top:16px">
+<div class="chartcard"><h3>Conversion funnel</h3><p class="sub">Visitors → pricing → buy → paid (30 days)</p><div class="funnel" id="funnel"></div></div>
+<div class="chartcard"><h3>API by category today</h3><p class="sub">Real counted requests</p><div id="catChart"></div></div>
+<div class="chartcard"><h3>Responses today</h3><p class="sub">Status codes and errors</p><div id="statusChart"></div></div>
+<div class="chartcard"><h3>Latency today</h3><p class="sub">Average and p95, milliseconds</p><div id="latChart"></div></div>
+</div>
 <div class="grid" id="anaTops" style="margin-top:14px"></div>
 <h3 style="margin:18px 0 6px">API today</h3><p class="muted" id="anaApi"></p>
 <h3 style="margin:18px 0 6px">Recent visits</h3>
 <div class="scroll"><table><thead><tr><th>Time</th><th>Page</th><th>Country</th><th>Device</th><th>Browser</th><th>Referrer</th><th>Visitor</th></tr></thead><tbody id="anaRecent"></tbody></table></div></section>
-<section class="card"><h2>Buyers</h2><div class="row"><input id="userSearch" placeholder="Search email / phone / plan" style="flex:1"></div>
-<div class="scroll"><table><thead><tr><th>Email</th><th>Phone</th><th>Plan</th><th>Key</th><th>Expiry</th><th>Joined</th><th>Last login</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+<section class="card" data-view="users"><h2>Buyers</h2><div class="row"><input id="userSearch" placeholder="Search email / phone / plan" style="flex:1"></div>
+<div class="scroll"><table><thead><tr><th>Email</th><th>Phone</th><th>Plan</th><th>Key</th><th>Expiry</th><th>Last IP / device</th><th>Joined</th><th>Last login</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
 <p class="muted" id="userMsg"></p></section>
-<section class="card"><h2>Promo codes</h2>
+<section class="card" data-view="promos"><h2>Promo codes</h2>
 <div class="row"><input id="promoCode" placeholder="CODE" style="text-transform:uppercase">
 <select id="promoType"><option value="percent">% off</option><option value="amount">KES off</option></select>
 <input id="promoValue" inputmode="numeric" placeholder="Value" style="width:90px">
@@ -194,51 +295,110 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <select id="promoPlan"><option value="">Both plans</option><option value="starter">Starter</option><option value="unlimited">Unlimited</option></select>
 <button id="promoBtn">Create promo</button></div>
 <div class="scroll"><table><thead><tr><th>Code</th><th>Discount</th><th>Uses</th><th>Expiry</th><th>Plans</th><th>Status</th><th></th></tr></thead><tbody id="promos"></tbody></table></div></section>
-<section class="card"><h2>Key recovery requests</h2><p class="muted">Paid-but-no-key requests from pasted M-Pesa messages. Approve only after confirming the receipt in M-Pesa/Daraja. Approving issues/extends the buyer's key; the receipt cannot be claimed again.</p>
+<section class="card" data-view="recovery"><h2>Key recovery requests</h2><p class="muted">Paid-but-no-key requests from pasted M-Pesa messages. Approve only after confirming the receipt in M-Pesa/Daraja. Approving issues/extends the buyer's key; the receipt cannot be claimed again.</p>
 <div class="scroll"><table><thead><tr><th>When</th><th>Buyer</th><th>M-Pesa code</th><th>Amount</th><th>Payee / date</th><th>Status</th><th></th></tr></thead><tbody id="recovery"></tbody></table></div>
 <p class="muted" id="recoveryMsg"></p></section>
-<section class="card"><h2>Alerts</h2><p class="muted" id="alertNote"></p><ul class="muted" id="alerts"></ul></section>
-<section class="card"><h2>Audit log</h2><div class="scroll"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Detail</th></tr></thead><tbody id="audit"></tbody></table></div></section>
-<section class="card"><h2>Export CSV</h2><p class="muted">Admin-only. Keys are masked; no passwords or password hashes.</p>
+<section class="card" data-view="alerts"><h2>Alerts</h2><p class="muted" id="alertNote"></p><ul class="muted" id="alerts"></ul></section>
+<section class="card" data-view="audit"><h2>Audit log</h2><div class="scroll"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Detail</th></tr></thead><tbody id="audit"></tbody></table></div></section>
+<section class="card" data-view="settings"><h2>System status</h2><div class="health" id="health2"></div>
+<p class="muted">Payments provider and configuration are shown from live checks. Secrets are never shown here.</p></section>
+<section class="card" data-view="settings"><h2>Export CSV</h2><p class="muted">Admin-only. Keys are masked; no passwords or password hashes.</p>
 <div class="row"><a href="/api/admin/export?type=keys"><button class="ghost">Keys CSV</button></a>
 <a href="/api/admin/export?type=users"><button class="ghost">Users CSV</button></a>
 <a href="/api/admin/export?type=payments"><button class="ghost">Payments CSV</button></a>
 <a href="/api/admin/export?type=visitors"><button class="ghost">Visitors CSV</button></a></div></section>
-<section class="card"><h2>Fraud watch</h2><ul class="muted" id="rules"></ul>
+<section class="card" data-view="abuse"><h2>Blocklist</h2><p class="muted" id="abuseNote">Loading…</p>
+<div class="scroll"><table><thead><tr><th>Type</th><th>Value</th><th>Reason</th><th>Expires</th><th>Status</th><th></th></tr></thead><tbody id="blocklist"></tbody></table></div></section>
+<section class="card" data-view="abuse"><h2>Key sharing signals</h2><p class="muted">Many distinct IPs/devices on one key can mean sharing. IPs shown only here in admin.</p>
+<div class="scroll"><table><thead><tr><th>Key</th><th>Requests</th><th>IPs</th><th>Devices</th><th>Last IP</th><th>Last seen</th><th>Block</th></tr></thead><tbody id="keySignals"></tbody></table></div></section>
+<section class="card" data-view="abuse"><h2>Top IPs today</h2>
+<div class="scroll"><table><thead><tr><th>IP</th><th>Requests</th><th>Device</th><th>Browser / OS</th><th>Last seen</th><th>Block</th></tr></thead><tbody id="ipSignals"></tbody></table></div></section>
+<section class="card" data-view="fraud"><h2>Fraud watch</h2><ul class="muted" id="rules"></ul>
 <div class="scroll"><table><thead><tr><th>Type</th><th>Detail</th><th>IP</th><th>When</th></tr></thead><tbody id="fraud"></tbody></table></div></section>
-<section class="card"><h2>Recent requests</h2><p class="muted" id="reqNote"></p>
+<section class="card" data-view="requests"><h2>Recent requests</h2><p class="muted" id="reqNote"></p>
 <div class="scroll"><table><thead><tr><th>When</th><th>Path</th><th>Status</th><th>ms</th><th>Plan / Key</th><th>IP</th></tr></thead><tbody id="requests"></tbody></table></div></section>
+</div></div>
+<nav class="bottomnav" id="bottomnav" aria-label="Admin sections">
+<a href="#overview" data-nav="overview">Overview</a><a href="#analytics" data-nav="analytics">Analytics</a>
+<a href="#payments" data-nav="payments">Payments</a><a href="#keys" data-nav="keys">Keys</a>
+<a href="#users" data-nav="users">Buyers</a><a href="#alerts" data-nav="alerts">Alerts</a>
+<a href="#settings" data-nav="settings">More</a></nav>
 </div></main>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,opts){const r=await fetch(path,{headers:{'content-type':'application/json'},...opts});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d}
-let allKeys=[];
+let allKeys=[],allPayments=[],overviewData=null,analyticsData=null,rangeDays=30,activityItems=[];
+const VIEWS=['overview','analytics','payments','keys','users','recovery','promos','alerts','abuse','fraud','requests','audit','settings'];
+const TITLES={overview:['Overview','Revenue, usage, health and activity at a glance'],analytics:['Analytics','Visitors, conversion and API performance'],payments:['Payments','Monthly subscriptions, revenue and orders'],keys:['API keys','Issue, monitor and revoke keys'],users:['Buyers','Accounts, plans and access'],recovery:['Key recovery','Paid-but-no-key requests'],promos:['Promo codes','Discounts and usage'],alerts:['Alerts','Operational alerts'],abuse:['Abuse & blocks','IPs, devices, key sharing and blocklist'],fraud:['Fraud watch','Abuse signals and rules'],requests:['Requests','Recent API traffic on this instance'],audit:['Audit log','Admin and system actions'],settings:['Export & status','Downloads and system checks']};
+function showView(v){if(!VIEWS.includes(v))v='overview';
+ document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('on',el.dataset.view===v));
+ document.querySelectorAll('[data-nav]').forEach(el=>el.classList.toggle('on',el.dataset.nav===v));
+ let h=document.getElementById('viewhead');
+ if(!h){h=document.createElement('div');h.id='viewhead';h.className='viewhead';document.getElementById('views').prepend(h)}
+ h.innerHTML='<div><h1>'+TITLES[v][0]+'</h1><p>'+TITLES[v][1]+'</p></div><button class="ghost small" onclick="loadAll();loadAnalytics();loadExtras()">Refresh</button>';
+ window.scrollTo({top:0});}
+window.addEventListener('hashchange',()=>showView(location.hash.slice(1)));
+function emptyChart(el,msg){el.innerHTML='<div class="chartempty">'+esc(msg||'No data yet — real activity will appear here.')+'</div>'}
+function barChart(el,series,color,fmt){ // series [{label,value}]
+ if(!series.length||series.every(x=>!x.value))return emptyChart(el);
+ const max=Math.max(...series.map(x=>x.value),1),W=640,H=230,pad=28,bw=(W-pad*2)/series.length;
+ let bars='',labels='';
+ series.forEach((x,i)=>{const h=Math.max(2,(x.value/max)*(H-70)),bx=pad+i*bw+bw*0.18,by=H-42-h;
+  bars+='<rect x="'+bx+'" y="'+by+'" width="'+(bw*0.64)+'" height="'+h+'" rx="4" fill="'+(color||'#e5322b')+'"><title>'+esc(x.label)+': '+esc(fmt?fmt(x.value):x.value)+'</title></rect>';
+  if(x.value)bars+='<text x="'+(bx+bw*0.32)+'" y="'+(by-6)+'" fill="#eef2fb" font-size="12" text-anchor="middle">'+esc(fmt?fmt(x.value):x.value)+'</text>';
+  if(series.length<=14||i%Math.ceil(series.length/10)===0)labels+='<text x="'+(bx+bw*0.32)+'" y="'+(H-18)+'" fill="#7f8db1" font-size="11" text-anchor="middle">'+esc(x.label)+'</text>';});
+ el.innerHTML='<svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img">'+bars+labels+'</svg>';}
+function lineChart(el,seriesList,colors){ // [{label,values:[]}] labels from first
+ const labels=seriesList[0]?seriesList[0].labels:[];
+ if(!labels.length||seriesList.every(s=>s.values.every(v=>!v)))return emptyChart(el);
+ const max=Math.max(1,...seriesList.flatMap(s=>s.values)),W=640,H=230,pad=30;
+ const X=i=>pad+i*(W-pad*2)/Math.max(1,labels.length-1),Y=v=>H-42-(v/max)*(H-74);
+ let out='';
+ seriesList.forEach((s,si)=>{const pts=s.values.map((v,i)=>X(i)+','+Y(v)).join(' ');
+  out+='<polyline points="'+pts+'" fill="none" stroke="'+colors[si]+'" stroke-width="2.5" stroke-linejoin="round"/>';
+  s.values.forEach((v,i)=>{if(v)out+='<circle cx="'+X(i)+'" cy="'+Y(v)+'" r="3" fill="'+colors[si]+'"><title>'+esc(labels[i])+' '+esc(s.name)+': '+v+'</title></circle>'})});
+ labels.forEach((l,i)=>{if(i%Math.ceil(labels.length/8)===0)out+='<text x="'+X(i)+'" y="'+(H-16)+'" fill="#7f8db1" font-size="11" text-anchor="middle">'+esc(l)+'</text>'});
+ out+='<text x="'+pad+'" y="16" fill="#aeb9d4" font-size="12">'+seriesList.map((s,i)=>'<tspan fill="'+colors[i]+'">●</tspan> '+esc(s.name)+'  ').join('')+'</text>';
+ el.innerHTML='<svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img">'+out+'</svg>';}
+function hBars(el,rows){ // [{name,value,cls}]
+ rows=rows.filter(r=>r.value>0).sort((a,b)=>b.value-a.value);
+ if(!rows.length)return emptyChart(el);
+ const max=Math.max(...rows.map(r=>r.value));
+ el.innerHTML='<div class="hbar">'+rows.map(r=>'<div class="r"><span>'+esc(r.name)+'</span><div class="track"><div class="fill '+(r.cls||'')+'" style="width:'+Math.max(3,r.value/max*100)+'%"></div></div><b>'+esc(r.value)+'</b></div>').join('')+'</div>';}
+function delta(cur,prev){if(prev===0&&cur===0)return '<span class="delta flat">— no change</span>';
+ if(prev===0)return '<span class="delta up">▲ new</span>';
+ const pct=Math.round((cur-prev)/prev*100);
+ return '<span class="delta '+(pct>0?'up':pct<0?'down':'flat')+'">'+(pct>0?'▲ +':pct<0?'▼ ':'')+pct+'% vs previous</span>'}
+function kpi(label,value,sub){return '<div class="kpi"><div class="l">'+esc(label)+'</div><div class="n">'+esc(value)+'</div><div>'+(sub||'')+'</div></div>'}
+function dayKey(d){return new Date(d).toISOString().slice(0,10)}
+function lastDays(n){const out=[];for(let i=n-1;i>=0;i--){const d=new Date(Date.now()-i*864e5);out.push(d.toISOString().slice(0,10))}return out}
+
 function stat(n,l){return `<div class="stat"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`}
-function drawChart(series){const c=$('chart'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);
- const max=Math.max(1,...series.map(s=>s.total)),w=c.width/series.length;
- series.forEach((s,i)=>{const h=(s.total/max)*280;x.fillStyle='#e50914';x.fillRect(i*w+8,320-h,w-16,h);
-  x.fillStyle='#9db4c6';x.font='20px system-ui';x.textAlign='center';
-  x.fillText(s.total,i*w+w/2,312-h);x.fillText(s.date.slice(5),i*w+w/2,348)});}
 function renderKeys(){const q=$('keySearch').value.toLowerCase();
- $('keys').innerHTML=allKeys.filter(k=>JSON.stringify(k).toLowerCase().includes(q)).map(k=>`<tr>
+ const sort=$('keySort')?$('keySort').value:'new';
+ let rows=allKeys.filter(k=>JSON.stringify(k).toLowerCase().includes(q));
+ if(sort==='used')rows.sort((a,b)=>(b.usedToday||0)-(a.usedToday||0));
+ else if(sort==='expiry')rows.sort((a,b)=>String(a.expiresAt).localeCompare(String(b.expiresAt)));
+ hBars($('keyLeaders'),allKeys.slice().sort((a,b)=>(b.usedToday||0)-(a.usedToday||0)).slice(0,8).map(k=>({name:k.key,value:k.usedToday||0})));
+ $('keys').innerHTML=rows.slice(0,100).map(k=>`<tr>
  <td class="mono">${esc(k.key)}</td><td>${esc(k.label||k.plan)}</td><td><span class="pill ${esc(k.status)}">${esc(k.status)}</span></td>
- <td>${esc(k.phone||'—')}</td><td>${esc(k.usedToday)} / ${esc(k.quotaPerDay||'unlimited')}</td><td>${esc(k.ipsToday)}</td>
+ <td>${esc(k.phone||'—')}</td><td>${esc(k.usedToday)} / ${esc(k.quotaPerDay||'unlimited')}</td><td>${esc((k.ipList||[]).length)} IPs · ${esc((k.deviceList||[]).length)} dev</td><td>${esc(k.lastIp||'—')}</td>
  <td>${esc(String(k.expiresAt||'').slice(0,10))}</td>
- <td>${k.status==='revoked'?`<button class="ghost small" onclick="keyAction('reactivate','${esc(k.key)}')">Reactivate</button>`:`<button class="small" onclick="keyAction('revoke','${esc(k.key)}')">Revoke</button>`}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">No keys yet</td></tr>'}
+ <td>${k.status==='revoked'?`<button class="ghost small" onclick="keyAction('reactivate','${esc(k.key)}')">Reactivate</button>`:`<button class="small" onclick="keyAction('revoke','${esc(k.key)}')">Revoke</button>`}
+ <button class="ghost small" onclick="blockIt('key','${esc(k.key)}')">Block key</button>${k.lastIp?` <button class="ghost small" onclick="blockIt('ip','${esc(k.lastIp)}')">Block IP</button>`:''}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">No keys yet</td></tr>'}
 async function keyAction(action,key){if(action==='revoke'&&!confirm('Revoke '+key+'? It stops working immediately.'))return;
  await api('/api/admin/keys/'+action,{method:'POST',body:JSON.stringify({key})});loadAll()}
+function drawChart(series){barChart($('chart'),series.map(x=>({label:x.date.slice(5),value:x.total})),'#e5322b')}
+
 async function loadAll(){
- const o=await api('/api/admin/overview');
- $('stats').innerHTML=[stat(o.today.total,'Requests today'),stat(o.today.uniqueIps,'Unique IPs today'),
-  stat(o.keys.active,'Active keys'),stat(o.keys.total,'Total keys'),stat('KES '+o.payments.revenueKES,'Revenue'),
-  stat(o.payments.paid,'Paid orders'),stat(o.payments.pending,'Pending payments'),stat(o.fraud.total,'Fraud events'),stat(o.analytics?o.analytics.today.visitors:'—','Visitors today'),stat(o.analytics?o.analytics.last30d.visitors:'—','Visitors 30d'),stat(o.analytics?o.analytics.today.pageViews:'—','Page views today'),stat(o.analytics?o.analytics.last30d.pricingViews:'—','Pricing views 30d')].join('');
+ const o=await api('/api/admin/overview');overviewData=o;renderKpis(o);loadHealth();
  $('note').textContent=o.note+(o.payments.configured?'':' Payments not configured yet — set Daraja credentials in Vercel env.');
  $('cats').textContent='Today by category: '+Object.entries(o.today.byCategory).map(([k,v])=>k+' '+v).join(' · ')+
   ' | by plan: '+Object.entries(o.today.byPlan).map(([k,v])=>k+' '+v).join(' · ');
  drawChart(o.chart14d);
- const k=await api('/api/admin/keys');allKeys=k.keys;renderKeys();
- const p=await api('/api/admin/payments');
+ const k=await api('/api/admin/keys');allKeys=k.keys;renderKeys();$('bdgKeys').textContent=o.keys.active||'';renderMonthly();
+ const p=await api('/api/admin/payments');allPayments=p.payments;renderMonthly();renderOverviewCharts();
  $('paySummary').textContent=p.paidCount+' paid · '+p.manualCount+' manual/test (KES 0) · revenue KES '+p.revenueKES+(p.configured?'':' · Daraja credentials not set in Vercel env yet');
  $('payments').innerHTML=p.payments.map(x=>`<tr><td class="mono">${esc(x.ref)}</td><td>${esc(x.plan)}</td><td>KES ${esc(x.amount||0)}</td><td>${esc(x.phone||'—')}</td><td><span class="pill ${esc(x.status)}">${esc(x.status)}</span></td><td class="mono">${esc(x.key||'—')}</td><td>${esc(String(x.paidAt||x.createdAt||'').slice(0,16).replace('T',' '))}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">No payments yet</td></tr>';
  const f=await api('/api/admin/fraud');
@@ -248,10 +408,79 @@ async function loadAll(){
  $('requests').innerHTML=r.requests.map(x=>`<tr><td>${esc(String(x.at).slice(11,19))}</td><td class="mono">${esc(x.path)}</td><td>${esc(x.status)}</td><td>${esc(x.ms)}</td><td>${esc(x.plan||'—')} ${x.key?'<span class="mono">'+esc(x.key)+'</span>':''}</td><td>${esc(x.ip)}</td></tr>`).join('')||'<tr><td colspan="6" class="muted">No requests on this instance yet</td></tr>';
 }
 
+function renderKpis(o){
+ const req7=o.chart14d.slice(-7).reduce((a,x)=>a+x.total,0),reqPrev=o.chart14d.slice(0,7).reduce((a,x)=>a+x.total,0);
+ const paid=allPayments.filter(x=>x.status==='paid');
+ const now=new Date(),mk=now.toISOString().slice(0,7);
+ const revMonth=paid.filter(x=>String(x.paidAt||x.createdAt||'').startsWith(mk)).reduce((a,x)=>a+(x.amount||0),0);
+ $('kpis').innerHTML=[
+  kpi('Revenue (all time)','KES '+o.payments.revenueKES,delta(revMonth,0)===''?'':esc(o.payments.paid)+' paid orders'),
+  kpi('Requests today',o.today.total,delta(req7,reqPrev)),
+  kpi('Active keys',o.keys.active,esc(o.keys.starter)+' Starter · '+esc(o.keys.unlimited)+' Yearly'),
+  kpi('Visitors today',o.analytics?o.analytics.today.visitors:'—',o.analytics?esc(o.analytics.last30d.visitors)+' in 30 days':''),
+  kpi('Pricing views 30d',o.analytics?o.analytics.last30d.pricingViews:'—',o.analytics?esc(o.analytics.last30d.buyAttempts)+' buy attempts':''),
+  kpi('Pending payments',o.payments.pending,esc(o.fraud.total)+' fraud events')
+ ].join('');}
+function paidRows(){return allPayments.filter(x=>x.status==='paid')}
+function renderOverviewCharts(){
+ const days=lastDays(Math.min(rangeDays,30));
+ const byDay={};paidRows().forEach(x=>{const d=String(x.paidAt||x.createdAt||'').slice(0,10);byDay[d]=(byDay[d]||0)+(x.amount||0)});
+ barChart($('revChart'),days.map(d=>({label:d.slice(5),value:byDay[d]||0})),'#2ee06f',v=>'KES '+v);
+ if(analyticsData){const ch=analyticsData.chart.slice(-Math.min(rangeDays,30));
+  lineChart($('visChart'),[{name:'Visitors',labels:ch.map(x=>x.date.slice(5)),values:ch.map(x=>x.visitors)},{name:'Page views',labels:ch.map(x=>x.date.slice(5)),values:ch.map(x=>x.pageViews)}],['#2ee06f','#4f7cff']);
+  const mk=analyticsData.apiToday.movieKinds||{};
+  hBars($('movieChart'),[{name:'Searches',value:mk.search||0,cls:'g'},{name:'Streams',value:mk.stream||0,cls:'b'},{name:'Downloads',value:mk.download||0}]);
+ }else{emptyChart($('visChart'),'Loading visitors…');emptyChart($('movieChart'),'Loading movie usage…')}}
+function renderMonthly(){
+ const paid=paidRows(),now=new Date();
+ const mk=now.toISOString().slice(0,7);
+ const last=new Date(now.getFullYear(),now.getMonth()-1,1).toISOString().slice(0,7);
+ const inMonth=(x,m)=>String(x.paidAt||x.createdAt||'').startsWith(m);
+ const revM=paid.filter(x=>inMonth(x,mk)).reduce((a,x)=>a+(x.amount||0),0);
+ const revL=paid.filter(x=>inMonth(x,last)).reduce((a,x)=>a+(x.amount||0),0);
+ const ordersM=paid.filter(x=>inMonth(x,mk)).length;
+ const active=allKeys.filter(k=>k.status==='active');
+ const starter=active.filter(k=>k.plan==='starter').length,yearly=active.filter(k=>k.plan==='unlimited').length;
+ const expIn=d=>active.filter(k=>{const t=Date.parse(k.expiresAt)-Date.now();return t>0&&t<=d*864e5}).length;
+ $('monthLabel').textContent=now.toLocaleString('en-KE',{month:'long',year:'numeric'});
+ $('monthKpis').innerHTML=[
+  kpi('Revenue this month','KES '+revM,delta(revM,revL)),
+  kpi('Revenue last month','KES '+revL,esc(ordersM)+' paid orders this month'),
+  kpi('Starter monthly active',starter,'KES 200/month plan'),
+  kpi('Yearly active',yearly,'KES 1,000/year plan'),
+  kpi('Expiring in 7 days',expIn(7),'renewals due soon'),
+  kpi('Expiring in 30 days',expIn(30),'renewals due this month'),
+  kpi('Average order',paid.length?'KES '+Math.round(paid.reduce((a,x)=>a+(x.amount||0),0)/paid.length):'KES 0','paid orders only'),
+  kpi('Paid orders total',paid.length,'manual/test excluded')
+ ].join('');
+ const months=[];for(let i=11;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);
+  months.push({label:d.toLocaleString('en-KE',{month:'short'}),key:d.toISOString().slice(0,7)})}
+ barChart($('monthChart'),months.map(m=>({label:m.label,value:paid.filter(x=>inMonth(x,m.key)).reduce((a,x)=>a+(x.amount||0),0)})),'#2ee06f',v=>'KES '+v);
+ const prov={};paid.forEach(x=>{const pr=x.provider||(x.daraja?'daraja':'payhero');prov[pr]=(prov[pr]||0)+1});
+ hBars($('providerChart'),Object.entries(prov).map(([name,value])=>({name:name==='daraja'?'Daraja (Till)':'PayHero',value,cls:name==='daraja'?'g':'b'})));
+ hBars($('expiryChart'),[{name:'≤ 7 days',value:expIn(7)},{name:'≤ 30 days',value:expIn(30),cls:'b'},{name:'Active total',value:active.length,cls:'g'}]);
+}
+async function loadHealth(){
+ try{const st=await fetch('/api/status').then(r=>r.json());
+  const c=st.checks||{};
+  const item=(l,ok,sub)=>'<div class="h"><div class="l muted">'+esc(l)+'</div><b class="'+(ok?'ok':'err')+'">'+(ok?'Operational':'Check')+'</b><div class="muted" style="font-size:13px">'+esc(sub||'')+'</div></div>';
+  const html=[item('API',c.api&&c.api.ok,'bera-api.vercel.app'),
+   item('Database (Blob)',c.blob&&c.blob.ok,'keys, orders, analytics'),
+   item('Payments',c.payments&&c.payments.configured,c.payments?('provider: '+c.payments.provider):''),
+   item('Daraja',c.daraja&&c.daraja.configured,'direct Till STK push'),
+   item('Movie upstream',c.movieUpstream&&c.movieUpstream.ok,c.movieUpstream&&c.movieUpstream.ms?c.movieUpstream.ms+'ms':''),
+   item('Uptime checks',true,(st.uptime?st.uptime.percentOk+'% of '+st.uptime.checks+' checks':''))].join('');
+  $('health').innerHTML=html;if($('health2'))$('health2').innerHTML=html;
+ }catch(e){$('health').innerHTML='<p class="err">Health check unavailable</p>'}}
+function renderActivity(){
+ const items=activityItems.slice().sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,15);
+ $('activity').innerHTML=items.length?items.map(x=>'<div class="it"><span class="dot '+(x.cls||'')+'"></span><div style="flex:1">'+esc(x.text)+'</div><time>'+esc(String(x.at).slice(5,16).replace('T',' '))+'</time></div>').join('')
+  :'<p class="muted">No activity yet — payments, visits and admin actions will appear here.</p>';}
+
 function topList(title,rows){return '<div><h3 style="margin:0 0 8px">'+esc(title)+'</h3><p class="muted" style="line-height:1.8">'+(rows&&rows.length?rows.map(r=>esc(r.name)+' — <b>'+esc(r.count)+'</b>').join('<br>'):'No data yet')+'</p></div>'}
 async function loadAnalytics(){
  try{
-  const a=await api('/api/admin/analytics');
+  const a=await api('/api/admin/analytics');analyticsData=a;renderOverviewCharts();
   $('anaNote').textContent=(a.trackingSince?'Tracking since '+String(a.trackingSince).slice(0,10)+'. ':'Tracking starts with the first visit after this deploy. ')+'History before tracking is unknown. '+a.note;
   $('anaStats').innerHTML=[
    stat(a.today.visitors,'Visitors today'),stat(a.last7d.visitors,'Visitors 7d'),stat(a.last30d.visitors,'Visitors 30d'),
@@ -261,10 +490,13 @@ async function loadAnalytics(){
    stat(a.conversion.paidOrders,'Paid orders'),
    stat(a.conversion.paidPerPricingView===null?'—':(a.conversion.paidPerPricingView*100).toFixed(1)+'%','Paid / pricing view')
   ].join('');
-  const c=$('anaChart'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);
-  const series=a.chart,max=Math.max(1,...series.map(s=>s.visitors)),w=c.width/series.length;
-  series.forEach((s,i)=>{const h=(s.visitors/max)*240;x.fillStyle='#2ee06f';x.fillRect(i*w+4,270-h,Math.max(2,w-8),h);
-   x.fillStyle='#9db4c6';x.font='18px system-ui';x.textAlign='center';x.fillText(s.visitors,i*w+w/2,262-h);x.fillText(s.date.slice(5),i*w+w/2,295)});
+  const ch=a.chart.slice(-Math.min(rangeDays,30));
+  lineChart($('anaChart'),[{name:'Visitors',labels:ch.map(x=>x.date.slice(5)),values:ch.map(x=>x.visitors)},{name:'Page views',labels:ch.map(x=>x.date.slice(5)),values:ch.map(x=>x.pageViews)}],['#2ee06f','#4f7cff']);
+  $('funnel').innerHTML=[['Visitors',a.last30d.visitors],['Pricing views',a.last30d.pricingViews],['Buy attempts',a.last30d.buyAttempts],['Paid orders',a.conversion.paidOrders]]
+   .map(([l,v])=>'<div class="step"><span>'+esc(l)+'</span><b>'+esc(v)+'</b></div>').join('');
+  hBars($('catChart'),Object.entries(a.apiToday.byCategory||{}).map(([name,value])=>({name,value,cls:'b'})));
+  hBars($('statusChart'),Object.entries(a.apiToday.byStatus||{}).map(([name,value])=>({name:'HTTP '+name,value,cls:name.startsWith('2')?'g':''})));
+  hBars($('latChart'),[{name:'Average',value:a.apiToday.latencyMs.avg||0,cls:'b'},{name:'p95',value:a.apiToday.latencyMs.p95||0}]);
   $('anaTops').innerHTML=[topList('Top pages',a.topPages),topList('Referrers',a.topReferrers),topList('Countries',a.topCountries),
    topList('Devices',a.topDevices),topList('Browsers',a.topBrowsers),topList('OS',a.topOs)].join('');
   const t=a.apiToday;
@@ -273,6 +505,7 @@ async function loadAnalytics(){
    'Errors by status: '+Object.entries(t.byStatus).map(([k,v])=>esc(k)+' '+esc(v)).join(' · ')+'<br>'+
    'Top endpoints: '+(t.topEndpoints.map(r=>esc(r.name)+' ('+esc(r.count)+')').join(' · ')||'none yet')+'<br>'+
    'Top movie searches: '+(t.topSearchTerms.map(r=>esc(r.name)+' ('+esc(r.count)+')').join(' · ')||'none yet');
+  activityItems=activityItems.filter(x=>x.src!=='visit').concat(a.recentVisits.slice(0,8).map(v=>({src:'visit',at:v.at,cls:'b',text:'Visit '+v.page+' · '+v.country+' · '+v.device})));renderActivity();
   $('anaRecent').innerHTML=a.recentVisits.map(v=>`<tr><td>${esc(String(v.at).slice(5,16).replace('T',' '))}</td><td>${esc(v.page)}</td><td>${esc(v.country)}${v.city?' · '+esc(v.city):''}</td><td>${esc(v.device)}</td><td>${esc(v.browser)}</td><td>${esc(v.referrer)}</td><td>${v.newVisitor?'new':'returning'}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">No visits tracked yet</td></tr>';
  }catch(e){$('anaNote').textContent='Analytics unavailable: '+e.message}
 }
@@ -283,24 +516,53 @@ function renderUsers(){const q=$('userSearch').value.toLowerCase();
  $('users').innerHTML=allUsers.filter(x=>JSON.stringify(x).toLowerCase().includes(q)).map(x=>`<tr>
  <td>${esc(x.email)}${x.disabled?' <span class="pill revoked">disabled</span>':''}</td><td>${esc(x.phone)}</td><td>${esc(x.plan||'—')}</td>
  <td>${esc(x.keyStatus||'no key')}<br><span class="mono">${esc(x.maskedKey||'')}</span></td><td>${esc(String(x.expiresAt||'').slice(0,10))}</td>
- <td>${esc(String(x.createdAt).slice(0,10))}</td><td>${esc(String(x.lastLoginAt||'—').slice(0,16).replace('T',' '))}</td>
+ <td>${esc(x.lastIp||'—')}<br><span class="muted">${x.lastDevice?esc(x.lastDevice.device+' · '+x.lastDevice.browser+' · '+x.lastDevice.os):''}</span></td><td>${esc(String(x.createdAt).slice(0,10))}</td><td>${esc(String(x.lastLoginAt||'—').slice(0,16).replace('T',' '))}</td>
  <td><button class="ghost small" onclick="userAction('${x.disabled?'enable':'disable'}','${x.id}')">${x.disabled?'Enable':'Disable'}</button>
  <button class="ghost small" onclick="extendUser('${x.id}')">+30d</button>
- <button class="ghost small" onclick="resetUser('${x.id}')">Reset pw</button></td></tr>`).join('')||'<tr><td colspan="8" class="muted">No buyers yet</td></tr>'}
+ <button class="ghost small" onclick="resetUser('${x.id}')">Reset pw</button>
+ <button class="ghost small" onclick="blockIt('user','${x.id}','${esc(x.email)}')">Block user</button>${x.lastIp?` <button class="ghost small" onclick="blockIt('ip','${esc(x.lastIp)}')">Block IP</button>`:''}${x.lastFp?` <button class="ghost small" onclick="blockIt('device','${esc(x.lastFp)}')">Block device</button>`:''}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">No buyers yet</td></tr>'}
 async function userAction(a,id){await api('/api/admin/users/'+a,{method:'POST',body:JSON.stringify({userId:id})});loadExtras()}
 async function extendUser(id){const d=await api('/api/admin/users/extend',{method:'POST',body:JSON.stringify({userId:id,days:30})});
  $('userMsg').textContent='Extended '+d.email+' by 30 days ('+d.extendedKeys+' key)';loadExtras()}
 async function resetUser(id){if(!confirm('Reset this buyer password?'))return;
  const d=await api('/api/admin/users/reset-password',{method:'POST',body:JSON.stringify({userId:id})});
  $('userMsg').innerHTML='Temporary password for '+esc(d.email)+': <span class="mono">'+esc(d.temporaryPassword)+'</span> — shown once, send it securely.'}
-async function loadExtras(){
+async function blockIt(type,value,label){
+ const reason=prompt('Block '+type+' '+value+'\nReason:','abuse');if(reason===null)return;
+ const days=prompt('Days (blank = permanent):','');if(days===null)return;
+ try{await api('/api/admin/abuse/block',{method:'POST',body:JSON.stringify({type,value,label:label||value,reason,days:days?+days:null})});
+  alert('Blocked '+type+' '+value);loadAbuse()}catch(e){alert(e.message)}}
+async function unblockIt(id){if(!confirm('Unblock this entry?'))return;
+ await api('/api/admin/abuse/unblock',{method:'POST',body:JSON.stringify({id})});loadAbuse()}
+async function loadAbuse(){
+ try{const a=await api('/api/admin/abuse');$('abuseNote').textContent=a.note;
+  $('blocklist').innerHTML=a.blocklist.map(b=>`<tr><td>${esc(b.type)}</td><td class="mono">${esc(b.label&&b.label!==b.value?b.label+' ('+b.value+')':b.value)}</td>
+   <td>${esc(b.reason)}</td><td>${esc(b.expiresAt?String(b.expiresAt).slice(0,10):'permanent')}</td>
+   <td>${b.active&&(!b.expiresAt||Date.parse(b.expiresAt)>Date.now())?'<span class="pill revoked">blocked</span>':'<span class="pill">inactive</span>'}</td>
+   <td>${b.active?`<button class="ghost small" onclick="unblockIt('${esc(b.id)}')">Unblock</button>`:''}</td></tr>`).join('')
+   ||'<tr><td colspan="6" class="ok">No blocks. Clean.</td></tr>';
+  $('keySignals').innerHTML=a.keySignals.map(k=>`<tr><td class="mono">${esc(k.key)}</td><td>${esc(k.requests)}</td>
+   <td>${k.distinctIps>3?'<b class="err">'+esc(k.distinctIps)+'</b>':esc(k.distinctIps)}</td><td>${esc(k.distinctDevices)}</td>
+   <td>${esc(k.lastIp||'—')}</td><td>${esc(String(k.lastAt||'').slice(5,16).replace('T',' '))}</td>
+   <td><button class="ghost small" onclick="blockIt('key','${esc(k.key)}')">Key</button>
+   ${k.lastIp?`<button class="ghost small" onclick="blockIt('ip','${esc(k.lastIp)}')">IP</button>`:''}
+   ${k.devices[0]?`<button class="ghost small" onclick="blockIt('device','${esc(k.devices[0].fp)}','${esc(k.devices[0].device+' '+k.devices[0].browser)}')">Device</button>`:''}</td></tr>`).join('')
+   ||'<tr><td colspan="7" class="muted">No key traffic tracked yet today</td></tr>';
+  $('ipSignals').innerHTML=a.ipSignals.map(x=>`<tr><td class="mono">${esc(x.ip)}</td><td>${esc(x.count)}</td>
+   <td>${esc(x.device||'—')}</td><td>${esc((x.browser||'')+' / '+(x.os||''))}</td>
+   <td>${esc(String(x.lastAt||'').slice(5,16).replace('T',' '))}</td>
+   <td><button class="ghost small" onclick="blockIt('ip','${esc(x.ip)}')">IP</button>
+   ${x.fp?`<button class="ghost small" onclick="blockIt('device','${esc(x.fp)}','${esc((x.device||'')+' '+(x.browser||''))}')">Device</button>`:''}</td></tr>`).join('')
+   ||'<tr><td colspan="6" class="muted">No IP traffic tracked yet today</td></tr>';
+ }catch(e){$('abuseNote').textContent='Abuse data unavailable: '+e.message}}
+async function loadExtras(){loadAbuse();
  try{const u=await api('/api/admin/users');allUsers=u.users;renderUsers()}catch(e){}
  try{const p=await api('/api/admin/promos');
   $('promos').innerHTML=p.promos.map(x=>`<tr><td class="mono">${esc(x.code)}</td><td>${x.type==='percent'?esc(x.value)+'%':'KES '+esc(x.value)} off</td>
   <td>${esc(x.uses||0)}${x.maxUses?' / '+esc(x.maxUses):''}</td><td>${esc(String(x.expiresAt||'—').slice(0,10))}</td>
   <td>${esc((x.plans||[]).join(', ')||'both')}</td><td>${x.disabled?'disabled':'active'}</td>
   <td><button class="ghost small" onclick="promoToggle('${esc(x.code)}',${x.disabled?'false':'true'})">${x.disabled?'Enable':'Disable'}</button></td></tr>`).join('')||'<tr><td colspan="7" class="muted">No promo codes yet</td></tr>'}catch(e){}
- try{const rc=await api('/api/admin/recovery');
+ try{const rc=await api('/api/admin/recovery');$('bdgRecovery').textContent=rc.requests.filter(x=>x.status==='pending').length||'';
   $('recovery').innerHTML=rc.requests.map(x=>`<tr><td>${esc(String(x.createdAt||'').slice(0,16).replace('T',' '))}</td>
    <td>${esc(x.email)}<br><span class="muted">${esc(x.phone||'')}</span></td><td class="mono">${esc(x.receipt)}</td>
    <td>${x.amount?'KES '+esc(x.amount):'—'}</td><td>${esc(x.payee||'—')}<br><span class="muted">${esc(x.mpesaDate||'')}</span></td>
@@ -309,9 +571,9 @@ async function loadExtras(){
    <button class="small" onclick="recoveryAction('approve','${esc(x.id)}','unlimited')">Approve Yearly</button>
    <button class="ghost small" onclick="recoveryAction('reject','${esc(x.id)}')">Reject</button>`:''}</td></tr>`).join('')
    ||'<tr><td colspan="7" class="muted">No recovery requests</td></tr>'}catch(e){}
- try{const a=await api('/api/admin/alerts');$('alertNote').textContent=a.note;
+ try{const a=await api('/api/admin/alerts');$('alertNote').textContent=a.note;$('bdgAlerts').textContent=a.alerts.length||'';activityItems=activityItems.filter(x=>x.src!=='alert').concat(a.alerts.slice(0,8).map(x=>({src:'alert',at:x.at,text:'Alert: '+x.type+' — '+x.detail})));renderActivity();
   $('alerts').innerHTML=a.alerts.map(x=>'<li>'+esc(String(x.at).slice(5,16).replace('T',' '))+' · <b>'+esc(x.type)+'</b> — '+esc(x.detail)+'</li>').join('')||'<li>No alerts</li>'}catch(e){}
- try{const a=await api('/api/admin/audit');
+ try{const a=await api('/api/admin/audit');activityItems=activityItems.filter(x=>x.src!=='audit').concat(a.events.slice(0,8).map(x=>({src:'audit',at:x.at,cls:'g',text:x.actor+' · '+x.action+' — '+x.detail})));renderActivity();
   $('audit').innerHTML=a.events.map(x=>`<tr><td>${esc(String(x.at).slice(5,16).replace('T',' '))}</td><td>${esc(x.actor)}</td><td>${esc(x.action)}</td><td>${esc(x.detail)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">No audit events yet</td></tr>'}catch(e){}
 }
 async function recoveryAction(a,id,plan){try{const d=await api('/api/admin/recovery/'+a,{method:'POST',body:JSON.stringify({id,plan})});
@@ -325,7 +587,13 @@ $('promoBtn').onclick=async()=>{try{
  loadExtras()}catch(e){alert(e.message)}};
 $('userSearch').oninput=renderUsers;
 
-async function showDash(){$('login').style.display='none';$('dash').style.display='block';$('logout').style.display='block';await loadAll();loadAnalytics();loadExtras()}
+async function showDash(){$('login').style.display='none';$('dash').style.display='block';$('logout').style.display='block';
+ showView(location.hash.slice(1)||'overview');await loadAll();loadAnalytics();loadExtras()}
+document.querySelectorAll('#rangeSeg button').forEach(b=>b.onclick=()=>{rangeDays=+b.dataset.range;
+ document.querySelectorAll('#rangeSeg button').forEach(x=>x.classList.toggle('on',x===b));
+ if(overviewData)drawChart(overviewData.chart14d.slice(-Math.min(rangeDays,14)));renderOverviewCharts();loadAnalytics()});
+if($('paySearch'))$('paySearch').oninput=e=>{const q=e.target.value.toLowerCase();
+ document.querySelectorAll('#payments tr').forEach(tr=>tr.style.display=tr.textContent.toLowerCase().includes(q)?'':'none')};
 $('loginBtn').onclick=async()=>{try{await api('/api/admin/login',{method:'POST',body:JSON.stringify({password:$('pw').value})});showDash()}
  catch(e){$('loginMsg').textContent=e.message}};
 $('pw').addEventListener('keydown',e=>{if(e.key==='Enter')$('loginBtn').click()});
@@ -333,6 +601,6 @@ $('logout').onclick=async()=>{await api('/api/admin/logout',{method:'POST'});loc
 $('issueBtn').onclick=async()=>{try{const d=await api('/api/admin/keys/issue',{method:'POST',body:JSON.stringify({plan:$('plan').value,phone:$('phone').value})});
  $('issueMsg').innerHTML='New key: <span class="mono">'+esc(d.apiKey)+'</span> ('+esc(d.plan)+', expires '+esc(String(d.expiresAt).slice(0,10))+')';loadAll()}
  catch(e){$('issueMsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}};
-$('keySearch').oninput=renderKeys;
+$('keySearch').oninput=renderKeys;if($('keySort'))$('keySort').onchange=renderKeys;
 api('/api/admin/me').then(showDash).catch(()=>{});
 </script></body></html>

@@ -475,6 +475,8 @@ async function movieGate(req,res,u){
  res.setHeader('x-bera-pricing','https://bera-api.vercel.app/pricing');
  if(!k){json(res,401,{error:'Movie API key required. Every /api/movies/* request needs a valid key: Starter KES 200/month unlimited requests, Unlimited KES 1000/year unlimited requests. Get a key at https://bera-api.vercel.app/pricing',pricing:'https://bera-api.vercel.app/pricing',keyFormat:'BERA-XXXXXX',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX)'});return false}
  if(invalidKeyLimited(req)){json(res,429,{error:'Too many invalid API key attempts — wait 10 minutes',pricing:'https://bera-api.vercel.app/pricing'});return false}
+ const blk=await blockCheck(req,{key:k});
+ if(blk){json(res,403,{error:'Access blocked ('+blk.type+') — contact support if this is a mistake',pricing:'https://bera-api.vercel.app/pricing'});return false}
  const rec=await lookupKeyOrTest(k);
  if(!rec||!ALL_PLANS[rec.plan]){noteInvalidKey(req);json(res,401,{error:'invalid API key',pricing:'https://bera-api.vercel.app/pricing'});return false}
  if(rec.revoked){json(res,401,{error:'API key revoked',pricing:'https://bera-api.vercel.app/pricing'});return false}
@@ -519,6 +521,22 @@ function rateHit(map,key,limit,windowMs){const now=Date.now();const arr=(map.get
 function invalidKeyLimited(req){const arr=invalidKeyHits.get(ipHash(ipOf(req)))||[];return arr.filter(t=>Date.now()-t<600000).length>=30}
 function noteInvalidKey(req){rateHit(invalidKeyHits,ipHash(ipOf(req)),1e9,600000)}
 function ipHash(ip){return bcrypto.createHash('sha256').update(ip).digest('hex').slice(0,10)}
+// ---- Abuse blocklist (Blob-persisted, admin-managed) ----
+let blockCache=null,blockCacheAt=0;
+function deviceFp(req){return bcrypto.createHash('sha256').update(String(req.headers['user-agent']||'')+'|'+String(req.headers['accept-language']||'')).digest('hex').slice(0,16)}
+async function loadBlocks(force){
+ if(!force&&blockCache&&Date.now()-blockCacheAt<30000)return blockCache;
+ const saved=blob?await blobGetJson('admin/blocklist.json'):null;
+ blockCache=Array.isArray(saved)?saved:(blockCache||[]);blockCacheAt=Date.now();return blockCache}
+async function saveBlocks(list){blockCache=list;blockCacheAt=Date.now();
+ if(blob)await blobPutJson('admin/blocklist.json',list)}
+function activeBlock(list,type,value){const now=Date.now();
+ return list.find(b=>b.active&&b.type===type&&b.value===value&&(!b.expiresAt||Date.parse(b.expiresAt)>now))||null}
+async function blockCheck(req,{key,userId}={}){
+ const list=await loadBlocks();
+ return activeBlock(list,'ip',ipOf(req))||activeBlock(list,'device',deviceFp(req))
+  ||(key?activeBlock(list,'key',String(key).toUpperCase()):null)
+  ||(userId?activeBlock(list,'user',userId):null)}
 function categoryOf(p){if(p.startsWith('/api/movies/'))return 'movies';if(p.startsWith('/api/music/'))return 'music';if(p.startsWith('/api/keys/'))return 'keys';if(p.startsWith('/api/admin/'))return 'admin';const m=p.match(/^\/api\/([^/]+)/);return m?m[1]:'web'}
 async function loadStats(){
  const d=today();
@@ -551,6 +569,13 @@ function logRequest(req,res,p,u){
    if(entry.plan)st.byPlan[entry.plan]=(st.byPlan[entry.plan]||0)+1;
    if(key)st.byKey['BERA-••••'+key.slice(-2)]=(st.byKey['BERA-••••'+key.slice(-2)]||0)+1;
    st.byIp[entry.ip]=(st.byIp[entry.ip]||0)+1;
+   st.ipInfo=st.ipInfo||{};const ua=uaInfo(req.headers['user-agent']);
+   const ii=st.ipInfo[entry.ip]||{ip,count:0};ii.count++;ii.lastAt=entry.at;ii.device=ua.device;ii.browser=ua.browser;ii.os=ua.os;ii.fp=deviceFp(req);st.ipInfo[entry.ip]=ii;
+   if(key){st.keyInfo=st.keyInfo||{};const ki=st.keyInfo[key]||{ips:{},devices:{},count:0,lastAt:null};
+    ki.count++;ki.lastAt=entry.at;ki.lastIp=ip;
+    const kip=ki.ips[ip]||{count:0};kip.count++;kip.lastAt=entry.at;ki.ips[ip]=kip;
+    const kd=ki.devices[ii.fp]||{count:0,device:ua.device,browser:ua.browser,os:ua.os};kd.count++;kd.lastAt=entry.at;kd.lastIp=ip;ki.devices[ii.fp]=kd;
+    st.keyInfo[key]=ki}
    st.hours[new Date().getUTCHours()]++;
    if(p.startsWith('/api/')&&p!=='/api/track'){
     st.endpoints[p]=(st.endpoints[p]||0)+1;
@@ -671,7 +696,8 @@ async function sessionUser(req){
  const[id,exp,sig]=parts;if(Date.now()>+exp)return null;
  const want=bcrypto.createHmac('sha256',sessionSecret()).update(id+'.'+exp).digest('hex');
  if(!safeEq(sig,want))return null;
- const u=await loadUser(id);return u&&!u.disabled?u:null}
+ const u=await loadUser(id);if(!u||u.disabled)return null;
+ if(activeBlock(await loadBlocks(),'user',u.id))return null;return u}
 function publicUser(u){return{id:u.id,email:u.email,phone:u.phone,createdAt:u.createdAt,lastLoginAt:u.lastLoginAt||null}}
 async function audit(actor,action,detail){
  const ev={at:new Date().toISOString(),actor,action,detail:String(detail||'').slice(0,200)};
@@ -718,7 +744,7 @@ async function accountRoute(req,res,u,p){
   const user=await loadUser(userIdFor(email));
   if(!user||!verifyPassword(b.password||'',user.passHash)){fails.push(now);loginFailsUser.set(lockKey,fails);return json(res,401,{error:'wrong email or password'})}
   if(user.disabled)return json(res,403,{error:'account disabled — contact support'});
-  loginFailsUser.delete(lockKey);user.lastLoginAt=new Date().toISOString();await saveUser(user);setSession(res,user.id);
+  loginFailsUser.delete(lockKey);user.lastLoginAt=new Date().toISOString();user.lastIp=ipOf(req);user.lastDevice=uaInfo(req.headers['user-agent']);user.lastFp=deviceFp(req);await saveUser(user);setSession(res,user.id);
   audit(email,'login','buyer login');
   return json(res,200,{user:publicUser(user)})}
  if(p==='/api/account/logout'&&req.method==='POST'){
@@ -929,7 +955,10 @@ async function adminRoute(req,res,u,p){
  if(p==='/api/admin/keys'){
   const st=await loadStats();const keys=await listBlobJson('keys/');const now=Date.now();
   return ajson(res,200,{count:keys.length,keys:keys.map(k=>({...k,label:k.plan==='test'?'Test key':(k.manual?'manual':undefined),quotaPerDay:effectiveQuota(k)||'unlimited',status:k.revoked?'revoked':Date.parse(k.expiresAt)<=now?'expired':'active',
-   usedToday:st.byKey[k.key]||usage.get('key:'+k.key+':'+today())||0,
+   usedToday:(st.keyInfo&&st.keyInfo[k.key]?st.keyInfo[k.key].count:0)||st.byKey['BERA-••••'+k.key.slice(-2)]||0,
+   lastIp:st.keyInfo&&st.keyInfo[k.key]?st.keyInfo[k.key].lastIp:null,
+   ipList:st.keyInfo&&st.keyInfo[k.key]?Object.entries(st.keyInfo[k.key].ips).map(([ip,v])=>({ip,...v})).sort((a,b)=>b.count-a.count):[],
+   deviceList:st.keyInfo&&st.keyInfo[k.key]?Object.entries(st.keyInfo[k.key].devices).map(([fp,v])=>({fp,...v})).sort((a,b)=>b.count-a.count):[],
    ipsToday:keyIps.get(k.key)?keyIps.get(k.key).size:0})).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))})}
  if(p==='/api/admin/keys/issue'&&req.method==='POST'){
   const b=await readBody(req),plan=ALL_PLANS[b.plan];
@@ -953,6 +982,32 @@ async function adminRoute(req,res,u,p){
    ...pending.filter(x=>!doneRefs.has(x.ref)).map(x=>({...x,status:'pending',kind:'pending',amount:PLANS[x.plan]?PLANS[x.plan].price:0}))]
    .sort((a,b)=>String(b.paidAt||b.createdAt).localeCompare(String(a.paidAt||a.createdAt)));
   return ajson(res,200,{count:rows.length,paidCount:paid.length,manualCount:manualRows.length,revenueKES:paid.reduce((a,o)=>a+(o.amount||PLANS[o.plan].price),0),configured:paymentsConfigured(),paymentProvider:paymentProvider(),note:'Revenue counts only real paid orders (Daraja/PayHero); manual/test entries are KES 0.',payments:rows})}
+ if(p==='/api/admin/abuse'){
+  const st=await loadStats();const list=await loadBlocks(true);
+  const keySignals=Object.entries(st.keyInfo||{}).map(([key,v])=>({key,requests:v.count,lastAt:v.lastAt,lastIp:v.lastIp,
+   distinctIps:Object.keys(v.ips).length,distinctDevices:Object.keys(v.devices).length,
+   ips:Object.entries(v.ips).map(([ip,x])=>({ip,...x})).sort((a,b)=>b.count-a.count),
+   devices:Object.entries(v.devices).map(([fp,x])=>({fp,...x})).sort((a,b)=>b.count-a.count)}))
+   .sort((a,b)=>(b.distinctIps+b.distinctDevices)-(a.distinctIps+a.distinctDevices));
+  const ipSignals=Object.values(st.ipInfo||{}).sort((a,b)=>b.count-a.count).slice(0,100);
+  return ajson(res,200,{blocklist:list,keySignals,ipSignals,
+   note:'IPs/devices shown only in admin. Device = hashed browser fingerprint (user-agent + language). Sharing signal = many distinct IPs/devices on one key.'})}
+ if((p==='/api/admin/abuse/block'||p==='/api/admin/abuse/unblock')&&req.method==='POST'){
+  const b=await readBody(req);const list=await loadBlocks(true);
+  if(p.endsWith('/unblock')){const blk=list.find(x=>x.id===b.id);if(!blk)return ajson(res,404,{error:'block not found'});
+   blk.active=false;blk.unblockedAt=new Date().toISOString();await saveBlocks(list);
+   audit('admin','unblock',blk.type+' '+blk.value);return ajson(res,200,{unblocked:blk})}
+  const type=['ip','device','key','user'].includes(b.type)?b.type:null;
+  const value=String(b.value||'').trim();if(!type||!value)return ajson(res,400,{error:'type and value required'});
+  const norm=type==='key'?value.toUpperCase():value;
+  const existing=activeBlock(list,type,norm);if(existing)return ajson(res,200,{block:existing,already:true});
+  const blk={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),type,value:norm,
+   label:String(b.label||'').slice(0,120),reason:String(b.reason||'abuse').slice(0,200),
+   expiresAt:b.days?new Date(Date.now()+Math.min(365,+b.days)*864e5).toISOString():null,
+   createdAt:new Date().toISOString(),active:true};
+  list.unshift(blk);await saveBlocks(list.slice(0,500));
+  audit('admin','block',type+' '+norm+' — '+blk.reason);
+  return ajson(res,200,{block:blk})}
  if(p==='/api/admin/fraud'){
   const saved=blob?await blobGetJson('admin/fraud.json')||[]:[];
   const seen=new Set(),all=[];
@@ -966,7 +1021,7 @@ async function adminRoute(req,res,u,p){
   for(const usr of users){const ks=await userKeys(usr);const k=ks.find(x=>!x.revoked)||ks[0];
    rows.push({id:usr.id,email:usr.email,phone:usr.phone,disabled:!!usr.disabled,createdAt:usr.createdAt,lastLoginAt:usr.lastLoginAt||null,
     plan:k?k.plan:null,keyStatus:k?(k.revoked?'revoked':k.suspended?'suspended':Date.parse(k.expiresAt)<=now?'expired':'active'):null,
-    expiresAt:k?k.expiresAt:null,maskedKey:k?maskKey(k.key):null,keyCount:ks.length})}
+    expiresAt:k?k.expiresAt:null,maskedKey:k?maskKey(k.key):null,keyCount:ks.length,lastIp:usr.lastIp||null,lastDevice:usr.lastDevice||null,lastFp:usr.lastFp||null})}
   return ajson(res,200,{count:rows.length,users:rows.sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))})}
  if(p.startsWith('/api/admin/users/')&&req.method==='POST'){
   const b=await readBody(req);const usr=await loadUser(b.userId||'');
@@ -1092,6 +1147,9 @@ async function handler(req,res){
   const limit=p.startsWith('/api/movies/')?600:180;
   if(rateHit(ipRate,ipHash(ipOf(req))+':'+(p.startsWith('/api/movies/')?'m':'a'),limit,60000))return json(res,429,{error:'rate limit — slow down and retry in a minute'})}
  logRequest(req,res,p,u);
+ if(p.startsWith('/api/')&&!p.startsWith('/api/admin/')&&p!=='/api/status'&&p!=='/api/track'&&!p.startsWith('/api/payments/')){
+  const blk=await blockCheck(req,{});
+  if(blk)return json(res,403,{error:'Access blocked ('+blk.type+') — contact support if this is a mistake'})}
  if(req.method==='OPTIONS'){res.writeHead(204);return res.end()}
  try{
   const iconName=p.replace(/^\//,'').replace(/^api\//,'');
