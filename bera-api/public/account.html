@@ -52,7 +52,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:9px 6px;border-bottom:1p
 <div class="row"><button class="btn ghost" id="revealBtn">Reveal key</button><button class="btn ghost" id="copyBtn">Copy key</button></div>
 <div class="msg" id="keyMsg"></div></div>
 <div class="card" id="recover"><h2>Already paid? Recover your key</h2>
-<p class="sub">Paid by M-Pesa but did not get your API key? Paste the full M-Pesa confirmation message. We match its code to the PayHero payment and put the key on this account. Do not pay again.</p>
+<p class="sub">Paid by M-Pesa but did not get your API key? Paste the full M-Pesa confirmation message. We match its code to your Till payment and put the key on this account. Do not pay again.</p>
 <textarea id="recoverMsg" rows="4" style="width:100%;background:#04070f;border:1px solid #26355c;color:#fff;border-radius:12px;padding:13px 16px;font-size:15px" placeholder="e.g. SG722NMVXQ Confirmed. Ksh300.00 paid to ... on ..."></textarea>
 <button class="btn" id="recoverBtn">Verify payment &amp; recover key</button><div class="msg" id="recoverOut"></div></div>
 <div class="card"><h2>Claim a key you already bought</h2>
@@ -102,7 +102,7 @@ async function loadMe(){
  }
  $('payBox').innerHTML=me.payments.length?'<table><tr><th>Plan</th><th>Amount</th><th>Date</th><th>Reference</th></tr>'+
   me.payments.map(p=>'<tr><td>'+p.plan+'</td><td>KES '+p.amount+'</td><td>'+String(p.paidAt).slice(0,10)+'</td><td class="mono">'+p.ref+'</td></tr>').join('')+'</table>'
-  :'No PayHero payments yet on this account.';
+  :'No M-Pesa payments yet on this account.';
 }
 $('authBtn').onclick=async()=>{
  try{
@@ -117,7 +117,7 @@ $('logoutBtn').onclick=async()=>{await api('/api/account/logout',{method:'POST'}
 $('revealBtn').onclick=()=>{const el=$('keyShown');if(el&&realKey)el.textContent=realKey};
 $('copyBtn').onclick=async()=>{if(!realKey)return;try{await navigator.clipboard.writeText(realKey);$('keyMsg').textContent='Key copied ✓'}catch(e){$('keyMsg').textContent=realKey}};
 $('recoverBtn').onclick=async()=>{
- const btn=$('recoverBtn');btn.disabled=true;$('recoverOut').textContent='Checking your M-Pesa code against PayHero payments…';
+ const btn=$('recoverBtn');btn.disabled=true;$('recoverOut').textContent='Checking your M-Pesa code against your Till payment…';
  try{
   const r=await fetch('/api/account/recover-key',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({message:$('recoverMsg').value})});
   const d=await r.json();

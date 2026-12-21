@@ -36,7 +36,7 @@ canvas{width:100%;height:180px}
 <p id="loginMsg" class="err"></p>
 <p class="muted" style="font-size:13px">Password is the <span class="mono">BERA_ADMIN_PASSWORD</span> set in Vercel env for project bera-api.</p>
 </section>
-<div id="dash" style="display:none"><p class="muted">Movie API is <b>key-only</b>: every /api/movies/* request needs a valid active key (Starter KES 300/mo, Unlimited KES 1000/year, both unlimited; internal Test key 50/day per IP for the test screens, revocable below). No free/no-key plan for sale. Revenue counts only real PayHero payments — manual/test keys are KES 0.</p>
+<div id="dash" style="display:none"><p class="muted">Movie API is <b>key-only</b>: every /api/movies/* request needs a valid active key (Starter KES 300/mo, Unlimited KES 1000/year, both unlimited; internal Test key 50/day per IP for the test screens, revocable below). No free/no-key plan for sale. Revenue counts only real paid orders — manual/test keys are KES 0.</p>
 <section class="card"><div class="row" style="justify-content:space-between"><h2>Overview</h2><button class="ghost small" onclick="loadAll()">Refresh</button></div>
 <div class="grid" id="stats"></div><p class="muted" id="note"></p></section>
 <section class="card"><h2>Requests — last 14 days</h2><canvas id="chart" width="1000" height="360"></canvas><p class="muted" id="cats"></p></section>
@@ -67,7 +67,7 @@ canvas{width:100%;height:180px}
 <select id="promoPlan"><option value="">Both plans</option><option value="starter">Starter</option><option value="unlimited">Unlimited</option></select>
 <button id="promoBtn">Create promo</button></div>
 <div class="scroll"><table><thead><tr><th>Code</th><th>Discount</th><th>Uses</th><th>Expiry</th><th>Plans</th><th>Status</th><th></th></tr></thead><tbody id="promos"></tbody></table></div></section>
-<section class="card"><h2>Key recovery requests</h2><p class="muted">Paid-but-no-key requests from pasted M-Pesa messages. Approve only after confirming the receipt in PayHero. Approving issues/extends the buyer's key; the receipt cannot be claimed again.</p>
+<section class="card"><h2>Key recovery requests</h2><p class="muted">Paid-but-no-key requests from pasted M-Pesa messages. Approve only after confirming the receipt in M-Pesa/Daraja. Approving issues/extends the buyer's key; the receipt cannot be claimed again.</p>
 <div class="scroll"><table><thead><tr><th>When</th><th>Buyer</th><th>M-Pesa code</th><th>Amount</th><th>Payee / date</th><th>Status</th><th></th></tr></thead><tbody id="recovery"></tbody></table></div>
 <p class="muted" id="recoveryMsg"></p></section>
 <section class="card"><h2>Alerts</h2><p class="muted" id="alertNote"></p><ul class="muted" id="alerts"></ul></section>
@@ -106,13 +106,13 @@ async function loadAll(){
  $('stats').innerHTML=[stat(o.today.total,'Requests today'),stat(o.today.uniqueIps,'Unique IPs today'),
   stat(o.keys.active,'Active keys'),stat(o.keys.total,'Total keys'),stat('KES '+o.payments.revenueKES,'Revenue'),
   stat(o.payments.paid,'Paid orders'),stat(o.payments.pending,'Pending payments'),stat(o.fraud.total,'Fraud events'),stat(o.analytics?o.analytics.today.visitors:'—','Visitors today'),stat(o.analytics?o.analytics.last30d.visitors:'—','Visitors 30d'),stat(o.analytics?o.analytics.today.pageViews:'—','Page views today'),stat(o.analytics?o.analytics.last30d.pricingViews:'—','Pricing views 30d')].join('');
- $('note').textContent=o.note+(o.payments.configured?'':' PayHero not configured yet — payments will show once credentials are set.');
+ $('note').textContent=o.note+(o.payments.configured?'':' Payments not configured yet — set Daraja credentials in Vercel env.');
  $('cats').textContent='Today by category: '+Object.entries(o.today.byCategory).map(([k,v])=>k+' '+v).join(' · ')+
   ' | by plan: '+Object.entries(o.today.byPlan).map(([k,v])=>k+' '+v).join(' · ');
  drawChart(o.chart14d);
  const k=await api('/api/admin/keys');allKeys=k.keys;renderKeys();
  const p=await api('/api/admin/payments');
- $('paySummary').textContent=p.paidCount+' paid (PayHero) · '+p.manualCount+' manual/test (KES 0) · revenue KES '+p.revenueKES+(p.configured?'':' · PayHero credentials not set in Vercel env yet');
+ $('paySummary').textContent=p.paidCount+' paid · '+p.manualCount+' manual/test (KES 0) · revenue KES '+p.revenueKES+(p.configured?'':' · Daraja credentials not set in Vercel env yet');
  $('payments').innerHTML=p.payments.map(x=>`<tr><td class="mono">${esc(x.ref)}</td><td>${esc(x.plan)}</td><td>KES ${esc(x.amount||0)}</td><td>${esc(x.phone||'—')}</td><td><span class="pill ${esc(x.status)}">${esc(x.status)}</span></td><td class="mono">${esc(x.key||'—')}</td><td>${esc(String(x.paidAt||x.createdAt||'').slice(0,16).replace('T',' '))}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">No payments yet</td></tr>';
  const f=await api('/api/admin/fraud');
  $('rules').innerHTML=f.rules.map(r=>'<li>'+esc(r)+'</li>').join('');
@@ -131,7 +131,7 @@ async function loadAnalytics(){
    stat(a.today.pageViews,'Page views today'),stat(a.last30d.pageViews,'Page views 30d'),
    stat(a.today.sessions,'Sessions today'),stat(a.last30d.newVisitors,'New visitors 30d'),stat(a.last30d.returningVisitors,'Returning 30d'),
    stat(a.last30d.pricingViews,'Pricing views 30d'),stat(a.last30d.buyClicks,'Buy clicks 30d'),stat(a.last30d.buyAttempts,'Buy attempts 30d'),
-   stat(a.conversion.paidOrders,'Paid orders (PayHero)'),
+   stat(a.conversion.paidOrders,'Paid orders'),
    stat(a.conversion.paidPerPricingView===null?'—':(a.conversion.paidPerPricingView*100).toFixed(1)+'%','Paid / pricing view')
   ].join('');
   const c=$('anaChart'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);

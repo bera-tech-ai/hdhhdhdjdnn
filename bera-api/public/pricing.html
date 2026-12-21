@@ -70,7 +70,7 @@ footer button[data-logout]:hover{color:#ff3b30}</style></head><body><div class="
 <nav class="topnav"><a class="navlink" href="/">← BERA API</a><span class="sp"></span><a class="navlink" data-auth="out" href="/register?next=%2Fpricing">Create account</a><a class="navlink" data-auth="out" href="/login?next=%2Fpricing">Log in</a><a class="navlink" data-auth="in" href="/account">My account</a><button class="navlink" data-auth="in" data-logout style="width:auto;margin:0;background:transparent;color:#c4d3df">Log out</button><a class="navlink" href="/status">Status</a></nav>
 <h1>BERA <span>API</span> Pricing</h1>
 <p class="sub acctline" id="accountState">Checking account…</p>
-<p class="sub">Movie API keys — every <code>/api/movies/*</code> request requires a valid key; there is no free/no-key movie access. Pay with M-Pesa, get a short key like <code>BERA-XXXXXX</code> instantly. Both plans are unlimited requests.</p>
+<p class="sub">Movie API keys — every <code>/api/movies/*</code> request requires a valid key; there is no free/no-key movie access. Pay with M-Pesa to our Till, get a short key like <code>BERA-XXXXXX</code> instantly. Both plans are unlimited requests.</p>
 <div class="grid">
 <div class="card hot"><h2>Starter</h2><div class="price">KES 300<small>/month</small></div><ul><li>Unlimited requests</li><li>30 days</li><li>Short key BERA-XXXXXX</li></ul><button class="planBtn" onclick="pick('starter')">Get Starter — KES 300/month</button></div>
 <div class="card"><h2>Unlimited</h2><div class="price">KES 1,000<small>/year</small></div><ul><li>Unlimited requests</li><li>365 days</li><li>Short key BERA-XXXXXX</li></ul><button class="planBtn" onclick="pick('unlimited')">Get Unlimited — KES 1,000/year</button></div>
@@ -112,7 +112,7 @@ footer button[data-logout]:hover{color:#ff3b30}</style></head><body><div class="
 <div id="msg"></div>
 </div>
 <div class="buy" id="recover" style="margin-top:26px"><h2>Already paid? Recover your key</h2>
-<p class="sub">Paid by M-Pesa but did not get your API key? Log in, paste the full M-Pesa confirmation message, and we will match its code to the PayHero payment and put the key on your account. Do not pay again.</p>
+<p class="sub">Paid by M-Pesa but did not get your API key? Log in, paste the full M-Pesa confirmation message, and we will match its code to your Till payment and put the key on your account. Do not pay again.</p>
 <div id="recoverLoggedOut"><a href="/register?next=%2Fpricing%23recover">Create account</a> or <a href="/login?next=%2Fpricing%23recover">log in</a> first, then paste your M-Pesa message here.</div>
 <div id="recoverForm" style="display:none"><label>Paste your full M-Pesa message</label>
 <textarea id="recoverMsg" rows="4" style="width:100%;padding:12px;border-radius:9px;border:1px solid #1d3a52;background:#07131d;color:#fff;margin:8px 0" placeholder="e.g. SG722NMVXQ Confirmed. Ksh300.00 paid to ... on ..."></textarea>
@@ -259,7 +259,7 @@ function checkAgain(){
 }
 async function recoverKey(){
  const btn=document.getElementById('recoverBtn'),out=document.getElementById('recoverOut');
- btn.disabled=true;out.textContent='Checking your M-Pesa code against PayHero payments…';
+ btn.disabled=true;out.textContent='Checking your M-Pesa code against your Till payment…';
  try{
   const r=await fetch('/api/account/recover-key',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({message:document.getElementById('recoverMsg').value})});
   const d=await r.json();

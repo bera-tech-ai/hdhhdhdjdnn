@@ -70,7 +70,7 @@ async function getJson(url,opts={}){const r=await fetch(url,{headers:{'user-agen
 async function proxyBinary(res,url,ctype,filename,opts={}){const r=await fetch(url,{headers:{'user-agent':UA,...(opts.headers||{}),...(opts.referer?{referer:opts.referer}:{}),...(opts.range?{range:opts.range}:{})},signal:AbortSignal.timeout(opts.timeout||55000)});if(!r.ok&&r.status!==206)throw new Error('upstream HTTP '+r.status);res.writeHead(r.status===206?206:200,{'content-type':ctype||r.headers.get('content-type')||'application/octet-stream','access-control-allow-origin':'*','cache-control':'private, no-store','accept-ranges':'bytes',...(r.headers.get('content-length')?{'content-length':r.headers.get('content-length')}:{}),...(r.headers.get('content-range')?{'content-range':r.headers.get('content-range')}:{}),...(filename?{'content-disposition':`${opts.inline?'inline':'attachment'}; filename="${filename.replace(/[^\x20-\x7e]/g,'')}"; filename*=UTF-8''${enc(filename)}`}:{})});for await(const ch of r.body)res.write(ch);res.end()}
 function stripTags(x){return String(x||'').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").trim()}
 
-// ---- Bera API keys: short BERA-XXXXXX, PayHero M-Pesa, quota gate on /api/movies/* ----
+// ---- Bera API keys: short BERA-XXXXXX, M-Pesa (Daraja direct, PayHero fallback), quota gate ----
 // crypto already required above
 const PLANS={
  starter:{id:'starter',name:'Starter',price:300,days:30,quotaPerDay:0,unlimited:true,label:'Unlimited requests for 30 days'},
@@ -93,7 +93,7 @@ async function issueKey(plan,phone,ref,opts={}){
   if(await blobGetJson('keys/'+h+'.json')){if(opts.key)throw new Error('key already exists');continue}
   const rec={key,plan,phone,ref,createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+ALL_PLANS[plan].days*864e5).toISOString(),quotaPerDay:ALL_PLANS[plan].quotaPerDay,...(plan==='test'?{label:'Test key'}:{}),...(opts.paid?{}:{manual:true})};
   await blobPutJson('keys/'+h+'.json',rec);
-  if(opts.paid)await blobPutJson('orders/'+ref+'.json',{ref,plan,phone,key,paid:true,payhero:true,amount:PLANS[plan].price,paidAt:rec.createdAt});
+  if(opts.paid)await blobPutJson('orders/'+ref+'.json',{ref,plan,phone,key,paid:true,provider:opts.provider||'payhero',...(opts.provider==='daraja'?{daraja:true}:{payhero:true}),amount:PLANS[plan].price,paidAt:rec.createdAt});
   else await blobPutJson('manual/'+ref+'.json',{ref,plan,phone,key,amount:0,kind:plan==='test'?'test':'manual',createdAt:rec.createdAt});
   return rec}
  throw new Error('could not issue key, retry')}
@@ -120,6 +120,55 @@ function countUsage(id,quota){
  return{used:n,quota:quota||null,remaining:quota?Math.max(0,quota-n):null,ok:!quota||n<=quota}}
 function payheroConfigured(){return !!(process.env.PAYHERO_USERNAME&&process.env.PAYHERO_PASSWORD&&process.env.PAYHERO_CHANNEL_ID)}
 function payheroAuth(){return 'Basic '+Buffer.from(process.env.PAYHERO_USERNAME+':'+process.env.PAYHERO_PASSWORD).toString('base64')}
+// ---- Safaricom Daraja direct (primary when configured; PayHero fallback) ----
+// Secrets come only from Vercel env, filled by Bera himself. Shortcode/till are
+// public payment identifiers with safe defaults; env can override them.
+function darajaConfigured(){return !!(process.env.DARAJA_CONSUMER_KEY&&process.env.DARAJA_CONSUMER_SECRET&&process.env.DARAJA_PASSKEY)}
+function paymentProvider(){return darajaConfigured()?'daraja':(payheroConfigured()?'payhero':null)}
+function paymentsConfigured(){return !!paymentProvider()}
+function darajaShortcode(){return String(process.env.DARAJA_SHORTCODE||'8727875')}
+function darajaTill(){return String(process.env.DARAJA_TILL_NUMBER||'6520888')}
+function darajaBase(){return String(process.env.DARAJA_BASE_URL||'https://api.safaricom.co.ke').replace(/\/$/,'')}
+function darajaTimestamp(){return new Date(Date.now()+3*3600e3).toISOString().replace(/[-:T.Z]/g,'').slice(0,14)} // EAT YYYYMMDDHHmmss
+function darajaPassword(ts){return Buffer.from(darajaShortcode()+process.env.DARAJA_PASSKEY+ts).toString('base64')}
+// Daraja AccountReference is max 12 chars, so the prompt shows a short form of
+// the order ref; the full ref stays internal and in the callback mapping.
+function darajaAccountRef(ref){return ('BERA'+String(ref).replace(/[^A-Z0-9]/gi,'').slice(-8)).toUpperCase()}
+let darajaTokenCache=null;
+async function darajaToken(){
+ if(darajaTokenCache&&Date.now()<darajaTokenCache.exp)return darajaTokenCache.token;
+ const auth='Basic '+Buffer.from(process.env.DARAJA_CONSUMER_KEY+':'+process.env.DARAJA_CONSUMER_SECRET).toString('base64');
+ const r=await fetch(darajaBase()+'/oauth/v1/generate?grant_type=client_credentials',{headers:{authorization:auth},signal:AbortSignal.timeout(30000)});
+ const d=await r.json().catch(()=>({}));
+ if(!r.ok||!d.access_token)throw new Error('Daraja auth failed HTTP '+r.status);
+ darajaTokenCache={token:d.access_token,exp:Date.now()+Math.max(60,(+d.expires_in||3599)-120)*1000};
+ return darajaTokenCache.token}
+async function darajaPost(path,body){
+ const token=await darajaToken();
+ const r=await fetch(darajaBase()+path,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
+ const d=await r.json().catch(()=>({}));
+ return{ok:r.ok,status:r.status,data:d}}
+async function darajaStkPush({amount,phone,ref}){
+ const ts=darajaTimestamp();
+ return darajaPost('/mpesa/stkpush/v1/processrequest',{
+  BusinessShortCode:darajaShortcode(),Password:darajaPassword(ts),Timestamp:ts,
+  TransactionType:'CustomerBuyGoodsOnline',Amount:Math.round(amount),
+  PartyA:phone,PartyB:darajaTill(),PhoneNumber:phone,
+  CallBackURL:'https://bera-api.vercel.app/api/payments/daraja/callback',
+  AccountReference:darajaAccountRef(ref),TransactionDesc:'Bera API key'})}
+async function darajaStkQuery(checkoutRequestId){
+ const ts=darajaTimestamp();
+ return darajaPost('/mpesa/stkpushquery/v1/query',{
+  BusinessShortCode:darajaShortcode(),Password:darajaPassword(ts),Timestamp:ts,
+  CheckoutRequestID:checkoutRequestId})}
+function parseDarajaCallback(b){
+ const cb=b?.Body?.stkCallback||b?.stkCallback||null;if(!cb)return null;
+ const items={};for(const it of (cb.CallbackMetadata?.Item||[]))items[it.Name]=it.Value;
+ return{merchantRequestId:cb.MerchantRequestID||null,checkoutRequestId:cb.CheckoutRequestID||null,
+  resultCode:cb.ResultCode==null?null:+cb.ResultCode,resultDesc:String(cb.ResultDesc||''),
+  amount:items.Amount==null?null:Math.round(+items.Amount),
+  receipt:items.MpesaReceiptNumber?String(items.MpesaReceiptNumber).trim().toUpperCase():null,
+  phone:normPhone(items.PhoneNumber||''),transactionDate:items.TransactionDate||null}}
 function normPhone(p){let s=String(p||'').replace(/\D/g,'');if(s.startsWith('0'))s='254'+s.slice(1);if(s.startsWith('7')||s.startsWith('1'))s='254'+s;return /^254[17]\d{8}$/.test(s)?s:null}
 async function readBody(req){let b='';for await(const c of req)b+=c;try{return JSON.parse(b||'{}')}catch(e){return{}}}
 
@@ -154,11 +203,11 @@ async function fulfillPaidOrder(ref,o,receipt){
   if(o.userId)rec.userId=o.userId;
   await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
  }else{
-  rec=await issueKey(o.plan,o.phone,ref,{paid:true});
+  rec=await issueKey(o.plan,o.phone,ref,{paid:true,provider:o.provider||'payhero'});
   if(o.userId){rec.userId=o.userId;await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);
    const bu=await loadUser(o.userId);if(bu&&!bu.keyHashes.includes(keyHash(rec.key))){bu.keyHashes.push(keyHash(rec.key));await saveUser(bu)}}
  }
- const order={ref,plan:o.plan,phone:o.phone,key:rec.key,paid:true,payhero:true,amount,paidAt:new Date().toISOString(),
+ const order={ref,plan:o.plan,phone:o.phone,key:rec.key,paid:true,provider:o.provider||'payhero',...((o.provider==='daraja')?{daraja:true}:{payhero:true}),amount,paidAt:new Date().toISOString(),
   ...(o.userId?{userId:o.userId}:{}),...(o.promo?{promo:o.promo}:{}),...(existing?{renewed:true}:{}),
   ...(receipt?{receipt,receiptHash:receiptHash(receipt)}:{})};
  await blobPutJson('orders/'+ref+'.json',order);
@@ -172,46 +221,84 @@ async function issueOrExtendForUser(user,planId,ref,amount,receipt){
  if(rec){rec.plan=planId;rec.revoked=false;rec.suspended=false;rec.userId=user.id;
   rec.expiresAt=new Date(Math.max(Date.now(),Date.parse(rec.expiresAt)||0)+PLANS[planId].days*864e5).toISOString();
   await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
- }else{rec=await issueKey(planId,user.phone,ref,{paid:true});rec.userId=user.id;
+ }else{rec=await issueKey(planId,user.phone,ref,{paid:true,provider:'daraja'});rec.userId=user.id;
   await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);
   if(!user.keyHashes.includes(keyHash(rec.key))){user.keyHashes.push(keyHash(rec.key));await saveUser(user)}}
- const order={ref,plan:planId,phone:user.phone,key:rec.key,paid:true,payhero:true,amount:amount||PLANS[planId].price,
+ const order={ref,plan:planId,phone:user.phone,key:rec.key,paid:true,provider:'recovery',amount:amount||PLANS[planId].price,
   paidAt:new Date().toISOString(),userId:user.id,claimedByUserId:user.id,recoveryClaimedAt:new Date().toISOString(),
   ...(receipt?{receipt,receiptHash:receiptHash(receipt)}:{})};
  await blobPutJson('orders/'+ref+'.json',order);
  return{rec,order}}
 
-// Verify a pending checkout with PayHero and fulfil it if paid. Used by the
-// status poll and by the PayHero callback, so a payment that completes after
-// the buyer pressed Cancel is still credited to their account (never lost).
+// Verify a pending checkout with the payment provider and fulfil it if paid.
+// Used by the status poll and by provider callbacks, so a payment that
+// completes after the buyer pressed Cancel is still credited (never lost).
+// Callback bodies alone are never trusted: Daraja is verified by STK query,
+// PayHero by its transaction-status endpoint.
 async function verifyAndFulfill(ref){
  const done=await blobGetJson('orders/'+ref+'.json');
  if(done&&isRealPaidOrder(done)){const rec=await lookupKey(done.key);
-  return{state:'paid',apiKey:done.key,plan:done.plan,expiresAt:rec?rec.expiresAt:null}}
+  return{state:'paid',apiKey:done.key,plan:done.plan,expiresAt:rec?rec.expiresAt:null,provider:done.provider||null}}
  const pend=await blobGetJson('pending/'+ref+'.json');
  const wasCancelled=!!(pend&&pend.status==='cancelled');
- if(!payheroConfigured())return{state:wasCancelled?'cancelled':'pending',configured:false,wasCancelled};
+ const provider=(pend&&pend.provider)||paymentProvider();
+ if(!provider)return{state:wasCancelled?'cancelled':'pending',configured:false,wasCancelled};
+ if(provider==='daraja'){
+  if(!darajaConfigured())return{state:wasCancelled?'cancelled':'pending',configured:false,provider,wasCancelled};
+  if(!pend||!pend.checkoutRequestId)return{state:wasCancelled?'cancelled':'pending',provider,wasCancelled};
+  let q;try{q=await darajaStkQuery(pend.checkoutRequestId)}catch(e){
+   return{state:wasCancelled?'cancelled':'pending',provider,wasCancelled,queryError:String(e.message||e).slice(0,120)}}
+  const d=q.data||{};
+  // While the customer has not acted, Daraja query returns an error payload
+  // (500.001.1001 "transaction is being processed") — that is pending, not failed.
+  const rc=d.ResultCode==null?null:+d.ResultCode;
+  if(rc===0){
+   const o={...pend,provider:'daraja'};
+   if(!PLANS[o.plan])return{state:'error',error:'paid but plan unknown',provider};
+   const cb=await blobGetJson('callbacks/'+ref+'.json');
+   const receipt=(cb&&cb.receipt)||pend.receipt||null;
+   // Amount/phone from the Daraja callback must match this checkout.
+   if(cb&&cb.amount!=null&&cb.amount!==(pend.amount||PLANS[pend.plan].price)){
+    addAlert('daraja-amount-mismatch','Daraja callback amount KES '+cb.amount+' != checkout KES '+(pend.amount||PLANS[pend.plan].price)+' ref '+ref);
+    return{state:'error',error:'paid amount does not match checkout — contact support, do not pay again',provider}}
+   if(cb&&cb.phone&&pend.phone&&cb.phone!==pend.phone){
+    addAlert('daraja-phone-mismatch','Daraja callback phone differs from checkout ref '+ref);
+    return{state:'error',error:'paid phone does not match checkout — contact support, do not pay again',provider}}
+   const {rec}=await fulfillPaidOrder(ref,o,receipt);
+   if(wasCancelled){audit(o.email||o.phone||'buyer','payment-after-cancel','Paid after cancel, key credited ref '+ref);
+    addAlert('payment-after-cancel','Payment completed after cancel and was credited ref '+ref)}
+   return{state:'paid',apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,provider,wasCancelled}}
+  if(rc!=null){
+   // 1032 cancelled by user, 1037 timeout/no response, 1 insufficient funds,
+   // 2001 wrong PIN, etc. — a real final failure from Daraja.
+   if(pend.status==='pending'){pend.status='failed';pend.failedAt=new Date().toISOString();
+    pend.darajaResultCode=rc;pend.darajaResultDesc=String(d.ResultDesc||'').slice(0,200);
+    try{await blobPutJson('pending/'+ref+'.json',pend)}catch(e){}}
+   return{state:wasCancelled?'cancelled':'failed',provider,darajaResultCode:rc,wasCancelled}}
+  return{state:wasCancelled?'cancelled':'pending',provider,wasCancelled}}
+ // PayHero fallback (only when Daraja is not configured, or old pending order)
+ if(!payheroConfigured())return{state:wasCancelled?'cancelled':'pending',configured:false,provider,wasCancelled};
  const r=await fetch('https://backend.payhero.co.ke/api/v2/transaction-status?reference='+enc(ref),{headers:{authorization:payheroAuth()},signal:AbortSignal.timeout(30000)});
  const d=await r.json().catch(()=>({}));
  const st=String(d?.status||d?.Status||d?.response?.Status||'').toUpperCase();
  const paid=st.includes('SUCCESS')||st==='COMPLETED'||(d?.success===true&&st!=='PENDING'&&st!=='QUEUED'&&st!=='');
  if(paid){
   const o=orders.get(ref)||pend||{plan:(ref.split('-')[1]||'').toLowerCase(),phone:''};
-  if(!PLANS[o.plan])return{state:'error',error:'paid but plan unknown',payhero:d};
+  if(!PLANS[o.plan])return{state:'error',error:'paid but plan unknown',provider};
   const receipt=payheroReceiptOf(d)||o.receipt||null;
-  const {rec}=await fulfillPaidOrder(ref,o,receipt);
+  const {rec}=await fulfillPaidOrder(ref,{...o,provider:'payhero'},receipt);
   if(wasCancelled){audit(o.email||o.phone||'buyer','payment-after-cancel','Paid after cancel, key credited ref '+ref);
    addAlert('payment-after-cancel','Payment completed after cancel and was credited ref '+ref)}
-  return{state:'paid',apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,wasCancelled}}
+  return{state:'paid',apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,provider,wasCancelled}}
  if(/FAIL|CANCEL|DECLIN|REJECT|EXPIRE|ABORT/.test(st)){
   if(pend&&pend.status==='pending'){pend.status='failed';pend.failedAt=new Date().toISOString();pend.payheroStatus=st;
    try{await blobPutJson('pending/'+ref+'.json',pend)}catch(e){}}
-  return{state:wasCancelled?'cancelled':'failed',payheroStatus:st.toLowerCase(),wasCancelled}}
- return{state:wasCancelled?'cancelled':'pending',payheroStatus:st?st.toLowerCase():'pending',wasCancelled}}
+  return{state:wasCancelled?'cancelled':'failed',provider,payheroStatus:st.toLowerCase(),wasCancelled}}
+ return{state:wasCancelled?'cancelled':'pending',provider,payheroStatus:st?st.toLowerCase():'pending',wasCancelled}}
 const recoveryAttempts=new Map();
 const stkInFlight=new Set();
 async function keysRoute(req,res,u,p){
- if(p==='/api/keys/plans')return json(res,200,{plans:Object.values(PLANS),currency:'KES',payment:'M-Pesa via PayHero',paymentsConfigured:payheroConfigured(),keyFormat:'BERA-XXXXXX',movieApiKeyRequired:true,note:'Every /api/movies/* request requires a valid API key. There is no free/no-key movie access.',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX) on every /api/movies/* request',pricing:'https://bera-api.vercel.app/pricing'});
+ if(p==='/api/keys/plans')return json(res,200,{plans:Object.values(PLANS),currency:'KES',payment:darajaConfigured()?'M-Pesa Till (Daraja direct)':(payheroConfigured()?'M-Pesa':'M-Pesa Till'),paymentProvider:paymentProvider(),paymentsConfigured:paymentsConfigured(),darajaConfigured:darajaConfigured(),keyFormat:'BERA-XXXXXX',movieApiKeyRequired:true,note:'Every /api/movies/* request requires a valid API key. There is no free/no-key movie access.',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX) on every /api/movies/* request',pricing:'https://bera-api.vercel.app/pricing'});
  if(req.method==='POST'&&p==='/api/keys/buy'){
   const b=await readBody(req),plan=PLANS[b.plan];
   const buyer=await sessionUser(req);
@@ -226,7 +313,8 @@ async function keysRoute(req,res,u,p){
   const amount=promoAmount(plan.price,promo);
   let renewKey=null;
   if(b.key){renewKey=await lookupKey(b.key);if(!renewKey||renewKey.plan==='test')return json(res,400,{error:'renew key not found'})}
-  if(!payheroConfigured())return json(res,503,{error:'Payments not configured yet: set PAYHERO_USERNAME, PAYHERO_PASSWORD, PAYHERO_CHANNEL_ID in Vercel env',plan:plan.id,amount,promo:promo?promo.code:null,loggedIn:!!buyer});
+  const provider=paymentProvider();
+  if(!provider)return json(res,503,{error:'Payments not configured yet: set DARAJA_CONSUMER_KEY, DARAJA_CONSUMER_SECRET, DARAJA_PASSKEY in Vercel env',plan:plan.id,amount,promo:promo?promo.code:null,loggedIn:!!buyer});
   // ---- Duplicate-STK guard ----
   // One prompt per checkout: reuse a recent pending checkout for the same
   // account/phone+plan (or same idempotency key) instead of sending another
@@ -242,7 +330,7 @@ async function keysRoute(req,res,u,p){
     .filter(o=>(o.status==='pending'||o.status==='sending')&&o.plan===plan.id&&o.phone===phone&&now-Date.parse(o.createdAt)<PENDING_REUSE_MS)
     .sort((a,c)=>Date.parse(c.createdAt)-Date.parse(a.createdAt))[0];
   if(reusable){
-   return json(res,200,{reference:reusable.ref,plan:reusable.plan,amount:reusable.amount,phone,promo:reusable.promo||null,loggedIn:!!buyer,duplicate:true,
+   return json(res,200,{reference:reusable.ref,plan:reusable.plan,amount:reusable.amount,phone,paymentProvider:reusable.provider||provider,promo:reusable.promo||null,loggedIn:!!buyer,duplicate:true,
     message:'A payment prompt for this checkout was already sent — no new prompt was sent. Enter your PIN on the existing prompt, or cancel and wait before trying again.',
     statusUrl:'/api/keys/status?reference='+reusable.ref})}
   const recent=mine.filter(o=>now-Date.parse(o.createdAt)<STK_RATE_MS)
@@ -255,20 +343,61 @@ async function keysRoute(req,res,u,p){
   stkInFlight.add(flightKey);
   try{
    const ref='BERA-'+plan.id.toUpperCase()+'-'+Date.now().toString(36).toUpperCase()+'-'+bcrypto.randomBytes(2).toString('hex').toUpperCase();
-   const pendRec={ref,plan:plan.id,phone,amount,createdAt:new Date().toISOString(),status:'sending',
+   const pendRec={ref,plan:plan.id,phone,amount,provider,createdAt:new Date().toISOString(),status:'sending',...(provider==='daraja'?{accountReference:darajaAccountRef(ref)}:{}),
     ...(buyer?{userId:buyer.id,email:buyer.email}:{}),...(promo?{promo:promo.code}:{}),
     ...(renewKey?{renewKeyHash:keyHash(renewKey.key)}:{}),...(idem?{idempotencyKey:idem}:{})};
    if(blob)await blobPutJson('pending/'+ref+'.json',pendRec);
-   const r=await fetch('https://backend.payhero.co.ke/api/v2/payments',{method:'POST',headers:{'content-type':'application/json',authorization:payheroAuth()},body:JSON.stringify({amount,phone_number:phone,channel_id:+process.env.PAYHERO_CHANNEL_ID,provider:'m-pesa',external_reference:ref,callback_url:'https://bera-api.vercel.app/api/keys/callback'}),signal:AbortSignal.timeout(30000)});
-   const d=await r.json().catch(()=>({}));
-   if(!r.ok){pendRec.status='failed';pendRec.failedAt=new Date().toISOString();
-    if(blob)try{await blobPutJson('pending/'+ref+'.json',pendRec)}catch(e){}
-    return json(res,502,{error:'PayHero STK failed',detail:d})}
+   let stkDetail=null;
+   if(provider==='daraja'){
+    let out;try{out=await darajaStkPush({amount,phone,ref})}catch(e){out={ok:false,data:{error:String(e.message||e)}}}
+    const d=out.data||{};
+    if(!out.ok||String(d.ResponseCode)!=='0'||!d.CheckoutRequestID){
+     pendRec.status='failed';pendRec.failedAt=new Date().toISOString();
+     pendRec.darajaError=String(d.errorMessage||d.ResponseDescription||d.error||('HTTP '+out.status)).slice(0,200);
+     if(blob)try{await blobPutJson('pending/'+ref+'.json',pendRec)}catch(e){}
+     return json(res,502,{error:'M-Pesa prompt could not be sent. Check the number and try again.',paymentProvider:provider,detail:pendRec.darajaError})}
+    pendRec.checkoutRequestId=d.CheckoutRequestID;pendRec.merchantRequestId=d.MerchantRequestID||null;
+    stkDetail={checkoutRequestId:d.CheckoutRequestID};
+   }else{
+    const r=await fetch('https://backend.payhero.co.ke/api/v2/payments',{method:'POST',headers:{'content-type':'application/json',authorization:payheroAuth()},body:JSON.stringify({amount,phone_number:phone,channel_id:+process.env.PAYHERO_CHANNEL_ID,provider:'m-pesa',external_reference:ref,callback_url:'https://bera-api.vercel.app/api/keys/callback'}),signal:AbortSignal.timeout(30000)});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok){pendRec.status='failed';pendRec.failedAt=new Date().toISOString();
+     if(blob)try{await blobPutJson('pending/'+ref+'.json',pendRec)}catch(e){}
+     return json(res,502,{error:'M-Pesa prompt could not be sent. Check the number and try again.',paymentProvider:provider})}
+    stkDetail={};
+   }
    orders.set(ref,{plan:plan.id,phone,at:Date.now()});
    pendRec.status='pending';pendRec.stkSentAt=new Date().toISOString();
    if(blob)try{await blobPutJson('pending/'+ref+'.json',pendRec)}catch(e){}
-   return json(res,200,{reference:ref,plan:plan.id,amount,phone,promo:promo?promo.code:null,loggedIn:!!buyer,message:'Check your phone and enter M-Pesa PIN',statusUrl:'/api/keys/status?reference='+ref,payhero:d})}
+   return json(res,200,{reference:ref,plan:plan.id,amount,phone,paymentProvider:provider,promo:promo?promo.code:null,loggedIn:!!buyer,message:'Check your phone and enter M-Pesa PIN',statusUrl:'/api/keys/status?reference='+ref,...stkDetail})}
   finally{stkInFlight.delete(flightKey)}}
+ if(p==='/api/payments/daraja/callback'){const b=await readBody(req);
+  const cb=parseDarajaCallback(b);
+  if(!cb)return json(res,200,{ResultCode:0,ResultDesc:'Accepted'});
+  // Find the checkout by CheckoutRequestID (the callback carries no order ref).
+  let pend=null;
+  if(blob&&cb.checkoutRequestId){
+   const all=await listBlobJson('pending/');
+   pend=all.find(o=>o&&o.checkoutRequestId===cb.checkoutRequestId)||null}
+  const ref=pend?pend.ref:null;
+  if(ref&&blob){try{
+   await blobPutJson('callbacks/'+ref+'.json',{ref,provider:'daraja',receipt:cb.receipt,
+    receiptHash:cb.receipt?receiptHash(cb.receipt):null,amount:cb.amount,phone:cb.phone,
+    resultCode:cb.resultCode,resultDesc:cb.resultDesc,checkoutRequestId:cb.checkoutRequestId,
+    merchantRequestId:cb.merchantRequestId,transactionDate:cb.transactionDate,
+    status:cb.resultCode===0?'SUCCESS':'FAILED',receivedAt:new Date().toISOString()});
+   if(cb.receipt&&!pend.receipt){pend.receipt=cb.receipt;pend.receiptHash=receiptHash(cb.receipt);
+    await blobPutJson('pending/'+ref+'.json',pend)}
+   const ord=await blobGetJson('orders/'+ref+'.json');
+   if(ord&&cb.receipt&&!ord.receipt){ord.receipt=cb.receipt;ord.receiptHash=receiptHash(cb.receipt);
+    await blobPutJson('orders/'+ref+'.json',ord)}
+  }catch(e){}
+   // Credit even after Cancel; verified by Daraja STK query, not this body.
+   if(cb.resultCode===0){try{await verifyAndFulfill(ref)}catch(e){}}
+   else if(pend.status==='pending'){pend.status='failed';pend.failedAt=new Date().toISOString();
+    pend.darajaResultCode=cb.resultCode;pend.darajaResultDesc=cb.resultDesc.slice(0,200);
+    try{await blobPutJson('pending/'+ref+'.json',pend)}catch(e){}}}
+  return json(res,200,{ResultCode:0,ResultDesc:'Accepted',reference:ref})}
  if(p==='/api/keys/callback'){const b=await readBody(req);
   const ref=b?.response?.ExternalReference||b?.ExternalReference||b?.external_reference||b?.user_reference||null;
   const receipt=payheroReceiptOf(b);
@@ -304,8 +433,8 @@ async function keysRoute(req,res,u,p){
   const ref=u.searchParams.get('reference')||'';if(!ref)return json(res,400,{error:'reference required'});
   const v=await verifyAndFulfill(ref);
   if(v.configured===false&&v.state==='pending')return json(res,503,{error:'Payments not configured yet'});
-  if(v.state==='error')return json(res,502,{error:v.error,payhero:v.payhero});
-  return json(res,200,{reference:ref,status:v.state,state:v.state,payheroStatus:v.payheroStatus||null,
+  if(v.state==='error')return json(res,502,{error:v.error,paymentProvider:v.provider||null});
+  return json(res,200,{reference:ref,status:v.state,state:v.state,paymentProvider:v.provider||null,payheroStatus:v.payheroStatus||null,darajaResultCode:v.darajaResultCode??null,
    wasCancelled:!!v.wasCancelled,
    ...(v.state==='paid'?{apiKey:v.apiKey,plan:v.plan,expiresAt:v.expiresAt,quotaPerDay:'unlimited',
      message:v.wasCancelled?'Payment completed after cancel — your key has been credited to your account.':'Paid — your key is ready.'}:{}),
@@ -652,20 +781,18 @@ async function accountRoute(req,res,u,p){
     message:'Payment verified. Your key is now on your account - see My account.'})}
   const pending=await listBlobJson('pending/');
   const pend=pending.find(o=>o.receiptHash===rHash||String(o.receipt||'').toUpperCase()===parsed.receipt);
-  if(pend&&PLANS[pend.plan]&&payheroConfigured()){
+  if(pend&&PLANS[pend.plan]&&paymentsConfigured()&&(!parsed.amount||parsed.amount===(pend.amount||PLANS[pend.plan].price))){
    try{
-    const r=await fetch('https://backend.payhero.co.ke/api/v2/transaction-status?reference='+enc(pend.ref),{headers:{authorization:payheroAuth()},signal:AbortSignal.timeout(30000)});
-    const d=await r.json().catch(()=>({}));
-    const st=String(d?.status||d?.Status||d?.response?.Status||'').toUpperCase();
-    const paid=st.includes('SUCCESS')||st==='COMPLETED';
-    if(paid&&(!parsed.amount||parsed.amount===(pend.amount||PLANS[pend.plan].price))){
-     pend.userId=user.id;pend.email=user.email;
-     const {rec,order}=await fulfillPaidOrder(pend.ref,pend,parsed.receipt);
-     order.claimedByUserId=user.id;order.recoveryClaimedAt=new Date().toISOString();
-     await blobPutJson('orders/'+pend.ref+'.json',order);
-     audit(user.email,'recover-key','PayHero-verified pending payment '+pend.plan+' ref '+pend.ref);
-     return json(res,200,{recovered:true,plan:rec.plan,apiKey:rec.key,expiresAt:rec.expiresAt,
-      message:'Payment verified with PayHero. Your key is now on your account - see My account.'})}
+    if(!pend.userId){pend.userId=user.id;pend.email=user.email;await blobPutJson('pending/'+pend.ref+'.json',pend)}
+    const v=await verifyAndFulfill(pend.ref);
+    if(v.state==='paid'){
+     const ord=await blobGetJson('orders/'+pend.ref+'.json');
+     if(ord&&!ord.receipt){ord.receipt=parsed.receipt;ord.receiptHash=rHash}
+     if(ord){ord.claimedByUserId=user.id;ord.recoveryClaimedAt=new Date().toISOString();
+      await blobPutJson('orders/'+pend.ref+'.json',ord)}
+     audit(user.email,'recover-key','Provider-verified pending payment '+pend.plan+' ref '+pend.ref);
+     return json(res,200,{recovered:true,plan:v.plan,apiKey:v.apiKey,expiresAt:v.expiresAt,
+      message:'Payment verified. Your key is now on your account - see My account.'})}
    }catch(e){}
   }
   const existing=(await listBlobJson('recovery/')).find(x=>x.receiptHash===rHash&&x.status==='pending');
@@ -681,8 +808,8 @@ async function accountRoute(req,res,u,p){
    audit(user.email,'recover-key-request','No stored payment match; saved for admin review '+reqId);
   }
   if(atts.length>=3)await addFraud('recovery-invalid','Repeated unmatched M-Pesa recovery codes from '+user.email,req);
-  return json(res,202,{recovered:false,savedForReview:true,requestId:reqId,paymentsConfigured:payheroConfigured(),
-   message:'We could not match that M-Pesa code to a stored PayHero payment yet'+(payheroConfigured()?'':' (PayHero is not configured on the server yet, so automatic verification is limited)')+'. Your request is saved for admin review - do not pay again. We will issue your key once the payment is confirmed.'})}
+  return json(res,202,{recovered:false,savedForReview:true,requestId:reqId,paymentsConfigured:paymentsConfigured(),paymentProvider:paymentProvider(),
+   message:'We could not match that M-Pesa code to a stored payment yet'+(paymentsConfigured()?'':' (payments are not configured on the server yet, so automatic verification is limited)')+'. Your request is saved for admin review - do not pay again. We will issue your key once the payment is confirmed.'})}
  if(p==='/api/account/change-password'&&req.method==='POST'){
   const b=await readBody(req);
   if(!verifyPassword(b.current||'',user.passHash))return json(res,401,{error:'current password wrong'});
@@ -709,7 +836,8 @@ async function statusRoute(req,res){
  checks.api={ok:true};
  let blobOk=false;try{if(blob){await blob.list({prefix:'keys/',limit:1});blobOk=true}}catch(e){}
  checks.blob={ok:blobOk};
- checks.payhero={configured:payheroConfigured(),note:payheroConfigured()?'configured':'not configured — buy returns 503, no fake success'};
+ checks.payments={provider:paymentProvider(),configured:paymentsConfigured(),daraja:{configured:darajaConfigured()},payhero:{configured:payheroConfigured()},note:darajaConfigured()?'Daraja direct configured':(payheroConfigured()?'PayHero fallback configured; Daraja env not filled yet':'not configured — buy returns 503, no fake success')};
+ checks.daraja={configured:darajaConfigured()};checks.payhero={configured:payheroConfigured()};
  let upstreamOk=false,upstreamMs=null,upstreamError=null;
  const t0=Date.now();
  try{const r=await fetch('https://h5-api.aoneroom.com/wefeed-h5api-bff/home?host=moviebox.ph',
@@ -745,7 +873,7 @@ async function adminRoute(req,res,u,p){
  if(p==='/api/admin/logout'&&req.method==='POST'){res.setHeader('set-cookie','bera_admin=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0');return ajson(res,200,{loggedIn:false})}
  if(!p.startsWith('/api/admin/'))return null;
  if(!isAdmin(req))return ajson(res,401,{error:'admin login required',login:'/admin'});
- if(p==='/api/admin/me')return ajson(res,200,{admin:true,paymentsConfigured:payheroConfigured(),blob:!!blob});
+ if(p==='/api/admin/me')return ajson(res,200,{admin:true,paymentsConfigured:paymentsConfigured(),paymentProvider:paymentProvider(),darajaConfigured:darajaConfigured(),blob:!!blob});
  if(p==='/api/admin/analytics'){
   const st=await loadStats();
   const lat=[...(st.lat||[])].sort((a,b)=>a-b);
@@ -778,7 +906,7 @@ async function adminRoute(req,res,u,p){
    keys:{total:keys.length,active:keys.filter(k=>!k.revoked&&Date.parse(k.expiresAt)>now).length,
     expired:keys.filter(k=>!k.revoked&&Date.parse(k.expiresAt)<=now).length,revoked:keys.filter(k=>k.revoked).length,
     starter:keys.filter(k=>k.plan==='starter').length,unlimited:keys.filter(k=>k.plan==='unlimited').length,test:keys.filter(k=>k.plan==='test').length},
-   payments:{paid:paidOrders.length,manual:ordersList.length-paidOrders.length+manualOrders.length,pending:pending.filter(x=>!paidOrders.some(o=>o.ref===x.ref)).length,revenueKES:revenue,configured:payheroConfigured(),note:'Revenue counts only real PayHero-paid orders; manual/test keys are KES 0.'},
+   payments:{paid:paidOrders.length,manual:ordersList.length-paidOrders.length+manualOrders.length,pending:pending.filter(x=>!paidOrders.some(o=>o.ref===x.ref)).length,revenueKES:revenue,configured:paymentsConfigured(),paymentProvider:paymentProvider(),note:'Revenue counts only real paid orders (Daraja/PayHero); manual/test keys are KES 0.'},
    fraud:{total:Math.max(fraudSaved.length,fraudEvents.length),recent:(fraudEvents.length?fraudEvents:fraudSaved).slice(0,10)},
    analytics:await analyticsSummary(30),
    uptimeSeconds:Math.floor(process.uptime()),note:'Usage counters persist daily to Blob; per-instance bursts are best-effort on serverless.'})}
@@ -808,7 +936,7 @@ async function adminRoute(req,res,u,p){
    ...manualRows.map(o=>({...o,status:orderKind(o),kind:orderKind(o),amount:0})),
    ...pending.filter(x=>!doneRefs.has(x.ref)).map(x=>({...x,status:'pending',kind:'pending',amount:PLANS[x.plan]?PLANS[x.plan].price:0}))]
    .sort((a,b)=>String(b.paidAt||b.createdAt).localeCompare(String(a.paidAt||a.createdAt)));
-  return ajson(res,200,{count:rows.length,paidCount:paid.length,manualCount:manualRows.length,revenueKES:paid.reduce((a,o)=>a+(o.amount||PLANS[o.plan].price),0),configured:payheroConfigured(),note:'Revenue counts only real PayHero-paid orders; manual/test entries are KES 0.',payments:rows})}
+  return ajson(res,200,{count:rows.length,paidCount:paid.length,manualCount:manualRows.length,revenueKES:paid.reduce((a,o)=>a+(o.amount||PLANS[o.plan].price),0),configured:paymentsConfigured(),paymentProvider:paymentProvider(),note:'Revenue counts only real paid orders (Daraja/PayHero); manual/test entries are KES 0.',payments:rows})}
  if(p==='/api/admin/fraud'){
   const saved=blob?await blobGetJson('admin/fraud.json')||[]:[];
   const seen=new Set(),all=[];
@@ -935,7 +1063,7 @@ async function servePublic(req,res,file){
 async function handler(req,res){
  const u=new URL(req.url,'http://x');let p=u.pathname;if(u.searchParams.get('__path')){const pp=u.searchParams.get('__path');p=pp==='playground'?'/playground':'/api/'+pp;u.searchParams.delete('__path')}
  res.setHeader('access-control-allow-origin','*');res.setHeader('access-control-allow-headers','content-type,range,x-api-key,authorization,x-admin-key');
- if(p.startsWith('/api/movies')||p.startsWith('/api/tryit')||p.startsWith('/api/keys')||p.startsWith('/api/account'))res.__auth=true;
+ if(p.startsWith('/api/movies')||p.startsWith('/api/tryit')||p.startsWith('/api/keys')||p.startsWith('/api/payments')||p.startsWith('/api/account'))res.__auth=true;
  logRequest(req,res,p,u);
  if(req.method==='OPTIONS'){res.writeHead(204);return res.end()}
  try{
@@ -973,7 +1101,7 @@ async function handler(req,res){
    res.setHeader('x-bera-tryit',own?'own-key':'test-key');
    req.url=tu.pathname+tu.search;
    return handler(req,res)}
-  if(p.startsWith('/api/keys/')){const r=await keysRoute(req,res,u,p);if(r!==null)return r}
+  if(p.startsWith('/api/keys/')||p.startsWith('/api/payments/')){const r=await keysRoute(req,res,u,p);if(r!==null)return r}
   if(p==='/api/movies'||p.startsWith('/api/movies/')){if(!(await movieGate(req,res,u)))return}
   if(p==='/api/health')return json(res,200,{status:'ok',blob:!!blob,uptime_seconds:Math.floor(process.uptime())});
   if(p==='/api/music/search'){const q=u.searchParams.get('q')||'';const d=await cached('s:'+q,600000,()=>innertube('search',{query:q}));const items=parseItems(d);return json(res,200,{query:q,count:items.length,topResult:items[0]||null,results:items})}
