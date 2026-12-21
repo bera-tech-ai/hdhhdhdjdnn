@@ -442,7 +442,7 @@ const CATS=[
 ['GET','Drama','/api/movies/drama','Short dramas.'],
 ['GET','K-Drama','/api/movies/kdrama','Korean dramas.'],
 ['GET','Nollywood','/api/movies/nollywood','Nollywood tab.']]},
-{name:'Sports',icon:'⚽',desc:'API key required — same key as Movies. Paid key: Movies + Sports unlimited. Test key: Movies + Sports 50 requests/day. Live scores, fixtures, standings, teams, match events/lineups/stats, sports channels and match streams.',eps:[
+{name:'Sports',icon:'⚽',desc:'API key required — same key as Movies. Paid key: Movies + Sports unlimited. Test key: Movies + Sports 50 requests/day. Live scores, fixtures, standings, teams, match events/lineups/stats, news, highlights, replays, sports channels and match streams.',eps:[
 ['GET','Sports API Index','/api/sports','All sports endpoints and leagues.'],
 ['GET','Live Scores','/api/sports/live','Football matches live right now.'],
 ['GET','Fixtures','/api/sports/fixtures?league=eng.1','Fixtures by league and date.'],
@@ -466,6 +466,10 @@ const CATS=[
 ['GET','Channel Search','/api/sports/channels/search?q=bein','Find a sports channel.'],
 ['GET','Match Streams','/api/sports/streams','Match stream events (best-effort).'],
 ['GET','Live Match Streams','/api/sports/streams/live','Live match stream events.'],
+['GET','Sports News','/api/sports/news?league=eng.1','Latest football news with images.'],
+['GET','News Article','/api/sports/news/50848455?league=eng.1','One article summary + publisher link.'],
+['GET','Highlights','/api/sports/highlights?league=eng.1','Match highlights videos (embed playback).'],
+['GET','Replays','/api/sports/replays?league=eng.1','Full match replays (embed playback).'],
 ['GET','NBA Fixtures','/api/sports/basketball/nba/fixtures','Basketball fixtures.'],
 ['GET','NBA Live','/api/sports/basketball/nba/live','Basketball live scores.']]},
 {name:'Video',icon:'•',desc:'Video search, info and MP4 downloads in qualities.',eps:[

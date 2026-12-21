@@ -1,5 +1,6 @@
 const http=require('http'),fs=require('fs'),path=require('path');
 let blob=null;try{if(process.env.BLOB_READ_WRITE_TOKEN)blob=require('@vercel/blob')}catch(e){}
+const blobToken=()=>process.env.BLOB_READ_WRITE_TOKEN; // explicit static RW token: SDK private get() otherwise uses expiring OIDC -> 403
 const enc=encodeURIComponent,cache=new Map();
 const UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36';
 const CSP="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src 'self' https: blob:; connect-src 'self' https://bera-api.vercel.app https://beratech.loc.cc https://api.beratech.loc.cc; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
@@ -57,14 +58,14 @@ async function fileName(id,title,artist){
 async function streamAudio(req,res,id,download,title,artist){
  const fname=await fileName(id,title,artist);
  const key=`audio/${id}.mp3`;
- if(blob){try{const m=await blob.head(key);if(m?.url){const r=await fetch(m.url,{headers:req.headers.range?{range:req.headers.range}:{}});res.writeHead(r.status,{'content-type':'audio/mpeg','accept-ranges':'bytes','x-bera-cache':'blob','access-control-allow-origin':'*',...(r.headers.get('content-range')?{'content-range':r.headers.get('content-range')}:{}),...{'content-disposition':`${download?'attachment':'inline'}; filename="${fname}.mp3"; filename*=UTF-8''${enc(fname+'.mp3')}`}});for await(const ch of r.body)res.write(ch);return res.end()}}catch(e){}}
+ if(blob){try{const m=await blob.head(key,{token:blobToken()});if(m?.url){const r=await fetch(m.url,{headers:req.headers.range?{range:req.headers.range}:{}});res.writeHead(r.status,{'content-type':'audio/mpeg','accept-ranges':'bytes','x-bera-cache':'blob','access-control-allow-origin':'*',...(r.headers.get('content-range')?{'content-range':r.headers.get('content-range')}:{}),...{'content-disposition':`${download?'attachment':'inline'}; filename="${fname}.mp3"; filename*=UTF-8''${enc(fname+'.mp3')}`}});for await(const ch of r.body)res.write(ch);return res.end()}}catch(e){}}
  // TubeAPI converter route (s4 measured fastest/working 2026-12-20), raced
  const urls=[`https://ytm.xcasper.tech/api/s4/${enc(id)}`,`https://ytv.xcasper.tech/api/s4/${enc(id)}`,`https://ytv.xcasper.tech/api/download/${enc(id)}?format=mp3&bitrate=128`];
  const tries=urls.map(u=>fetch(u,{headers:{'user-agent':UA},signal:AbortSignal.timeout(55000)}).then(r=>{if(!r.ok||!(r.headers.get('content-type')||'').includes('audio'))throw new Error('converter '+r.status);return r}));
  let r;try{r=await Promise.any(tries)}catch(e){return json(res,502,{error:'All converters failed, retry'})}
  res.writeHead(200,{'content-type':'audio/mpeg','accept-ranges':'bytes','x-bera-cache':'miss','access-control-allow-origin':'*',...{'content-disposition':`${download?'attachment':'inline'}; filename="${fname}.mp3"; filename*=UTF-8''${enc(fname+'.mp3')}`}});
  const chunks=[];for await(const ch of r.body){chunks.push(ch);res.write(ch)}res.end();
- if(blob){try{await blob.put(key,Buffer.concat(chunks),{access:'public',contentType:'audio/mpeg',addRandomSuffix:false,allowOverwrite:true})}catch(e){}}
+ if(blob){try{await blob.put(key,Buffer.concat(chunks),{access:'public',contentType:'audio/mpeg',addRandomSuffix:false,allowOverwrite:true,token:blobToken()})}catch(e){}}
 }
 
 const bcrypto=require('crypto');
@@ -96,8 +97,8 @@ function keyHash(k){return bcrypto.createHash('sha256').update(String(k).trim().
 function blobEncKey(){const sec=process.env.BERA_DATA_KEY||process.env.BLOB_READ_WRITE_TOKEN||'';return sec?bcrypto.createHash('sha256').update('bera-data:'+sec).digest():null}
 function encField(v){const k=blobEncKey();if(!k||typeof v!=='string'||!v)return v;const iv=bcrypto.randomBytes(12),c=bcrypto.createCipheriv('aes-256-gcm',k,iv);const ct=Buffer.concat([c.update(v,'utf8'),c.final()]);return 'enc:v1:'+iv.toString('base64')+':'+c.getAuthTag().toString('base64')+':'+ct.toString('base64')}
 function decField(v){if(typeof v!=='string'||!v.startsWith('enc:v1:'))return v;const k=blobEncKey();if(!k)return v;try{const[, ,iv,tag,ct]=v.split(':');const d=bcrypto.createDecipheriv('aes-256-gcm',k,Buffer.from(iv,'base64'));d.setAuthTag(Buffer.from(tag,'base64'));return Buffer.concat([d.update(Buffer.from(ct,'base64')),d.final()]).toString('utf8')}catch(e){return v}}
-async function blobGetJson(p){if(!blob)return null;try{const r=await blob.get(p,{access:'private',useCache:false});if(!r||!r.stream)return null;const t=await new Response(r.stream).text();const o=JSON.parse(t);if(o&&typeof o==='object'&&o.key)o.key=decField(o.key);return o}catch(e){console.error('blobGet',p,e.message);return null}}
-async function blobPutJson(p,obj){if(!blob)throw new Error('key storage not connected');let out=obj;if(obj&&typeof obj==='object'&&!Array.isArray(obj)&&obj.key&&/^(keys|orders|manual)\//.test(p))out={...obj,key:encField(obj.key)};await blob.put(p,JSON.stringify(out),{access:'private',contentType:'application/json',addRandomSuffix:false,allowOverwrite:true})}
+async function blobGetJson(p){if(!blob)return null;try{const r=await blob.get(p,{access:'private',useCache:false,token:blobToken()});if(!r||!r.stream)return null;const t=await new Response(r.stream).text();const o=JSON.parse(t);if(o&&typeof o==='object'&&o.key)o.key=decField(o.key);return o}catch(e){console.error('blobGet',p,e.message);return null}}
+async function blobPutJson(p,obj){if(!blob)throw new Error('key storage not connected');let out=obj;if(obj&&typeof obj==='object'&&!Array.isArray(obj)&&obj.key&&/^(keys|orders|manual)\//.test(p))out={...obj,key:encField(obj.key)};await blob.put(p,JSON.stringify(out),{access:'private',contentType:'application/json',addRandomSuffix:false,allowOverwrite:true,token:blobToken()})}
 async function issueKey(plan,phone,ref,opts={}){
  for(let i=0;i<5;i++){const key=opts.key||newKey(),h=keyHash(key);
   if(await blobGetJson('keys/'+h+'.json')){if(opts.key)throw new Error('key already exists');continue}
@@ -471,7 +472,7 @@ async function keysRoute(req,res,u,p){
   return json(res,200,{apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:effectiveQuota(rec)||'unlimited'})}
  if(p==='/api/keys/admin-debug'){
   if(!(await isAdmin(req)))return json(res,401,{error:'admin key required'});
-  let count=0;try{const l=await blob.list({prefix:'keys/'});count=l.blobs.length}catch(e){}
+  let count=0;try{const l=await blob.list({prefix:'keys/',token:blobToken()});count=l.blobs.length}catch(e){}
   return json(res,200,{blob:!!blob,keyRecords:count})}
  if(p==='/api/keys/usage'){
   const k=req.headers['x-api-key']||u.searchParams.get('api_key')||String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
@@ -699,7 +700,7 @@ function logRequest(req,res,p,u){
      if(q&&(st.searchTerms[q]||Object.keys(st.searchTerms).length<200))st.searchTerms[q]=(st.searchTerms[q]||0)+1}
     else if(res.statusCode<400&&(/\/api\/movies\/(stream|play)\//.test(p)||p==='/api/movies/stream'))st.movieKinds.stream=(st.movieKinds.stream||0)+1;
     else if(res.statusCode<400&&p.startsWith('/api/movies/download'))st.movieKinds.download=(st.movieKinds.download||0)+1;
-    if(p.startsWith('/api/sports/')&&res.statusCode<400){const sk=p.includes('/streams')||p.includes('/channels')?'streams':p.includes('/live')?'live':p.includes('/search')?'search':'data';st.sportsKinds[sk]=(st.sportsKinds[sk]||0)+1}
+    if(p.startsWith('/api/sports/')&&res.statusCode<400){const sk=p.includes('/news')?'news':p.includes('/highlights')?'highlights':p.includes('/replays')?'replays':p.includes('/streams')||p.includes('/channels')?'streams':p.includes('/live')?'live':p.includes('/search')?'search':'data';st.sportsKinds[sk]=(st.sportsKinds[sk]||0)+1}
    }
    statsDirty++;flushStats(false);
    // fraud heuristics
@@ -716,7 +717,7 @@ function logRequest(req,res,p,u){
   }catch(e){}})}
 async function listBlobJson(prefix,cap){
  if(!blob)return[];
- try{const l=await blob.list({prefix,limit:cap||500});
+ try{const l=await blob.list({prefix,limit:cap||500,token:blobToken()});
   const out=[];for(const b of l.blobs){const v=await blobGetJson(b.pathname);if(v)out.push(v)}
   return out}catch(e){return[]}}
 
@@ -1199,7 +1200,7 @@ async function accountRoute(req,res,u,p){
   if(!user)return json(res,400,{error:'reset link invalid or expired — request a new one'});
   user.passHash=hashPassword(b.next);user.sessionVersion=(user.sessionVersion||0)+1;
   await saveUser(user);
-  try{await blob.del('resets/'+h+'.json')}catch(e){await blobPutJson('resets/'+h+'.json',{userId:user.id,exp:0,used:true})}
+  try{await blob.del('resets/'+h+'.json',{token:blobToken()})}catch(e){await blobPutJson('resets/'+h+'.json',{userId:user.id,exp:0,used:true})}
   audit(user.email,'reset-password','password reset via email link; sessions invalidated');
   return json(res,200,{reset:true,message:'Password updated. Log in with your new password.'})}
  if(p==='/api/account/logout'&&req.method==='POST'){
@@ -1334,7 +1335,7 @@ async function statusRoute(req,res){
  if(statusCache&&Date.now()-statusCacheAt<60000)return json(res,200,statusCache);
  const checks={};
  checks.api={ok:true};
- let blobOk=false;try{if(blob){await blob.list({prefix:'keys/',limit:1});blobOk=true}}catch(e){}
+ let blobOk=false;try{if(blob){const l=await blob.list({prefix:'keys/',limit:1,token:blobToken()});if(l.blobs[0]){const g=await blob.get(l.blobs[0].pathname,{access:'private',useCache:false,token:blobToken()});if(!g||!g.stream)throw new Error('blob get empty')}blobOk=true}}catch(e){console.error('blobStatus',e.message)}
  checks.blob={ok:blobOk};
  checks.payments={provider:paymentProvider(),configured:paymentsConfigured(),daraja:{configured:darajaConfigured()},payhero:{configured:payheroConfigured()},note:darajaConfigured()?'Daraja direct configured':(payheroConfigured()?'PayHero fallback configured; Daraja env not filled yet':'not configured — buy returns 503, no fake success')};
  checks.daraja={configured:darajaConfigured()};checks.payhero={configured:payheroConfigured()};
@@ -2313,6 +2314,44 @@ async function handler(req,res){
    return[...list,...channels.slice(cap||10)].sort((a,b)=>rank(a)-rank(b));
   }
 
+
+  // News / Highlights / Replays
+  function newsItem(a,league){return{id:String(a.id),title:a.headline||a.title||null,description:a.description||null,
+   published:a.published||a.lastModified||null,image:a.images?.[0]?.url||null,byline:a.byline||null,
+   url:a.links?.web?.href||a.link||null,league:league||null,detail:`/api/sports/news/${a.id}?league=${league||'eng.1'}`}}
+  async function rssNews(url,sourceName){
+   return cached('rss:'+url,900000,async()=>{
+    const r=await fetch(url,{headers:{'user-agent':UA},signal:AbortSignal.timeout(15000)});
+    if(!r.ok)throw new Error('rss HTTP '+r.status);const xml=await r.text();const out=[];
+    for(const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)){
+     const b=m[1],g=t=>{const x=b.match(new RegExp('<'+t+'[^>]*>([\\s\\S]*?)</'+t+'>'));return x?stripTags(x[1].replace(/<!\[CDATA\[|\]\]>/g,'')):null};
+     const img=(b.match(/<media:thumbnail[^>]+url="([^"]+)"/)||b.match(/<enclosure[^>]+url="([^"]+)"/)||[])[1]||null;
+     const title=g('title');if(!title)continue;
+     out.push({id:bcrypto.createHash('sha256').update(g('link')||title).digest('hex').slice(0,16),title,
+      description:g('description'),published:g('pubDate')?new Date(g('pubDate')).toISOString():null,
+      image:img,source:sourceName,url:g('link')});
+    }return out})}
+  async function sportsNews(league,limit){
+   try{const d=await espn(`soccer/${league}/news?limit=${limit}`,900000);
+    const items=(d.articles||[]).map(a=>newsItem(a,league));
+    if(items.length)return{feed:'primary',articles:items}}catch(e){}
+   const [bbc,sky]=await Promise.allSettled([rssNews('https://feeds.bbci.co.uk/sport/football/rss.xml','BBC Sport'),
+    rssNews('https://www.skysports.com/rss/12040','Sky Sports')]);
+   const items=[...(bbc.value||[]),...(sky.value||[])].sort((a,b)=>String(b.published).localeCompare(String(a.published))).slice(0,limit);
+   return{feed:'rss-fallback',articles:items};
+  }
+  async function ytVideos(query,kind){
+   return cached('yt-'+kind+':'+query.toLowerCase(),1800000,async()=>{
+    const d=await innertube('search',{query},false);
+    const items=parseItems(d).filter(x=>x.videoId);
+    return items.map(x=>{
+     const dur=(x.subtitle.match(/(\d+:\d{2}(?::\d{2})?)\s*$/)||[])[1]||null;
+     return{id:x.videoId,title:x.title,channel:x.subtitle.replace(/\s*•\s*\d+:\d{2}(:\d{2})?\s*$/,'')||null,
+      duration:dur,thumbnail:x.thumbnail||`https://i.ytimg.com/vi/${x.videoId}/hqdefault.jpg`,
+      watch:`https://www.youtube.com/watch?v=${x.videoId}`,embed:`https://www.youtube-nocookie.com/embed/${x.videoId}`,
+      playback:'embed'}});
+   });
+  }
   if(p==='/api/sports'||p==='/api/sports/'){
    return json(res,200,{source:'bera-sports',name:'Bera Sports API',
     coverage:'Paid key: Movies + Sports unlimited. Test key: Movies + Sports 50 requests/day per IP. Music, lyrics, downloaders, AI and tools are free for now, no key needed.',
@@ -2325,12 +2364,35 @@ async function handler(req,res){
      'GET /api/sports/centre/live','GET /api/sports/centre/match/:id','GET /api/sports/centre/match/:id/events|lineups|stats|h2h|streams',
      'GET /api/sports/channels?q=&country=KE','GET /api/sports/channels/search?q=','GET /api/sports/channels/:id/stream',
      'GET /api/sports/streams','GET /api/sports/streams/live','GET /api/sports/streams/:id',
+     'GET /api/sports/news?league=eng.1&q=&limit=20','GET /api/sports/news/:id?league=eng.1','GET /api/sports/highlights?q=&league=eng.1','GET /api/sports/replays?q=&league=eng.1',
      'GET /api/sports/:sport/:league/live (basketball/nba, football/nfl, baseball/mlb, hockey/nhl, mma/ufc)'],
     leagues:Object.entries(LEAGUES).map(([slug,name])=>({slug,name})),
     note:'Match streams are best-effort with health-probed fallbacks; a specific match stream is never guaranteed. Sports channels list includes stream URLs.'});
   }
   if(p.startsWith('/api/sports/')){
    const sub=p.slice(12),league=leagueSlug(u.searchParams.get('league')),date=u.searchParams.get('date')||'';
+
+   if(sub==='news'){
+    const limit=Math.min(50,Math.max(1,+(u.searchParams.get('limit')||20)));
+    const{feed,articles}=await sportsNews(league,limit);
+    let list=articles;if(q)list=list.filter(a=>(a.title+' '+(a.description||'')).toLowerCase().includes(q.toLowerCase()));
+    return json(res,200,{source:'bera-sports',feed,league,name:LEAGUES[league]||league,count:list.length,articles:list})}
+   const newsM=sub.match(/^news\/([A-Za-z0-9_-]+)$/);
+   if(newsM){
+    const{feed,articles}=await sportsNews(league,50);
+    const a=articles.find(x=>String(x.id)===newsM[1]);
+    if(!a)return json(res,404,{error:'article not found in current feed',list:'/api/sports/news?league='+league});
+    return json(res,200,{source:'bera-sports',feed,article:a,
+     note:'Full article opens at article.url (publisher page); API returns headline, summary and image.'})}
+   if(sub==='highlights'||sub==='replays'){
+    const kind=sub;
+    const base=q||(LEAGUES[league]||'Premier League');
+    const query=kind==='highlights'?`${base} highlights`:`${base} full match replay`;
+    let videos=await ytVideos(query,kind);
+    if(kind==='replays')videos=videos.filter(v=>{const d=v.duration||'';return d.split(':').length===3||parseInt(d)>=45});
+    if(kind==='highlights')videos=videos.filter(v=>!/full match/i.test(v.title));
+    return json(res,200,{source:'bera-sports',kind,query,count:videos.length,videos,
+     note:'Playback is via embed/watch links (publisher-hosted video); no direct stream URL is guaranteed.'})}
    if(sub==='leagues')return json(res,200,{source:'bera-sports',count:Object.keys(LEAGUES).length,
     leagues:Object.entries(LEAGUES).map(([slug,name])=>({slug,name,fixtures:`/api/sports/fixtures?league=${slug}`,standings:`/api/sports/standings?league=${slug}`,teams:`/api/sports/teams?league=${slug}`}))});
    if(sub==='live'){const b=await footballBoard('',u.searchParams.get('league')?league:null);
