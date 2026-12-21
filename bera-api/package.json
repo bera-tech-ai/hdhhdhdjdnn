@@ -1,1 +1,1 @@
-{"name":"bera-api","version":"1.0.0","private":true,"description":"BERA API — free APIs by Bera Tech","main":"server.js","scripts":{"start":"node server.js"},"engines":{"node":">=18"},"dependencies":{"@vercel/blob":"^2.0.0"}}
+{"name":"bera-api","version":"1.0.0","private":true,"description":"BERA API \u2014 free APIs by Bera Tech","main":"server.js","scripts":{"start":"node server.js"},"engines":{"node":">=18"},"dependencies":{"@vercel/blob":"^2.0.0","pg":"^8.13.1"}}

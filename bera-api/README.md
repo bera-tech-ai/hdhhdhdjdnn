@@ -23,3 +23,8 @@ Vercel env (Production, filled by owner only):
 - `DARAJA_PASSKEY` (secret, required)
 - `DARAJA_SHORTCODE` (optional, default store/head-office number)
 - `DARAJA_TILL_NUMBER` (optional, default Till number)
+
+
+## Storage
+
+Keys/users/orders use Postgres table `bera_kv` when `DATABASE_URL` is set in Vercel (Production); Blob is dual-read fallback and auto-migrates/backfills into Postgres. Without `DATABASE_URL`, Blob remains primary.

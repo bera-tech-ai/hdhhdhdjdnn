@@ -94,13 +94,70 @@ const KEY_ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const usage=new Map(),orders=new Map(),keyCache=new Map();
 function newKey(){let s='';const b=bcrypto.randomBytes(6);for(let i=0;i<6;i++)s+=KEY_ALPHA[b[i]%KEY_ALPHA.length];return 'BERA-'+s}
 function keyHash(k){return bcrypto.createHash('sha256').update(String(k).trim().toUpperCase()).digest('hex')}
-function blobEncKey(){const sec=process.env.BERA_DATA_KEY||process.env.BLOB_READ_WRITE_TOKEN||'';return sec?bcrypto.createHash('sha256').update('bera-data:'+sec).digest():null}
+function blobEncKey(){const sec=process.env.BERA_DATA_KEY||process.env.BLOB_READ_WRITE_TOKEN||process.env.DATABASE_URL||'';return sec?bcrypto.createHash('sha256').update('bera-data:'+sec).digest():null}
 function encField(v){const k=blobEncKey();if(!k||typeof v!=='string'||!v)return v;const iv=bcrypto.randomBytes(12),c=bcrypto.createCipheriv('aes-256-gcm',k,iv);const ct=Buffer.concat([c.update(v,'utf8'),c.final()]);return 'enc:v1:'+iv.toString('base64')+':'+c.getAuthTag().toString('base64')+':'+ct.toString('base64')}
 function decField(v){if(typeof v!=='string'||!v.startsWith('enc:v1:'))return v;const k=blobEncKey();if(!k)return v;try{const[, ,iv,tag,ct]=v.split(':');const d=bcrypto.createDecipheriv('aes-256-gcm',k,Buffer.from(iv,'base64'));d.setAuthTag(Buffer.from(tag,'base64'));return Buffer.concat([d.update(Buffer.from(ct,'base64')),d.final()]).toString('utf8')}catch(e){return v}}
-async function blobGetJson(p){if(!blob)return null;try{let t=null;try{const r=await blob.get(p,{access:'private',useCache:false,token:blobToken()});if(r&&r.stream)t=await new Response(r.stream).text()}catch(e){console.error('blobGet',p,e.message)}
+async function blobGetJsonRaw(p){if(!blob)return null;try{let t=null;try{const r=await blob.get(p,{access:'private',useCache:false,token:blobToken()});if(r&&r.stream)t=await new Response(r.stream).text()}catch(e){console.error('blobGet',p,e.message)}
  if(t===null){const l=await blob.list({prefix:p,limit:10,token:blobToken()});const b=(l.blobs||[]).find(x=>x.pathname===p);if(!b)return null;const r=await fetch(b.downloadUrl||b.url,{headers:{authorization:'Bearer '+blobToken()}});if(!r.ok)throw new Error('blob fetch '+r.status);t=await r.text()}
  const o=JSON.parse(t);if(o&&typeof o==='object'&&o.key)o.key=decField(o.key);return o}catch(e){console.error('blobGetFallback',p,e.message);return null}}
-async function blobPutJson(p,obj){if(!blob)throw new Error('key storage not connected');let out=obj;if(obj&&typeof obj==='object'&&!Array.isArray(obj)&&obj.key&&/^(keys|orders|manual)\//.test(p))out={...obj,key:encField(obj.key)};await blob.put(p,JSON.stringify(out),{access:'private',contentType:'application/json',addRandomSuffix:false,allowOverwrite:true,token:blobToken()})}
+async function blobPutJsonRaw(p,obj){if(!blob)throw new Error('key storage not connected');let out=obj;if(obj&&typeof obj==='object'&&!Array.isArray(obj)&&obj.key&&/^(keys|orders|manual)\//.test(p))out={...obj,key:encField(obj.key)};await blob.put(p,JSON.stringify(out),{access:'private',contentType:'application/json',addRandomSuffix:false,allowOverwrite:true,token:blobToken()})}
+
+// ---- Storage: Postgres KV primary (DATABASE_URL), Blob dual-read fallback ----
+// Blob Hobby advanced-ops limit exceeded 2026-12-21 (403 private gets, resumes
+// 2027-01-20), so keys/users/orders move to Postgres table bera_kv.
+// Reads: cache -> Postgres -> Blob (backfilled). Writes: Postgres if configured.
+// Set DATABASE_URL in Vercel project bera-api, Production.
+let pgPool=null,pgReady=null;
+function dbUrl(){return process.env.DATABASE_URL||process.env.POSTGRES_URL||process.env.NEON_DATABASE_URL||''}
+function storageReady(){return !!(dbUrl()||blob)}
+function pg(){if(!dbUrl())return null;if(!pgPool){const {Pool}=require('pg');const u=dbUrl();
+ pgPool=new Pool({connectionString:u,max:2,idleTimeoutMillis:10000,connectionTimeoutMillis:8000,
+  ssl:/localhost|127\.0\.0\.1/.test(u)?false:{rejectUnauthorized:false}});pgPool.on('error',e=>console.error('pgPool',e.message))}return pgPool}
+async function pgInit(){const pool=pg();if(!pool)return false;
+ if(!pgReady)pgReady=(async()=>{await pool.query('CREATE TABLE IF NOT EXISTS bera_kv (key text PRIMARY KEY, value jsonb NOT NULL, updated timestamptz NOT NULL DEFAULT now())');
+  migrateBlobToPg().catch(e=>console.error('blobMigrate',e.message));return true})()
+  .catch(e=>{pgReady=null;console.error('pgInit',e.message);throw e});
+ return pgReady}
+const kvCache=new Map();
+function kvClone(v){return v==null?v:JSON.parse(JSON.stringify(v))}
+function storedForm(p,obj){let out=obj;if(obj&&typeof obj==='object'&&!Array.isArray(obj)&&obj.key&&/^(keys|orders|manual)\//.test(p))out={...obj,key:encField(obj.key)};return out}
+async function kvGetRaw(p){
+ const c=kvCache.get(p);if(c&&Date.now()-c.t<30000)return kvClone(c.v);
+ let v=null,found=false;
+ if(dbUrl()){try{await pgInit();const r=await pg().query('SELECT value FROM bera_kv WHERE key=$1',[p]);
+   if(r.rows[0]){v=r.rows[0].value;found=true}}catch(e){console.error('kvGet',p,e.message)}}
+ if(!found&&blob){const b=await blobGetJsonRaw(p);
+   if(b!=null){v=storedForm(p,b);found=true;
+    if(dbUrl()){try{await pgInit();await pg().query('INSERT INTO bera_kv(key,value,updated) VALUES($1,$2,now()) ON CONFLICT(key) DO NOTHING',[p,JSON.stringify(v)])}catch(e){console.error('kvBackfill',p,e.message)}}}}
+ kvCache.set(p,{t:Date.now(),v:found?kvClone(v):null});
+ return found?kvClone(v):null}
+async function blobGetJson(p){const o=await kvGetRaw(p);
+ if(o&&typeof o==='object'&&o.key)o.key=decField(o.key);return o}
+async function blobPutJson(p,obj){const out=storedForm(p,obj);
+ if(dbUrl()){await pgInit();await pg().query('INSERT INTO bera_kv(key,value,updated) VALUES($1,$2,now()) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated=now()',[p,JSON.stringify(out)]);
+  kvCache.set(p,{t:Date.now(),v:kvClone(out)});return}
+ await blobPutJsonRaw(p,obj);kvCache.set(p,{t:Date.now(),v:kvClone(out)})}
+async function kvDel(p){kvCache.delete(p);
+ if(dbUrl()){try{await pgInit();await pg().query('DELETE FROM bera_kv WHERE key=$1',[p])}catch(e){console.error('kvDel',p,e.message)}}
+ if(blob){try{await blob.del(p,{token:blobToken()})}catch(e){}}}
+async function migrateBlobToPg(){if(!dbUrl()||!blob)return;
+ const marker=await kvGetRaw('meta/blob-migrated.json').catch(()=>null);
+ if(marker&&marker.done)return;
+ if(marker&&marker.at&&Date.now()-Date.parse(marker.at)<864e5)return;
+ let ok=0,fail=0,cursor;
+ do{const l=await blob.list({limit:500,cursor,token:blobToken()});cursor=l.cursor;
+  for(const b of l.blobs){if(!b.pathname.endsWith('.json'))continue;
+   if(await kvGetRaw(b.pathname).catch(()=>null)){ok++;continue}
+   const v=await blobGetJsonRaw(b.pathname);
+   if(v==null){fail++;continue}
+   try{await blobPutJson(b.pathname,v);ok++}catch(e){fail++}}
+ }while(cursor);
+ console.error('blobMigrate ok',ok,'fail',fail);
+ await blobPutJson('meta/blob-migrated.json',{done:fail===0,ok,fail,at:new Date().toISOString()})}
+async function storageStatus(){let pgOk=false;
+ if(dbUrl()){try{await pgInit();await pg().query('SELECT 1 FROM bera_kv LIMIT 1');pgOk=true}catch(e){console.error('pgStatus',e.message)}}
+ return{provider:dbUrl()?'postgres':'blob',postgres:{configured:!!dbUrl(),ok:pgOk},blobConfigured:!!blob,ok:dbUrl()?pgOk:!!blob}}
+
 async function issueKey(plan,phone,ref,opts={}){
  for(let i=0;i<5;i++){const key=opts.key||newKey(),h=keyHash(key);
   if(await blobGetJson('keys/'+h+'.json')){if(opts.key)throw new Error('key already exists');continue}
@@ -118,7 +175,7 @@ async function ensureTestKeyRecord(k){
  if(!env||String(k||'').trim().toUpperCase()!==env)return null;
  let rec=await blobGetJson('keys/'+keyHash(env)+'.json');
  if(!rec){try{rec=await issueKey('test','TEST','TEST-KEY',{key:env})}catch(e){rec=await blobGetJson('keys/'+keyHash(env)+'.json')}
-  if(!rec&&!blob)rec={key:env,plan:'test',label:'Test key',expiresAt:new Date(Date.now()+365*864e5).toISOString(),quotaPerDay:TEST_PLAN.quotaPerDay}}
+  if(!rec&&!storageReady())rec={key:env,plan:'test',label:'Test key',expiresAt:new Date(Date.now()+365*864e5).toISOString(),quotaPerDay:TEST_PLAN.quotaPerDay}}
  if(rec)keyCache.set(env,{t:Date.now(),v:rec});
  return rec}
 async function lookupKeyOrTest(k){return (await lookupKey(k))||(await ensureTestKeyRecord(k))}
@@ -349,7 +406,7 @@ async function keysRoute(req,res,u,p){
   // concurrent/double submits see it.
   const idem=String(b.idempotencyKey||'').slice(0,80)||null;
   const now=Date.now(),PENDING_REUSE_MS=10*60*1000,STK_RATE_MS=2*60*1000;
-  const pendings=blob?await listBlobJson('pending/'):[];
+  const pendings=storageReady()?await listBlobJson('pending/'):[];
   const mine=pendings.filter(o=>o&&o.createdAt&&((buyer&&o.userId===buyer.id)||o.phone===phone));
   const byIdem=idem?mine.find(o=>o.idempotencyKey===idem&&(o.status==='pending'||o.status==='sending')):null;
   const reusable=byIdem||mine
@@ -372,7 +429,7 @@ async function keysRoute(req,res,u,p){
    const pendRec={ref,plan:plan.id,phone,amount,provider,createdAt:new Date().toISOString(),status:'sending',...(provider==='daraja'?{accountReference:darajaAccountRef(ref)}:{}),
     ...(buyer?{userId:buyer.id,email:buyer.email}:{}),...(promo?{promo:promo.code}:{}),...(referralDiscount?{referralDiscount:true,discountPct:10}:{}),
     ...(renewKey?{renewKeyHash:keyHash(renewKey.key)}:{}),...(idem?{idempotencyKey:idem}:{})};
-   if(blob)await blobPutJson('pending/'+ref+'.json',pendRec);
+   if(storageReady())await blobPutJson('pending/'+ref+'.json',pendRec);
    let stkDetail=null;
    if(provider==='daraja'){
     let out;try{out=await darajaStkPush({amount,phone,ref})}catch(e){out={ok:false,data:{error:String(e.message||e)}}}
@@ -380,7 +437,7 @@ async function keysRoute(req,res,u,p){
     if(!out.ok||String(d.ResponseCode)!=='0'||!d.CheckoutRequestID){
      pendRec.status='failed';pendRec.failedAt=new Date().toISOString();
      pendRec.darajaError=String(d.errorMessage||d.ResponseDescription||d.error||('HTTP '+out.status)).slice(0,200);
-     if(blob)try{await blobPutJson('pending/'+ref+'.json',pendRec)}catch(e){}
+     if(storageReady())try{await blobPutJson('pending/'+ref+'.json',pendRec)}catch(e){}
      return json(res,502,{error:'M-Pesa prompt could not be sent. Check the number and try again.',paymentProvider:provider,detail:pendRec.darajaError})}
     pendRec.checkoutRequestId=d.CheckoutRequestID;pendRec.merchantRequestId=d.MerchantRequestID||null;
     stkDetail={checkoutRequestId:d.CheckoutRequestID};
@@ -388,13 +445,13 @@ async function keysRoute(req,res,u,p){
     const r=await fetch('https://backend.payhero.co.ke/api/v2/payments',{method:'POST',headers:{'content-type':'application/json',authorization:payheroAuth()},body:JSON.stringify({amount,phone_number:phone,channel_id:+process.env.PAYHERO_CHANNEL_ID,provider:'m-pesa',external_reference:ref,callback_url:'https://bera-api.vercel.app/api/keys/callback'}),signal:AbortSignal.timeout(30000)});
     const d=await r.json().catch(()=>({}));
     if(!r.ok){pendRec.status='failed';pendRec.failedAt=new Date().toISOString();
-     if(blob)try{await blobPutJson('pending/'+ref+'.json',pendRec)}catch(e){}
+     if(storageReady())try{await blobPutJson('pending/'+ref+'.json',pendRec)}catch(e){}
      return json(res,502,{error:'M-Pesa prompt could not be sent. Check the number and try again.',paymentProvider:provider})}
     stkDetail={};
    }
    orders.set(ref,{plan:plan.id,phone,at:Date.now()});
    pendRec.status='pending';pendRec.stkSentAt=new Date().toISOString();
-   if(blob)try{await blobPutJson('pending/'+ref+'.json',pendRec)}catch(e){}
+   if(storageReady())try{await blobPutJson('pending/'+ref+'.json',pendRec)}catch(e){}
    return json(res,200,{reference:ref,plan:plan.id,amount,phone,paymentProvider:provider,promo:promo?promo.code:null,referralDiscount,loggedIn:!!buyer,message:'Check your phone and enter M-Pesa PIN',statusUrl:'/api/keys/status?reference='+ref,...stkDetail})}
   finally{stkInFlight.delete(flightKey)}}
  if(p==='/api/payments/daraja/callback'){const b=await readBody(req);
@@ -402,11 +459,11 @@ async function keysRoute(req,res,u,p){
   if(!cb)return json(res,200,{ResultCode:0,ResultDesc:'Accepted'});
   // Find the checkout by CheckoutRequestID (the callback carries no order ref).
   let pend=null;
-  if(blob&&cb.checkoutRequestId){
+  if(storageReady()&&cb.checkoutRequestId){
    const all=await listBlobJson('pending/');
    pend=all.find(o=>o&&o.checkoutRequestId===cb.checkoutRequestId)||null}
   const ref=pend?pend.ref:null;
-  if(ref&&blob){try{
+  if(ref&&storageReady()){try{
    await blobPutJson('callbacks/'+ref+'.json',{ref,provider:'daraja',receipt:cb.receipt,
     receiptHash:cb.receipt?receiptHash(cb.receipt):null,amount:cb.amount,phone:cb.phone,
     resultCode:cb.resultCode,resultDesc:cb.resultDesc,checkoutRequestId:cb.checkoutRequestId,
@@ -427,7 +484,7 @@ async function keysRoute(req,res,u,p){
  if(p==='/api/keys/callback'){const b=await readBody(req);
   const ref=b?.response?.ExternalReference||b?.ExternalReference||b?.external_reference||b?.user_reference||null;
   const receipt=payheroReceiptOf(b);
-  if(ref&&blob){try{await blobPutJson('callbacks/'+ref+'.json',{ref,receipt,receiptHash:receipt?receiptHash(receipt):null,
+  if(ref&&storageReady()){try{await blobPutJson('callbacks/'+ref+'.json',{ref,receipt,receiptHash:receipt?receiptHash(receipt):null,
    amount:+(b?.response?.Amount||b?.Amount||b?.amount)||null,phone:normPhone(b?.response?.PhoneNumber||b?.PhoneNumber||b?.phone_number||''),
    status:String(b?.response?.Status||b?.Status||b?.status||''),receivedAt:new Date().toISOString()});
    const pend=await blobGetJson('pending/'+ref+'.json');
@@ -474,7 +531,7 @@ async function keysRoute(req,res,u,p){
   return json(res,200,{apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:effectiveQuota(rec)||'unlimited'})}
  if(p==='/api/keys/admin-debug'){
   if(!(await isAdmin(req)))return json(res,401,{error:'admin key required'});
-  let count=0;try{const l=await blob.list({prefix:'keys/',token:blobToken()});count=l.blobs.length}catch(e){}
+  let count=0;try{count=(await listBlobJson('keys/',1000)).length}catch(e){}
   return json(res,200,{blob:!!blob,keyRecords:count})}
  if(p==='/api/keys/usage'){
   const k=req.headers['x-api-key']||u.searchParams.get('api_key')||String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
@@ -509,7 +566,7 @@ async function movieGate(req,res,u){
    json(res,403,{error:'IP limit reached for this key ('+rec.ipLimit+' IPs/day)',pricing:'https://beratech.loc.cc/pricing'});return false}}
  const isTest=rec.plan==='test';
  let c;
- if(isTest&&!rec.userId&&blob){
+ if(isTest&&!rec.userId&&storageReady()){
   // Persist test usage per IP in Blob so the 50/day count moves on every
   // request across serverless instances (in-memory alone resets per instance).
   const path='usage/test-'+today()+'-'+ipHash(ipOf(req))+'.json';
@@ -536,11 +593,11 @@ function safeEq(a,b){const x=Buffer.from(String(a)),y=Buffer.from(String(b));ret
 let adminAuthCache=null,adminAuthCacheAt=0;
 async function loadAdminAuth(force){
  if(!force&&adminAuthCache&&Date.now()-adminAuthCacheAt<15000)return adminAuthCache;
- const saved=blob?await blobGetJson('admin/auth.json'):null;
+ const saved=storageReady()?await blobGetJson('admin/auth.json'):null;
  adminAuthCache=saved&&typeof saved==='object'?saved:(adminAuthCache||{});
  adminAuthCacheAt=Date.now();return adminAuthCache}
 async function saveAdminAuth(a){adminAuthCache=a;adminAuthCacheAt=Date.now();
- if(blob)await blobPutJson('admin/auth.json',a)}
+ if(storageReady())await blobPutJson('admin/auth.json',a)}
 function adminSigningKey(auth){return (adminSecret()||'bera-admin')+'|v'+((auth&&auth.tokenVersion)||0)}
 function adminToken(auth){const exp=Date.now()+12*3600e3;const sig=bcrypto.createHmac('sha256',adminSigningKey(auth)).update(String(exp)).digest('hex');return exp+'.'+sig}
 function verifyAdminPassword(pw,auth){
@@ -617,10 +674,10 @@ let blockCache=null,blockCacheAt=0;
 function deviceFp(req){return bcrypto.createHash('sha256').update(String(req.headers['user-agent']||'')+'|'+String(req.headers['accept-language']||'')).digest('hex').slice(0,16)}
 async function loadBlocks(force){
  if(!force&&blockCache&&Date.now()-blockCacheAt<30000)return blockCache;
- const saved=blob?await blobGetJson('admin/blocklist.json'):null;
+ const saved=storageReady()?await blobGetJson('admin/blocklist.json'):null;
  blockCache=Array.isArray(saved)?saved:(blockCache||[]);blockCacheAt=Date.now();return blockCache}
 async function saveBlocks(list){blockCache=list;blockCacheAt=Date.now();
- if(blob)await blobPutJson('admin/blocklist.json',list)}
+ if(storageReady())await blobPutJson('admin/blocklist.json',list)}
 function activeBlock(list,type,value){const now=Date.now();
  return list.find(b=>b.active&&b.type===type&&b.value===value&&(!b.expiresAt||Date.parse(b.expiresAt)>now))||null}
 async function blockCheck(req,{key,userId}={}){
@@ -636,11 +693,11 @@ let regionCache=null,regionCacheAt=0;
 function countryOf(req){const c=String(req.headers['x-vercel-ip-country']||req.headers['cf-ipcountry']||req.headers['x-country-code']||'').trim().toUpperCase();return /^[A-Z]{2}$/.test(c)&&c!=='XX'?c:null}
 async function loadRegions(force){
  if(!force&&regionCache&&Date.now()-regionCacheAt<30000)return regionCache;
- const saved=blob?await blobGetJson('admin/region-restrictions.json'):null;
+ const saved=storageReady()?await blobGetJson('admin/region-restrictions.json'):null;
  regionCache=saved&&typeof saved==='object'?{global:saved.global||null,keys:saved.keys||{},users:saved.users||{}}:(regionCache||{global:null,keys:{},users:{}});
  regionCacheAt=Date.now();return regionCache}
 async function saveRegions(r){regionCache=r;regionCacheAt=Date.now();
- if(blob)await blobPutJson('admin/region-restrictions.json',r)}
+ if(storageReady())await blobPutJson('admin/region-restrictions.json',r)}
 function regionDenied(rule,country){
  if(!rule||!rule.mode||rule.mode==='off'||!Array.isArray(rule.countries)||!rule.countries.length)return null;
  if(rule.mode==='block'&&country&&rule.countries.includes(country))return{mode:'block',country,countries:rule.countries};
@@ -658,20 +715,20 @@ function categoryOf(p){if(p.startsWith('/api/movies/'))return 'movies';if(p.star
 async function loadStats(){
  const d=today();
  if(statsCache&&statsCache.date===d)return statsCache;
- const saved=blob?await blobGetJson('admin/stats-'+d+'.json'):null;
+ const saved=storageReady()?await blobGetJson('admin/stats-'+d+'.json'):null;
  statsCache=saved&&saved.date===d?saved:{date:d,total:0,byCategory:{},byStatus:{},byPlan:{},byKey:{},byIp:{},hours:Array(24).fill(0)};
  for(const f of ['byCategory','byStatus','byPlan','byKey','byIp','endpoints','searchTerms','movieKinds','sportsKinds'])statsCache[f]=statsCache[f]||{};
  statsCache.lat=statsCache.lat||[];statsCache.hours=statsCache.hours||Array(24).fill(0);
  return statsCache}
 async function flushStats(force){
- if(!blob||!statsCache)return;
+ if(!storageReady()||!statsCache)return;
  if(!force&&(statsDirty<20&&Date.now()-statsFlushAt<60000))return;
  statsDirty=0;statsFlushAt=Date.now();
  try{await blobPutJson('admin/stats-'+statsCache.date+'.json',statsCache)}catch(e){}}
 async function addFraud(type,detail,req){
  const ev={type,detail,ip:ipHash(ipOf(req)),rawIp:ipOf(req),fp:deviceFp(req),country:countryOf(req),at:new Date().toISOString()};
  fraudEvents.unshift(ev);if(fraudEvents.length>200)fraudEvents.length=200;
- if(blob){try{const old=await blobGetJson('admin/fraud.json')||[];old.unshift(ev);await blobPutJson('admin/fraud.json',old.slice(0,200))}catch(e){}}
+ if(storageReady()){try{const old=await blobGetJson('admin/fraud.json')||[];old.unshift(ev);await blobPutJson('admin/fraud.json',old.slice(0,200))}catch(e){}}
  return ev}
 function logRequest(req,res,p,u){
  const started=Date.now();
@@ -717,11 +774,16 @@ function logRequest(req,res,p,u){
      if(n===6)addFraud('invalid-keys','IP '+entry.ip+' tried '+n+' invalid/expired/revoked keys',req)}
    if(res.statusCode===429&&st.byIp[entry.ip]&&st.byIp[entry.ip]%200===0)addFraud('quota-abuse','IP '+entry.ip+' at '+st.byIp[entry.ip]+' requests today, hitting limits',req);
   }catch(e){}})}
+const listCache=new Map();
 async function listBlobJson(prefix,cap){
- if(!blob)return[];
- try{const l=await blob.list({prefix,limit:cap||500,token:blobToken()});
-  const out=[];for(const b of l.blobs){const v=await blobGetJson(b.pathname);if(v)out.push(v)}
-  return out}catch(e){return[]}}
+ const ck=prefix+':'+(cap||500),cc=listCache.get(ck);
+ if(cc&&Date.now()-cc.t<60000)return kvClone(cc.v);
+ const byPath=new Map();
+ if(dbUrl()){try{await pgInit();const r=await pg().query('SELECT key,value FROM bera_kv WHERE key LIKE $1 ORDER BY key LIMIT $2',[prefix.replace(/[%_\\]/g,'\\$&')+'%',cap||500]);
+   for(const row of r.rows){const v=row.value;if(v&&typeof v==='object'&&v.key)v.key=decField(v.key);byPath.set(row.key,v)}}catch(e){console.error('kvList',prefix,e.message)}}
+ if(blob&&(!dbUrl()||byPath.size===0)){try{const l=await blob.list({prefix,limit:cap||500,token:blobToken()});
+   for(const b of l.blobs){if(byPath.has(b.pathname))continue;const v=await blobGetJson(b.pathname);if(v)byPath.set(b.pathname,v)}}catch(e){}}
+ const out=[...byPath.values()];listCache.set(ck,{t:Date.now(),v:kvClone(out)});return out}
 
 // ---- Visitor analytics: anonymous beacon, daily aggregates in Blob ----
 // History before this shipped is unknown; trackingSince is set on first beacon.
@@ -737,7 +799,7 @@ function uaInfo(ua){
 function emptyDay(d){return{date:d,pageViews:0,visitors:{},sessions:{},newVisitors:0,returningVisitors:0,pages:{},referrers:{},countries:{},cities:{},devices:{},browsers:{},oses:{},pricingViews:0,buyClicks:0,buyAttempts:0}}
 async function loadAnalyticsDay(d){
  if(analyticsCache&&analyticsDate===d)return analyticsCache;
- const saved=blob?await blobGetJson('analytics/day-'+d+'.json'):null;
+ const saved=storageReady()?await blobGetJson('analytics/day-'+d+'.json'):null;
  analyticsCache=saved&&saved.date===d?{...emptyDay(d),...saved}:emptyDay(d);analyticsDate=d;return analyticsCache}
 async function trackRoute(req,res){
  if(req.method!=='POST')return json(res,405,{error:'POST only'});
@@ -768,7 +830,7 @@ async function trackRoute(req,res){
   if(page.startsWith('/pricing'))day.pricingViews++;
  }else if(event==='buy_click')day.buyClicks++;
  else day.buyAttempts++;
- if(blob){
+ if(storageReady()){
   try{
    if(!await blobGetJson('analytics/meta.json'))await blobPutJson('analytics/meta.json',{since:new Date().toISOString()});
    await blobPutJson('analytics/day-'+day.date+'.json',day);
@@ -785,13 +847,13 @@ function topOf(obj,n){return Object.entries(obj||{}).sort((a,b)=>b[1]-a[1]).slic
 async function analyticsSummary(days){
  const now=Date.now(),rows=[];
  for(let i=days-1;i>=0;i--){const d=new Date(now-i*864e5).toISOString().slice(0,10);
-  rows.push(d===today()?await loadAnalyticsDay(d):(blob?await blobGetJson('analytics/day-'+d+'.json'):null)||emptyDay(d))}
+  rows.push(d===today()?await loadAnalyticsDay(d):(storageReady()?await blobGetJson('analytics/day-'+d+'.json'):null)||emptyDay(d))}
  const agg=(list)=>{const vids=new Set(),sids=new Set();let pv=0,nv=0,rv=0,pricing=0,clicks=0,attempts=0;
   for(const r of list){pv+=r.pageViews||0;nv+=r.newVisitors||0;rv+=r.returningVisitors||0;pricing+=r.pricingViews||0;clicks+=r.buyClicks||0;attempts+=r.buyAttempts||0;
    Object.keys(r.visitors||{}).forEach(v=>vids.add(v));Object.keys(r.sessions||{}).forEach(v=>sids.add(v))}
   return{visitors:vids.size,sessions:sids.size,pageViews:pv,newVisitors:nv,returningVisitors:rv,pricingViews:pricing,buyClicks:clicks,buyAttempts:attempts}};
  const merge=(field)=>{const o={};for(const r of rows)for(const[k,v]of Object.entries(r[field]||{}))o[k]=(o[k]||0)+v;return o};
- const meta=blob?await blobGetJson('analytics/meta.json'):null;
+ const meta=storageReady()?await blobGetJson('analytics/meta.json'):null;
  return{trackingSince:meta?meta.since:null,
   note:'Visitor history before tracking started is unknown. Counts are best-effort on serverless (concurrent instances may overwrite daily aggregates); IPs and visitor IDs are stored hashed only.',
   today:agg(rows.slice(-1)),last7d:agg(rows.slice(-7)),last30d:agg(rows),
@@ -819,12 +881,12 @@ async function sessionUser(req){
 function publicUser(u){return{id:u.id,email:u.email,phone:u.phone,name:u.name||null,providers:Object.keys(u.oauth||{}),hasPassword:!!u.passHash,createdAt:u.createdAt,lastLoginAt:u.lastLoginAt||null}}
 async function audit(actor,action,detail){
  const ev={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),at:new Date().toISOString(),actor,action,detail:String(detail||'').slice(0,200)};
- if(blob){try{const old=await blobGetJson('admin/audit.json')||[];old.unshift(ev);await blobPutJson('admin/audit.json',old.slice(0,500))}catch(e){}}
+ if(storageReady()){try{const old=await blobGetJson('admin/audit.json')||[];old.unshift(ev);await blobPutJson('admin/audit.json',old.slice(0,500))}catch(e){}}
  return ev}
 function alertId(type,detail,at){return 'al-'+bcrypto.createHash('sha256').update(type+'|'+detail+'|'+(at||'')).digest('hex').slice(0,16)}
 async function addAlert(type,detail){
  const ev={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),at:new Date().toISOString(),type,detail:String(detail||'').slice(0,200),read:false};
- if(blob){try{const old=await blobGetJson('admin/alerts.json')||[];old.unshift(ev);await blobPutJson('admin/alerts.json',old.slice(0,200))}catch(e){}}
+ if(storageReady()){try{const old=await blobGetJson('admin/alerts.json')||[];old.unshift(ev);await blobPutJson('admin/alerts.json',old.slice(0,200))}catch(e){}}
  if(process.env.BERA_ALERT_WEBHOOK_URL){try{fetch(process.env.BERA_ALERT_WEBHOOK_URL,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({provider:'BERA API',...ev}),signal:AbortSignal.timeout(5000)}).catch(()=>{})}catch(e){}}
  return ev}
 const loginFailsUser=new Map();
@@ -1001,12 +1063,12 @@ const OAUTH_HOSTS=['beratech.loc.cc','api.beratech.loc.cc','bera-api.vercel.app'
 let oauthSettingsCache=null,oauthSettingsAt=0;
 async function loadOAuthSettings(force){
  if(!force&&oauthSettingsCache&&Date.now()-oauthSettingsAt<15000)return oauthSettingsCache;
- const saved=blob?await blobGetJson('admin/oauth-settings.json'):null;
+ const saved=storageReady()?await blobGetJson('admin/oauth-settings.json'):null;
  oauthSettingsCache=saved&&typeof saved==='object'?{google:{enabled:!saved.google||saved.google.enabled!==false},github:{enabled:!saved.github||saved.github.enabled!==false},updatedAt:saved.updatedAt||null}
   :(oauthSettingsCache||{google:{enabled:true},github:{enabled:true},updatedAt:null});
  oauthSettingsAt=Date.now();return oauthSettingsCache}
 async function saveOAuthSettings(v){oauthSettingsCache=v;oauthSettingsAt=Date.now();
- if(blob)await blobPutJson('admin/oauth-settings.json',v)}
+ if(storageReady())await blobPutJson('admin/oauth-settings.json',v)}
 async function oauthEnabled(provider){return oauthConfigured(provider)&&(await loadOAuthSettings())[provider].enabled}
 function oauthConfigured(provider){
  if(provider==='google')return !!(process.env.GOOGLE_CLIENT_ID&&process.env.GOOGLE_CLIENT_SECRET);
@@ -1110,7 +1172,7 @@ async function oauthRoute(req,res,u,p){
   return oauthFail(res,provider,provider==='google'?'Google login is not set up yet — use email + password':'GitHub login is not set up yet — use email + password');
  if(!(await loadOAuthSettings())[provider].enabled)
   return oauthFail(res,provider,(provider==='google'?'Google':'GitHub')+' login is currently disabled — use email + password');
- if(!blob)return oauthFail(res,provider,'Account storage not connected — try again later');
+ if(!storageReady())return oauthFail(res,provider,'Account storage not connected — try again later');
  const redirectUri=oauthRedirectUri(req,provider);
  if(!isCallback){
   const state=b64url(bcrypto.randomBytes(24)),nonce=b64url(bcrypto.randomBytes(16));
@@ -1158,7 +1220,7 @@ async function accountRoute(req,res,u,p){
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return json(res,400,{error:'valid email required'});
   if(String(b.password||'').length<8)return json(res,400,{error:'password must be at least 8 characters'});
   if(!phone)return json(res,400,{error:'valid Kenyan M-Pesa phone required, e.g. 0712345678'});
-  if(!blob)return json(res,503,{error:'account storage not connected'});
+  if(!storageReady())return json(res,503,{error:'account storage not connected'});
   const id=userIdFor(email);if(await loadUser(id))return json(res,409,{error:'account already exists — log in'});
   const user={id,email,phone,passHash:hashPassword(b.password),createdAt:new Date().toISOString(),lastLoginAt:new Date().toISOString(),disabled:false,keyHashes:[],
    signupIpHash:ipHash(ipOf(req)),signupFp:deviceFp(req),lastIp:ipOf(req),lastIpHash:ipHash(ipOf(req)),lastFp:deviceFp(req),
@@ -1184,7 +1246,7 @@ async function accountRoute(req,res,u,p){
   if(rateHit(forgotHits,'u:'+ipHash(ipOf(req)),3,3600000)||rateHit(forgotHits,'e:'+resetTokenHash(email).slice(0,16),3,3600000))
    return json(res,429,{error:'too many reset requests — wait an hour'});
   const user=/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)?await loadUser(userIdFor(email)):null;
-  if(user&&!user.disabled&&emailConfigured()&&blob){
+  if(user&&!user.disabled&&emailConfigured()&&storageReady()){
    const token=newResetToken(),h=resetTokenHash(token);
    await blobPutJson('resets/'+h+'.json',{userId:user.id,exp:Date.now()+30*60000,createdAt:new Date().toISOString()});
    try{await sendResetEmail(user.email,'https://beratech.loc.cc/login?reset='+token,'account');
@@ -1196,13 +1258,13 @@ async function accountRoute(req,res,u,p){
   if(String(b.next||'').length<8)return json(res,400,{error:'new password must be at least 8 characters'});
   if(rateHit(forgotHits,'r:'+ipHash(ipOf(req)),10,3600000))return json(res,429,{error:'too many attempts — wait an hour'});
   const h=resetTokenHash(b.token||'');
-  const rec=blob?await blobGetJson('resets/'+h+'.json'):null;
+  const rec=storageReady()?await blobGetJson('resets/'+h+'.json'):null;
   if(!rec||Date.now()>rec.exp)return json(res,400,{error:'reset link invalid or expired — request a new one'});
   const user=await loadUser(rec.userId);
   if(!user)return json(res,400,{error:'reset link invalid or expired — request a new one'});
   user.passHash=hashPassword(b.next);user.sessionVersion=(user.sessionVersion||0)+1;
   await saveUser(user);
-  try{await blob.del('resets/'+h+'.json',{token:blobToken()})}catch(e){await blobPutJson('resets/'+h+'.json',{userId:user.id,exp:0,used:true})}
+  try{await kvDel('resets/'+h+'.json')}catch(e){await blobPutJson('resets/'+h+'.json',{userId:user.id,exp:0,used:true})}
   audit(user.email,'reset-password','password reset via email link; sessions invalidated');
   return json(res,200,{reset:true,message:'Password updated. Log in with your new password.'})}
  if(p==='/api/account/logout'&&req.method==='POST'){
@@ -1337,8 +1399,8 @@ async function statusRoute(req,res){
  if(statusCache&&Date.now()-statusCacheAt<60000)return json(res,200,statusCache);
  const checks={};
  checks.api={ok:true};
- let blobOk=false;try{if(blob){const l=await blob.list({prefix:'keys/',limit:1,token:blobToken()});if(l.blobs[0]){const g=await blobGetJson(l.blobs[0].pathname);if(!g)throw new Error('blob get empty')}blobOk=true}}catch(e){console.error('blobStatus',e.message)}
- checks.blob={ok:blobOk};
+ const storage=await storageStatus();const blobOk=storage.ok;
+ checks.storage=storage;checks.blob={ok:blobOk,provider:storage.provider};
  checks.payments={provider:paymentProvider(),configured:paymentsConfigured(),daraja:{configured:darajaConfigured()},payhero:{configured:payheroConfigured()},note:darajaConfigured()?'Daraja direct configured':(payheroConfigured()?'PayHero fallback configured; Daraja env not filled yet':'not configured — buy returns 503, no fake success')};
  checks.daraja={configured:darajaConfigured()};checks.payhero={configured:payheroConfigured()};
  checks.email={configured:emailConfigured(),provider:emailConfigured()?'gmail-smtp':null};
@@ -1351,12 +1413,12 @@ async function statusRoute(req,res){
  checks.movieUpstream={ok:upstreamOk,ms:upstreamMs,...(upstreamError?{error:upstreamError}:{})};
  const overall=checks.api.ok&&checks.blob.ok&&upstreamOk;
  let history=[];
- if(blob){try{history=await blobGetJson('status/history.json')||[];
+ if(storageReady()){try{history=await blobGetJson('status/history.json')||[];
   history.unshift({at:new Date().toISOString(),ok:overall,upstreamOk,blobOk});
   history=history.slice(0,200);await blobPutJson('status/history.json',history)}catch(e){}}
  const uptimePct=history.length?+(history.filter(h=>h.ok).length/history.length*100).toFixed(1):null;
  statusCache={status:overall?'operational':'degraded',checks,lastChecked:new Date().toISOString(),
-  uptime:{checks:history.length,percentOk:uptimePct,note:'From real /api/status checks stored in Blob (cached 60s); not a third-party monitor.'},
+  uptime:{checks:history.length,percentOk:uptimePct,note:'From real /api/status checks stored in '+(storage.provider==='postgres'?'Postgres':'Blob')+' (cached 60s); not a third-party monitor.'},
   incidents:history.filter(h=>!h.ok).slice(0,10)};
  statusCacheAt=Date.now();
  return json(res,200,statusCache)}
@@ -1438,7 +1500,7 @@ async function adminRoute(req,res,u,p){
   const lat=[...(st.lat||[])].sort((a,b)=>a-b);
   const paidOrders=(await listBlobJson('orders/')).filter(isRealPaidOrder);
   const sum=await analyticsSummary(30);
-  const recent=recentCache||(blob?await blobGetJson('analytics/recent.json')||[]:[]);
+  const recent=recentCache||(storageReady()?await blobGetJson('analytics/recent.json')||[]:[]);
   return ajson(res,200,{...sum,
    conversion:{paidOrders:paidOrders.length,pricingViews30d:sum.last30d.pricingViews,buyAttempts30d:sum.last30d.buyAttempts,
     paidPerPricingView:sum.last30d.pricingViews?+(paidOrders.length/sum.last30d.pricingViews).toFixed(4):null},
@@ -1454,9 +1516,9 @@ async function adminRoute(req,res,u,p){
   const series=[];
   for(let i=13;i>=0;i--){const d=new Date(now-i*864e5).toISOString().slice(0,10);
    if(d===st.date){series.push({date:d,total:st.total});continue}
-   const s=blob?await blobGetJson('admin/stats-'+d+'.json'):null;series.push({date:d,total:s?s.total:0})}
+   const s=storageReady()?await blobGetJson('admin/stats-'+d+'.json'):null;series.push({date:d,total:s?s.total:0})}
   const paidOrders=ordersList.filter(isRealPaidOrder);const manualOrders=await listBlobJson('manual/');const revenue=paidOrders.reduce((a,o)=>a+(o.amount||PLANS[o.plan].price),0);
-  const fraudSaved=blob?await blobGetJson('admin/fraud.json')||[]:[];
+  const fraudSaved=storageReady()?await blobGetJson('admin/fraud.json')||[]:[];
   return ajson(res,200,{
    today:{date:st.date,total:st.total,byCategory:st.byCategory,byStatus:st.byStatus,byPlan:st.byPlan,hours:st.hours,
     topKeys:Object.entries(st.byKey).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([key,count])=>({key,count})),
@@ -1494,25 +1556,25 @@ async function adminRoute(req,res,u,p){
   if(b.confirm!==true)return ajson(res,400,{error:'Confirm the number first — tick confirm to send the KES 1 test prompt.'});
   if(!phone)return ajson(res,400,{error:'Type the M-Pesa number for the test, e.g. 0712345678'});
   if(!darajaConfigured())return ajson(res,503,{error:'Daraja not configured in Vercel env'});
-  const pendings=blob?await listBlobJson('pending/'):[];
+  const pendings=storageReady()?await listBlobJson('pending/'):[];
   const recent=pendings.filter(o=>o&&o.testPayment&&o.phone===phone&&(o.status==='pending'||o.status==='sending')&&Date.now()-Date.parse(o.createdAt)<10*60*1000)
    .sort((a,c)=>Date.parse(c.createdAt)-Date.parse(a.createdAt))[0];
   if(recent)return ajson(res,200,{reference:recent.ref,amount:1,phone,testPayment:true,duplicate:true,
    message:'A KES 1 test prompt was already sent to this number — no new prompt sent.',statusUrl:'/api/keys/status?reference='+recent.ref});
   const ref='BERA-TESTPAY-'+Date.now().toString(36).toUpperCase()+'-'+bcrypto.randomBytes(2).toString('hex').toUpperCase();
   const pendRec={ref,plan:'starter',phone,amount:1,provider:'daraja',testPayment:true,createdAt:new Date().toISOString(),status:'sending',accountReference:darajaAccountRef(ref)};
-  if(blob)await blobPutJson('pending/'+ref+'.json',pendRec);
+  if(storageReady())await blobPutJson('pending/'+ref+'.json',pendRec);
   let out;try{out=await darajaStkPush({amount:1,phone,ref})}catch(e){out={ok:false,data:{error:String(e.message||e)}}}
   const d=out.data||{};
   if(!out.ok||String(d.ResponseCode)!=='0'||!d.CheckoutRequestID){
    pendRec.status='failed';pendRec.failedAt=new Date().toISOString();
    pendRec.darajaError=String(d.errorMessage||d.ResponseDescription||d.error||('HTTP '+out.status)).slice(0,200);
-   if(blob)try{await blobPutJson('pending/'+ref+'.json',pendRec)}catch(e){}
+   if(storageReady())try{await blobPutJson('pending/'+ref+'.json',pendRec)}catch(e){}
    audit('admin','test-payment-failed','KES 1 test prompt failed ref '+ref);
    return ajson(res,502,{error:'M-Pesa test prompt could not be sent.',detail:pendRec.darajaError,reference:ref})}
   pendRec.checkoutRequestId=d.CheckoutRequestID;pendRec.merchantRequestId=d.MerchantRequestID||null;
   pendRec.status='pending';pendRec.stkSentAt=new Date().toISOString();
-  if(blob)try{await blobPutJson('pending/'+ref+'.json',pendRec)}catch(e){}
+  if(storageReady())try{await blobPutJson('pending/'+ref+'.json',pendRec)}catch(e){}
   audit('admin','test-payment-sent','KES 1 Daraja test prompt sent ref '+ref+' to '+phone.slice(0,6)+'***'+phone.slice(-3));
   return ajson(res,200,{reference:ref,amount:1,phone,testPayment:true,message:'KES 1 test prompt sent — enter PIN on the phone.',statusUrl:'/api/keys/status?reference='+ref})}
  if(p==='/api/admin/payments'){
@@ -1555,7 +1617,7 @@ async function adminRoute(req,res,u,p){
   audit('admin','block',type+' '+norm+' — '+blk.reason);
   return ajson(res,200,{block:blk})}
  if(p==='/api/admin/fraud'){
-  const saved=blob?await blobGetJson('admin/fraud.json')||[]:[];
+  const saved=storageReady()?await blobGetJson('admin/fraud.json')||[]:[];
   const seen=new Set(),all=[];
   for(const e of [...fraudEvents,...saved]){const id=e.type+e.detail+e.at;if(!seen.has(id)){seen.add(id);all.push(e)}}
   return ajson(res,200,{count:all.length,events:all.slice(0,100),
@@ -1651,17 +1713,17 @@ async function adminRoute(req,res,u,p){
   promo.disabled=b.disabled!==false;await blobPutJson('promos/'+code+'.json',promo);audit('admin','promo-disable',code);
   return ajson(res,200,{code,disabled:promo.disabled})}
  if(p==='/api/admin/alerts'||p.startsWith('/api/admin/alerts/')){
-  const loadState=async()=>{const st=blob?await blobGetJson('admin/alert-state.json'):null;return{deleted:(st&&st.deleted)||[],read:(st&&st.read)||[]}};
-  const saveState=async(st)=>{st.deleted=[...new Set(st.deleted)].slice(-1000);st.read=[...new Set(st.read)].slice(-1000);if(blob)await blobPutJson('admin/alert-state.json',st)};
+  const loadState=async()=>{const st=storageReady()?await blobGetJson('admin/alert-state.json'):null;return{deleted:(st&&st.deleted)||[],read:(st&&st.read)||[]}};
+  const saveState=async(st)=>{st.deleted=[...new Set(st.deleted)].slice(-1000);st.read=[...new Set(st.read)].slice(-1000);if(storageReady())await blobPutJson('admin/alert-state.json',st)};
   const collect=async()=>{
-   const stored=(blob?await blobGetJson('admin/alerts.json')||[]:[]).map(x=>({read:false,...x,id:x.id||alertId(x.type,x.detail,x.at),source:'stored'}));
+   const stored=(storageReady()?await blobGetJson('admin/alerts.json')||[]:[]).map(x=>({read:false,...x,id:x.id||alertId(x.type,x.detail,x.at),source:'stored'}));
    const st=await loadStats();const derived=[];
    const fivexx=st.byStatus['5xx']||0;
    if(fivexx>=20)derived.push({at:new Date().toISOString(),type:'error-spike',detail:fivexx+' 5xx responses today',id:alertId('error-spike',st.date),source:'derived',read:false});
    const keys=await listBlobJson('keys/');const now=Date.now();
    for(const k of keys){const left=Date.parse(k.expiresAt)-now;
     if(!k.revoked&&left>0&&left<3*864e5)derived.push({at:new Date().toISOString(),type:'key-expiring',detail:k.plan+' key '+maskKey(k.key)+' expires in '+Math.ceil(left/864e5)+'d',id:alertId('key-expiring',k.key+k.expiresAt),source:'derived',read:false})}
-   const fraudSaved=blob?await blobGetJson('admin/fraud.json')||[]:[];
+   const fraudSaved=storageReady()?await blobGetJson('admin/fraud.json')||[]:[];
    for(const f of fraudSaved.slice(0,50))derived.push({at:f.at,type:'fraud',detail:f.type+': '+f.detail,id:alertId('fraud',f.type+f.detail,f.at),source:'derived',read:false});
    const state=await loadState();const del=new Set(state.deleted),rd=new Set(state.read);
    const seen=new Set(),all=[];
@@ -1671,7 +1733,7 @@ async function adminRoute(req,res,u,p){
   if(req.method==='POST'){
    const b=await readBody(req);const action=String(b.action||'');
    const{all,stored,state}=await collect();
-   const persistStored=async(list)=>{if(blob)await blobPutJson('admin/alerts.json',list.slice(0,200))};
+   const persistStored=async(list)=>{if(storageReady())await blobPutJson('admin/alerts.json',list.slice(0,200))};
    if(action==='delete-all'){
     const ids=all.map(x=>x.id);state.deleted.push(...ids);state.read=[];
     await persistStored([]);await saveState(state);
@@ -1717,7 +1779,7 @@ async function adminRoute(req,res,u,p){
    audit('admin','oauth-toggle',provider+' login '+(b.enabled?'enabled':'disabled'));
    return ajson(res,200,{provider,enabled:b.enabled,configured:oauthConfigured(provider),updatedAt:st.updatedAt})}
   const st=await loadOAuthSettings(true),users=await listBlobJson('users/');
-  const auditRows=blob?await blobGetJson('admin/audit.json')||[]:[];
+  const auditRows=storageReady()?await blobGetJson('admin/audit.json')||[]:[];
   const prov=name=>{
    const linked=users.filter(u=>u.oauth&&u.oauth[name]);
    const events=auditRows.filter(e=>['login-'+name,'register-'+name].includes(e.action));
@@ -1830,12 +1892,12 @@ async function adminRoute(req,res,u,p){
   return ajson(res,200,{regions:r,currentCountry:countryOf(req),
    note:'Country from Vercel geo headers. Block = listed countries denied. Allow only = everyone else denied (unknown country denied). Applies to API, Movies, Sports and try-it; admin, status and payment callbacks are exempt.'})}
  if(p==='/api/admin/audit/clear'&&req.method==='POST'){
-  const rows=blob?await blobGetJson('admin/audit.json')||[]:[];
-  if(blob)await blobPutJson('admin/audit.json',[]);
+  const rows=storageReady()?await blobGetJson('admin/audit.json')||[]:[];
+  if(storageReady())await blobPutJson('admin/audit.json',[]);
   audit('admin','audit-clear',rows.length+' audit events cleared');
   return ajson(res,200,{cleared:rows.length})}
  if(p==='/api/admin/audit'){
-  const rows=blob?await blobGetJson('admin/audit.json')||[]:[];
+  const rows=storageReady()?await blobGetJson('admin/audit.json')||[]:[];
   return ajson(res,200,{count:rows.length,events:rows.slice(0,200)})}
  if(p==='/api/admin/recovery'&&req.method==='GET'){
   const rows=(await listBlobJson('recovery/')).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
@@ -1865,11 +1927,11 @@ async function adminRoute(req,res,u,p){
    rows=[['email','phone','disabled','joined','last_login'],...users.map(x=>[x.email,x.phone,x.disabled?'yes':'no',x.createdAt,x.lastLoginAt||''])]}
   else if(type==='payments'){const paid=(await listBlobJson('orders/')).filter(isRealPaidOrder);
    rows=[['ref','plan','amount_kes','phone','paid_at'],...paid.map(o=>[o.ref,o.plan,o.amount||PLANS[o.plan].price,o.phone||'',o.paidAt])]}
-  else if(type==='visitors'){const recent=blob?await blobGetJson('analytics/recent.json')||[]:[];
+  else if(type==='visitors'){const recent=storageReady()?await blobGetJson('analytics/recent.json')||[]:[];
    rows=[['time','page','country','city','device','browser','referrer','visitor'],...recent.map(v=>[v.at,v.page,v.country,v.city||'',v.device,v.browser,v.referrer,v.newVisitor?'new':'returning'])]}
-  else if(type==='audit'){const ev=blob?await blobGetJson('admin/audit.json')||[]:[];
+  else if(type==='audit'){const ev=storageReady()?await blobGetJson('admin/audit.json')||[]:[];
     rows=[['time','actor','action','detail'],...ev.map(x=>[x.at,x.actor,x.action,x.detail])]}
-   else if(type==='alerts'){const ev=blob?await blobGetJson('admin/alerts.json')||[]:[];
+   else if(type==='alerts'){const ev=storageReady()?await blobGetJson('admin/alerts.json')||[]:[];
     rows=[['time','type','detail','read'],...ev.map(x=>[x.at,x.type,x.detail,x.read?'yes':'no'])]}
    else return ajson(res,400,{error:'type must be keys|users|payments|visitors|audit|alerts'});
   res.writeHead(200,{'content-type':'text/csv','content-disposition':'attachment; filename="bera-'+type+'.csv"','cache-control':'no-store'});
