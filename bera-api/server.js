@@ -2814,10 +2814,11 @@ async function handler(req,res){
       pl=await (await fetch(new URL(best,plUrl),{headers:hdrs,signal:AbortSignal.timeout(6000)})).text();
      }
      const segs=pl.split('\n').map(x=>x.trim()).filter(x=>x&&!x.startsWith('#')).map(x=>new URL(x,plUrl).href);
+     const durs=[...pl.matchAll(/#EXTINF:([0-9.]+)/g)].map(m=>+m[1]);
      if(segs.length<5)throw new Error('empty playlist');
      const s0=await fetch(segs[0],{headers:hdrs,signal:AbortSignal.timeout(8000)});if(!s0.ok)throw new Error('seg '+s0.status);
      const firstSeg=Buffer.from(await s0.arrayBuffer());if(!isVideoSeg(firstSeg))throw new Error('seg not video');
-     return{segs,embed:'https://vidrock.net/',server:name,headers:hdrs,firstSeg};
+     return{segs,durs,embed:'https://vidrock.net/',server:name,headers:hdrs,firstSeg};
    };
    // Race servers: sequential tries let one hanging server eat the whole
    // budget (Wednesday S2E2 download timed out at 25s this way).
@@ -2849,10 +2850,11 @@ async function handler(req,res){
       pl=await (await fetch(new URL(best,plUrl),{headers:{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(10000)})).text();
      }
      const segs=pl.split('\n').map(x=>x.trim()).filter(x=>x&&!x.startsWith('#')).map(x=>new URL(x,plUrl).href);
+     const durs=[...pl.matchAll(/#EXTINF:([0-9.]+)/g)].map(m=>+m[1]);
      if(segs.length<5)throw new Error('HLS provider: empty playlist');
      const s0=await fetch(segs[0],{headers:{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(20000)});if(!s0.ok)throw new Error('segment HTTP '+s0.status);
      const firstSeg=Buffer.from(await s0.arrayBuffer());if(!isVideoSeg(firstSeg))throw new Error('HLS provider: segment not video');
-     return{segs,embed,server:sv.name,headers:{'user-agent':UA,referer:embed},firstSeg};
+     return{segs,durs,embed,server:sv.name,headers:{'user-agent':UA,referer:embed},firstSeg};
     }catch(e){lastErr=e}
    }
    throw lastErr||new Error('HLS provider unavailable');
@@ -2907,6 +2909,41 @@ async function handler(req,res){
      return await serveHls(res,{...r,tmdbId:winner.cid},inline,range,quality,winner.resolved);
    }catch(e){lastErr=e;if(res.headersSent)throw e}
    return json(res,502,{error:'Movie proxy fetch failed ('+String(lastErr&&lastErr.message||lastErr)+'), retry',filename:r.name});
+  }
+  // Proper HLS playlist for browser players (hls.js): the concatenated-TS
+  // play route has no Content-Length and mpegts.js stalls/errors on it.
+  // Playlist + segments are key-gated like every /api/movies/* route; the
+  // segment session (signed upstream URLs + headers) lives in Postgres KV
+  // so playlist and segment requests can land on different instances.
+  async function serveHlsPlaylist(res,r,quality){
+   const resolved=await (async()=>{
+     if(r.tmdbId)return hlsSegments(r,quality);
+     if(!r.title)throw new Error('no title for HLS lookup');
+     const winKey=r.title+'|'+r.type+'|'+(r.se||0)+'|'+(r.ep||0);global.__hlsWin=global.__hlsWin||{};
+     let cands=await tmdbCandidates(r.title,r.type);
+     if(global.__hlsWin[winKey])cands=[global.__hlsWin[winKey],...cands.filter(x=>x!==global.__hlsWin[winKey])];
+     const winner=await Promise.any(cands.slice(0,4).map(cid=>hlsSegments({...r,tmdbId:cid},quality).then(x=>({cid,x}))));
+     global.__hlsWin[winKey]=winner.cid;return winner.x;
+   })();
+   const token=crypto.randomBytes(18).toString('hex');
+   const durs=resolved.durs&&resolved.durs.length===resolved.segs.length?resolved.durs:resolved.segs.map(()=>10);
+   await blobPutJson('hls/'+token+'.json',{segs:resolved.segs,headers:resolved.headers||{},exp:Date.now()+1800000});
+   const target=Math.ceil(Math.max(...durs,1));
+   let pl='#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:'+target+'\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n';
+   resolved.segs.forEach((_,i)=>{pl+='#EXTINF:'+durs[i].toFixed(3)+',\n/api/movies/hls-seg/'+token+'/'+i+'.ts\n'});
+   pl+='#EXT-X-ENDLIST\n';
+   res.writeHead(200,{'content-type':'application/vnd.apple.mpegurl','cache-control':'private, no-store','access-control-allow-origin':'*','x-bera-source':'hls-playlist','x-bera-server':String(resolved.server||'')});
+   return res.end(pl);
+  }
+  async function serveHlsSeg(res,token,idx){
+   const sess=await blobGetJson('hls/'+token+'.json').catch(()=>null);
+   if(!sess||!sess.segs||Date.now()>sess.exp||!sess.segs[idx])return json(res,404,{error:'HLS session expired - reload the playlist'});
+   const up=await fetch(sess.segs[idx],{headers:sess.headers||{'user-agent':UA},signal:AbortSignal.timeout(30000)});
+   if(!up.ok)return json(res,502,{error:'segment HTTP '+up.status});
+   const buf=Buffer.from(await up.arrayBuffer());
+   if(!isVideoSeg(buf))return json(res,502,{error:'segment not video'});
+   res.writeHead(200,{'content-type':'video/mp2t','content-length':String(buf.length),'cache-control':'private, max-age=600','access-control-allow-origin':'*'});
+   return res.end(buf);
   }
  async function resolveSubject(id,slug){
    const det=await mbReq(slug?'/detail?detailPath='+enc(slug):'/detail?subjectId='+enc(id));
@@ -2983,6 +3020,14 @@ async function handler(req,res){
    if(dlm){const r=await resolveMovie(dlm[1],dlm[2],dlm[3],dlm[4],u.searchParams);return serveMovie(res,r,u.searchParams.get('quality'),false,req.headers.range)}
    const play=sub.match(/^play\/(\d{1,14})$/);
    if(play){const r=await resolveMovie('movie',play[1],null,null,u.searchParams);return serveMovie(res,r,u.searchParams.get('quality'),true,req.headers.range)}
+   const hlsSeg=sub.match(/^hls-seg\/([a-f0-9]{36})\/(\d+)\.ts$/);
+   if(hlsSeg)return serveHlsSeg(res,hlsSeg[1],+hlsSeg[2]);
+   const hlsSub=sub.match(/^hls\/(\d{15,})$/);
+   if(hlsSub){const subj=await resolveSubject(hlsSub[1],u.searchParams.get('detailPath'));
+    const isTv=subj.subjectType===2;
+    const se=+(u.searchParams.get('season')||(isTv?1:0)),ep=+(u.searchParams.get('episode')||(isTv?1:0));
+    const cleanTitle=String(subj.title||'movie').replace(/\s+S\d+(-S?\d+)?$/i,'');
+    return serveHlsPlaylist(res,{streams:[],name:cleanTitle+'.mp4',title:cleanTitle,type:isTv?'tv':'movie',se,ep,tmdbId:u.searchParams.get('tmdbId')||undefined},u.searchParams.get('quality'))}
    const dlsub=sub.match(/^(download|play)\/(\d{15,})$/);
    if(dlsub){const subj=await resolveSubject(dlsub[2],u.searchParams.get('detailPath'));
     const isTv=subj.subjectType===2;
