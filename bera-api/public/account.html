@@ -161,7 +161,47 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 }
 @media(max-width:540px){.cards{grid-template-columns:1fr}}
 .acct-mini{display:none}@media(max-width:640px){.acct-full{display:none}.acct-mini{display:inline}}
-</style></head><body><div class="pagewrap">
+</style>
+<style id="account-ui">
+/* Buyer account redesign 2026-12-21: sidebar desktop, bottom nav phone, sectioned views */
+#authView{max-width:480px;margin:0 auto;padding:18px 0 40px}
+#authView h1{font-size:34px;margin:26px 0 8px}
+#authView .card{padding:26px}
+#authView .btn{width:100%;margin-top:18px}
+#authView label{margin:16px 0 7px}
+.dashgrid{grid-template-columns:232px minmax(0,1fr);gap:26px;margin-top:24px}
+.side{padding:16px 12px;gap:2px}
+.side .lbl{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);padding:12px 12px 6px;font-weight:700}
+.side a{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:10px;font-size:14.5px;font-weight:550}
+.side a .ic{width:18px;text-align:center;flex:none;opacity:.85}
+.side a.on{background:#14224a;color:#fff}
+.side .whoami{padding:4px 12px 12px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.side .whoami b{display:block;font-size:14.5px;word-break:break-all}
+.side .whoami span{color:var(--dim);font-size:12.5px}
+.view{display:none}.view.on{display:block}
+.view h1{font-size:30px;margin:2px 0 6px}
+.view .card{margin:16px 0;padding:24px}
+.view .card h2{margin:0 0 10px;font-size:19px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:18px 0 4px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+.kpi .n{font-size:24px;font-weight:800;letter-spacing:-.02em}
+.kpi .l{color:var(--dim);font-size:12.5px;margin-top:4px;text-transform:uppercase;letter-spacing:.05em}
+.bottomnav{display:none}
+@media(max-width:820px){
+ .dashgrid{grid-template-columns:minmax(0,1fr);gap:0;margin-top:14px}
+ .side{display:none}
+ .kpis{grid-template-columns:repeat(2,1fr)}
+ .view h1{font-size:26px}
+ .view .card{padding:20px}
+ #dashView{padding-bottom:86px}
+ .bottomnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(9,15,32,.97);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom));overflow-x:auto;scrollbar-width:none}
+ .bottomnav::-webkit-scrollbar{display:none}
+ .bottomnav a{flex:1 1 0;min-width:50px;text-align:center;color:var(--dim);text-decoration:none;font-size:10.5px;font-weight:600;padding:7px 2px;border-radius:10px}
+ .bottomnav a .ic{display:block;font-size:17px;margin-bottom:2px}
+ .bottomnav a.on{color:#fff;background:#14224a}
+}
+</style>
+</head><body><div class="pagewrap">
 <nav class="topnav"><a class="wordmark" href="/"><span class="mark">B<i>▶</i></span>Bera API</a><a class="navlink hide-m" href="/movies">Movies</a><a class="navlink hide-m" href="/#tryit">Docs</a><a class="navlink hide-m" href="/pricing">Pricing</a><a class="navlink hide-m" href="/status">Status</a><span class="sp"></span><a class="navlink navcta" href="/pricing">Get API key</a></nav>
 <div id="authView" style="display:none">
 <h1 id="authTitle">Log in</h1>
@@ -193,22 +233,33 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <div class="msg" id="resetMsg"></div></div>
 <p class="sub">By continuing you agree to our <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</p>
 </div></div>
-<div id="dashView" style="display:none"><div class="dashgrid"><aside class="side" aria-label="Account"><a class="on" href="/account">Overview</a><a href="/account">API key</a><a href="/pricing">Buy / renew</a><a href="/account#referrals">Referrals</a><a href="/account#recover">Recover key</a><a href="/movies">Movies API</a><a href="/#cat-Sports">Sports API</a><a href="/status">Status</a></aside><div>
-<h1 style="margin-top:0">My account</h1>
-<p class="sub" id="who"></p>
-<div class="row"><a class="pill" href="/pricing">Buy / renew</a><a class="pill" href="/movies">Movies API</a><a class="pill" href="/status">Status</a>
-<button class="btn ghost" id="logoutBtn" style="margin:0">Log out</button></div>
+<div id="dashView" style="display:none"><div class="dashgrid">
+<aside class="side" aria-label="Account">
+<div class="whoami"><b id="whoEmail">My account</b><span id="whoSub"></span></div>
+<div class="lbl">Account</div><a href="#overview" data-nav="overview"><span class="ic">⌂</span>Overview</a><a href="#key" data-nav="key"><span class="ic">🔑</span>API key</a><a href="#usage" data-nav="usage"><span class="ic">◔</span>Usage</a><a href="#referrals" data-nav="referrals"><span class="ic">👥</span>Referrals</a><a href="#payments" data-nav="payments"><span class="ic">💳</span>Payments</a><a href="#security" data-nav="security"><span class="ic">🛡</span>Security</a><a href="#settings" data-nav="settings"><span class="ic">⚙</span>Settings</a>
+<div class="lbl">API</div>
+<a href="/movies"><span class="ic">🎬</span>Movies API</a>
+<a href="/#cat-Sports"><span class="ic">⚽</span>Sports API</a>
+<a href="/pricing"><span class="ic">↗</span>Buy / renew</a>
+<a href="/status"><span class="ic">●</span>Status</a>
+</aside>
+<div id="views">
+<section class="view" data-view="overview">
+<h1>Overview</h1><p class="sub" id="who"></p>
+<div class="kpis">
+<div class="kpi"><div class="n" id="kpiPlan">—</div><div class="l">Plan</div></div>
+<div class="kpi"><div class="n" id="kpiDays">—</div><div class="l">Days left</div></div>
+<div class="kpi"><div class="n" id="kpiUsed">—</div><div class="l">Requests today</div></div>
+<div class="kpi"><div class="n" id="kpiCredits">—</div><div class="l">Free credits</div></div>
+</div>
+<div class="card"><h2>Quick actions</h2>
+<div class="row"><a class="pill" href="#key">My API key</a><a class="pill" href="/pricing">Buy / renew</a><a class="pill" href="/movies">Movies API</a><a class="pill" href="/#cat-Sports">Sports API</a><a class="pill" href="#referrals">Refer &amp; earn</a><a class="pill" href="/status">Status</a></div>
+<p class="sub" style="margin-top:14px">One paid key covers <b>Movies + Sports unlimited</b>. Test key covers Movies + Sports 50 requests/day. Music, lyrics, downloaders, AI and tools are free for now — no key needed.</p></div>
+</section>
+<section class="view" data-view="key"><h1>API key</h1><p class="sub">Your key, recovery and regeneration.</p>
 <div class="card"><h2>Your key</h2><p class="sub">One paid key covers <b>Movies + Sports unlimited</b>. Test key covers Movies + Sports 50 requests/day. Music, lyrics, downloaders, AI and tools are free for now — no key needed.</p><div id="keyBox" class="sub">Loading…</div>
 <div class="row"><button class="btn ghost" id="revealBtn">Reveal key</button><button class="btn ghost" id="copyBtn">Copy key</button></div>
 <div class="msg" id="keyMsg"></div></div>
-<div class="card" id="referrals"><h2>Referrals — earn free requests</h2>
-<p class="sub">Share your link. Friend registers: <b>+100 free request credits</b>. Friend becomes active (50 requests or 7 active days): <b>+500 credits</b>. 5 referrals = <b>7 days Starter free</b>, 10 = <b>30 days free</b>. Friend pays first time: you get <b>+7 days</b>, they get <b>10% off</b>. Credits spend automatically after the 50/day free quota.</p>
-<div id="refBox" class="sub">Loading…</div>
-<div class="row"><button class="btn ghost" id="refCopyBtn">Copy referral link</button><a id="refWa" href="#" target="_blank" rel="noopener"><button class="btn ghost" type="button">Share on WhatsApp</button></a></div>
-<div class="msg" id="refMsg"></div>
-<h3 style="margin:16px 0 6px">Your referrals</h3><div id="refList" class="sub">—</div>
-<h3 style="margin:16px 0 6px">Rewards history</h3><div id="refHistory" class="sub">—</div>
-<h3 style="margin:16px 0 6px">Top referrers</h3><div id="refBoard" class="sub">—</div></div>
 <div class="card" id="recover"><h2>Already paid? Recover your key</h2>
 <p class="sub">Paid by M-Pesa but did not get your API key? Paste the full M-Pesa confirmation message. We match its code to your Till payment and put the key on this account. Do not pay again.</p>
 <textarea id="recoverMsg" rows="4" style="width:100%;background:#04070f;border:1px solid #26355c;color:#fff;border-radius:12px;padding:13px 16px;font-size:15px" placeholder="e.g. SG722NMVXQ Confirmed. Ksh200.00 paid to ... on ..."></textarea>
@@ -220,18 +271,45 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <div class="card"><h2>Regenerate key</h2>
 <p class="sub">Creates a new key with the same plan and expiry. <b>The old key stops immediately.</b></p>
 <button class="btn ghost" id="regenBtn">Regenerate…</button><div class="msg" id="regenMsg"></div></div>
+</section>
+<section class="view" data-view="usage"><h1>Usage</h1><p class="sub">Requests today and key controls.</p>
+<div class="card"><h2>Today</h2><div id="usageBox" class="sub">Loading…</div></div>
 <div class="card"><h2>IP controls</h2>
 <p class="sub">Optional. Allowlist: only these IPs may use your key (one per line, empty = any). IP limit: max different IPs per day.</p>
 <label>IP allowlist</label><input id="ipAllow" placeholder="e.g. 102.0.0.1, 102.0.0.2">
 <label>IP limit / day</label><input id="ipLimit" inputmode="numeric" placeholder="e.g. 3 (empty = no limit)">
 <button class="btn" id="ipBtn">Save IP controls</button><div class="msg" id="ipMsg"></div></div>
+</section>
+<section class="view" data-view="referrals"><h1>Referrals</h1><p class="sub">Earn free requests and free days.</p>
+<div class="card" id="referrals"><h2>Referrals — earn free requests</h2>
+<p class="sub">Share your link. Friend registers: <b>+100 free request credits</b>. Friend becomes active (50 requests or 7 active days): <b>+500 credits</b>. 5 referrals = <b>7 days Starter free</b>, 10 = <b>30 days free</b>. Friend pays first time: you get <b>+7 days</b>, they get <b>10% off</b>. Credits spend automatically after the 50/day free quota.</p>
+<div id="refBox" class="sub">Loading…</div>
+<div class="row"><button class="btn ghost" id="refCopyBtn">Copy referral link</button><a id="refWa" href="#" target="_blank" rel="noopener"><button class="btn ghost" type="button">Share on WhatsApp</button></a></div>
+<div class="msg" id="refMsg"></div>
+<h3 style="margin:16px 0 6px">Your referrals</h3><div id="refList" class="sub">—</div>
+<h3 style="margin:16px 0 6px">Rewards history</h3><div id="refHistory" class="sub">—</div>
+<h3 style="margin:16px 0 6px">Top referrers</h3><div id="refBoard" class="sub">—</div></div>
+</section>
+<section class="view" data-view="payments"><h1>Payments</h1><p class="sub">M-Pesa payments on this account.</p>
 <div class="card"><h2>Payments</h2><div id="payBox" class="sub">Loading…</div></div>
+
+<div class="card"><h2>Buy / renew</h2><p class="sub">Starter KES 200/month or Yearly KES 1,000/year — one key covers Movies + Sports unlimited. Covered by our <a href="/pricing#refund">refund guarantee</a>.</p>
+<div class="row"><a class="pill" href="/pricing">See pricing</a></div></div></section>
+<section class="view" data-view="security"><h1>Security</h1><p class="sub">Password and sign-in methods.</p>
+<div class="card"><h2>Sign-in methods</h2><div id="secBox" class="sub">Loading…</div>
+<p class="sub" style="margin-top:10px">Forgot your password? Log out and use “Forgot password?” on the login page — a one-time reset link is emailed to you.</p></div>
 <div class="card"><h2>Change password</h2>
 <label>Current password</label><input id="curPw" type="password" autocomplete="current-password">
 <label>New password</label><input id="newPw" type="password" autocomplete="new-password">
-<button class="btn" id="pwBtn">Change password</button><div class="msg" id="pwMsg"></div></div>
+<button class="btn" id="pwBtn">Change password</button><div class="msg" id="pwMsg"></div></section>
+<section class="view" data-view="settings"><h1>Settings</h1><p class="sub">Account details and session.</p>
+<div class="card"><h2>Account</h2><div id="settingsBox" class="sub">Loading…</div>
+<div class="row" style="margin-top:16px"><button class="btn ghost" id="logoutBtn" style="margin:0">Log out</button></div></div>
+<div class="card"><h2>Legal</h2><div class="row"><a class="pill" href="/privacy">Privacy Policy</a><a class="pill" href="/terms">Terms of Service</a></div></div>
+</section>
+</div></div>
+<nav class="bottomnav" aria-label="Account"><a href="#overview" data-nav="overview"><span class="ic">⌂</span>Overview</a><a href="#key" data-nav="key"><span class="ic">🔑</span>API key</a><a href="#usage" data-nav="usage"><span class="ic">◔</span>Usage</a><a href="#referrals" data-nav="referrals"><span class="ic">👥</span>Referrals</a><a href="#payments" data-nav="payments"><span class="ic">💳</span>Payments</a><a href="#security" data-nav="security"><span class="ic">🛡</span>Security</a><a href="#settings" data-nav="settings"><span class="ic">⚙</span>Settings</a></nav>
 </div>
-</div></div></div>
 <script>
 const $=id=>document.getElementById(id);
 let mode=location.pathname==='/register'?'register':'login',me=null,realKey='';
@@ -278,6 +356,16 @@ async function loadMe(){
   $('refList').innerHTML=rf.referrals.length?rf.referrals.map(r=>r.name+' · '+r.status+' · '+String(r.joinedAt).slice(0,10)).join('<br>'):'No referrals yet — share your link.';
   $('refHistory').innerHTML=rf.history.length?rf.history.map(h=>String(h.at).slice(0,10)+' · '+(h.credits?((h.credits>0?'+':'')+h.credits+' credits'):(h.days?'+'+h.days+' days':''))+' · '+h.detail).join('<br>'):'No rewards yet.';
   $('refBoard').innerHTML=rf.leaderboard.length?rf.leaderboard.map(r=>'#'+r.rank+' '+r.name+' · '+r.referrals+' referrals · '+r.creditsEarned+' credits').join('<br>'):'No referrers yet — be first.';}
+ const kk=me.keys.find(x=>x.status==='active')||me.keys[0];
+ $('kpiPlan').textContent=kk?kk.plan:'No key';
+ $('kpiDays').textContent=kk?kk.daysLeft:'—';
+ $('kpiUsed').textContent=kk?kk.usedToday:'—';
+ $('kpiCredits').textContent=me.referral?me.referral.credits:'—';
+ $('whoEmail').textContent=me.user.email;
+ $('whoSub').textContent=(kk?kk.plan+' · '+kk.status:'No key yet');
+ $('usageBox').innerHTML=kk?('Requests today: <b>'+kk.usedToday+'</b> · limit: <b>'+kk.quotaPerDay+'</b><br>Plan <b>'+kk.plan+'</b> · status <b>'+kk.status+'</b> · expires '+String(kk.expiresAt).slice(0,10)+' ('+kk.daysLeft+' days left)'+(kk.bonusCredits?'<br>Bonus credits: <b>'+kk.bonusCredits+'</b>':'')):'No key yet — <a href="/pricing">buy Starter KES 200/month</a> to start.';
+ $('secBox').innerHTML='Email: <b>'+me.user.email+'</b><br>Password: <b>'+(me.user.hasPassword?'set':'not set (Google/GitHub login)')+'</b>'+(me.user.providers&&me.user.providers.length?'<br>Connected: <b>'+me.user.providers.join(', ')+'</b>':'');
+ $('settingsBox').innerHTML='Email: <b>'+me.user.email+'</b><br>Phone: <b>'+(me.user.phone||'—')+'</b><br>Joined: '+String(me.user.createdAt).slice(0,10);
  $('payBox').innerHTML=me.payments.length?'<table><tr><th>Plan</th><th>Amount</th><th>Date</th><th>Reference</th></tr>'+
   me.payments.map(p=>'<tr><td>'+p.plan+'</td><td>KES '+p.amount+'</td><td>'+String(p.paidAt).slice(0,10)+'</td><td class="mono">'+p.ref+'</td></tr>').join('')+'</table>'
   :'No M-Pesa payments yet on this account.';
@@ -327,8 +415,17 @@ const resetToken=new URLSearchParams(location.search).get('reset');
 if(resetToken){mode='login';$('resetBox').style.display='block'}
 $('resetBtn').onclick=async()=>{try{const d=await api('/api/account/reset-password',{method:'POST',body:JSON.stringify({token:resetToken,next:$('resetPw').value})});
  $('resetMsg').textContent=d.message;history.replaceState(null,'','/login')}catch(e){$('resetMsg').innerHTML='<span class="err">'+e.message+'</span>'}};
-showAuth();
-if(resetToken)$('resetBox').style.display='block';
+const VIEWS=['overview','key','usage','referrals','payments','security','settings'];
+function showView(v){
+ if(v==='recover')v='key';
+ if(!VIEWS.includes(v))v='overview';
+ document.querySelectorAll('.view').forEach(el=>el.classList.toggle('on',el.dataset.view===v));
+ document.querySelectorAll('[data-nav]').forEach(el=>el.classList.toggle('on',el.dataset.nav===v));
+ window.scrollTo(0,0);
+}
+window.addEventListener('hashchange',()=>showView(location.hash.slice(1)));
+showView(location.hash.slice(1)||'overview');
+if(resetToken){showAuth();$('resetBox').style.display='block'}
 loadMe();
 </script>
 <script>
