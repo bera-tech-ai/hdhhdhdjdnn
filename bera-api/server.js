@@ -75,7 +75,7 @@ function assertPublicUrl(url){let u;try{u=new URL(url)}catch(e){throw new Error(
  const h=u.hostname.toLowerCase();
  if(h==='localhost'||h.endsWith('.local')||h.endsWith('.internal')||/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(h)||/^172\.(1[6-9]|2\d|3[01])\./.test(h)||h==='::1'||h.startsWith('fc')||h.startsWith('fd')||h.startsWith('fe80'))throw new Error('blocked upstream host');
  return u}
-async function proxyBinary(res,url,ctype,filename,opts={}){assertPublicUrl(url);const r=await fetch(url,{redirect:'follow',headers:{'user-agent':UA,...(opts.headers||{}),...(opts.referer?{referer:opts.referer}:{}),...(opts.range?{range:opts.range}:{})},signal:AbortSignal.timeout(opts.timeout||55000)});if(!r.ok&&r.status!==206)throw new Error('upstream HTTP '+r.status);res.writeHead(r.status===206?206:200,{'content-type':ctype||r.headers.get('content-type')||'application/octet-stream','access-control-allow-origin':'*','cache-control':'private, no-store','accept-ranges':'bytes',...(r.headers.get('content-length')?{'content-length':r.headers.get('content-length')}:{}),...(r.headers.get('content-range')?{'content-range':r.headers.get('content-range')}:{}),...(filename?{'content-disposition':`${opts.inline?'inline':'attachment'}; filename="${filename.replace(/[^\x20-\x7e]/g,'')}"; filename*=UTF-8''${enc(filename)}`}:{})});for await(const ch of r.body)res.write(ch);res.end()}
+async function proxyBinary(res,url,ctype,filename,opts={}){assertPublicUrl(url);const ac=new AbortController();const timer=setTimeout(()=>ac.abort(),opts.timeout||55000);let r;try{r=await fetch(url,{redirect:'follow',headers:{'user-agent':UA,...(opts.headers||{}),...(opts.referer?{referer:opts.referer}:{}),...(opts.range?{range:opts.range}:{})},signal:ac.signal})}finally{clearTimeout(timer)}if(!r.ok&&r.status!==206)throw new Error('upstream HTTP '+r.status);res.writeHead(r.status===206?206:200,{'content-type':ctype||r.headers.get('content-type')||'application/octet-stream','access-control-allow-origin':'*','cache-control':'private, no-store','accept-ranges':'bytes',...(r.headers.get('content-length')?{'content-length':r.headers.get('content-length')}:{}),...(r.headers.get('content-range')?{'content-range':r.headers.get('content-range')}:{}),...(filename?{'content-disposition':`${opts.inline?'inline':'attachment'}; filename="${filename.replace(/[^\x20-\x7e]/g,'')}"; filename*=UTF-8''${enc(filename)}`}:{})});for await(const ch of r.body)res.write(ch);res.end()}
 function stripTags(x){return String(x||'').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").trim()}
 
 // ---- Bera API keys: short BERA-XXXXXX, M-Pesa (Daraja direct, PayHero fallback), quota gate ----
@@ -2896,10 +2896,10 @@ async function handler(req,res){
      return winner;
    };
    const hlsPromise=prepareHls();hlsPromise.catch(()=>{});
-   const ordered=quality?[pickStream(r.streams,quality)]:[[...r.streams].sort((a,b)=>+a.quality-+b.quality)[0]].filter(Boolean);
+   const ordered=[...new Set([pickStream(r.streams,quality),...[...r.streams].sort((a,b)=>+a.quality-+b.quality)].filter(Boolean))];
    let lastErr=null;
    for(const s of ordered){
-    try{return await proxyBinary(res,s.url,'video/mp4',r.name,{inline,range,timeout:3000,headers:{accept:'*/*'}})}
+    try{return await proxyBinary(res,s.url,'video/mp4',r.name,{inline,range,timeout:8000,headers:{accept:'*/*'}})}
     catch(e){lastErr=e;if(res.headersSent)throw e}
    }
    try{
