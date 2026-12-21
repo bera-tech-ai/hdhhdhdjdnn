@@ -1755,7 +1755,11 @@ async function handler(req,res){
  if(req.method==='POST'&&(p.startsWith('/api/account/')||p.startsWith('/api/admin/')||p==='/api/keys/buy'||p==='/api/keys/cancel')){
   const origin=String(req.headers.origin||'');
   if(origin){let oh='';try{oh=new URL(origin).host}catch(e){}
-   if(oh!==String(req.headers.host||''))return json(res,403,{error:'cross-origin request blocked'})}}
+   // Custom domain arrives via Cloudflare Worker: Host is the Vercel origin,
+   // real host is in x-forwarded-host. Allow our own domains only.
+   const allowed=new Set(['beratech.loc.cc','api.beratech.loc.cc','bera-api.vercel.app',
+    String(req.headers.host||''),String(req.headers['x-forwarded-host']||'').split(',')[0].trim()]);
+   if(!allowed.has(oh))return json(res,403,{error:'cross-origin request blocked'})}}
  // General abuse cap per IP (movies unlimited plans keep a high ceiling).
  if(p.startsWith('/api/')&&p!=='/api/track'){
   const limit=(p.startsWith('/api/movies/')||p.startsWith('/api/sports/'))?600:180;
