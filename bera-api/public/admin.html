@@ -573,6 +573,7 @@ async function loadAnalytics(){
   const t=a.apiToday;
   $('anaApi').innerHTML='Requests today <b>'+esc(t.requests)+'</b> · unique IPs <b>'+esc(t.uniqueIps)+'</b> · avg latency <b>'+esc(t.latencyMs.avg??'—')+'ms</b> · p95 <b>'+esc(t.latencyMs.p95??'—')+'ms</b> ('+esc(t.latencyMs.samples)+' samples)<br>'+
    'Movie searches <b>'+esc(t.movieKinds.search||0)+'</b> · streams <b>'+esc(t.movieKinds.stream||0)+'</b> · downloads <b>'+esc(t.movieKinds.download||0)+'</b><br>'+
+   'Sports live <b>'+esc((t.sportsKinds||{}).live||0)+'</b> · data <b>'+esc((t.sportsKinds||{}).data||0)+'</b> · streams/channels <b>'+esc((t.sportsKinds||{}).streams||0)+'</b> · search <b>'+esc((t.sportsKinds||{}).search||0)+'</b><br>'+
    'Errors by status: '+Object.entries(t.byStatus).map(([k,v])=>esc(k)+' '+esc(v)).join(' · ')+'<br>'+
    'Top endpoints: '+(t.topEndpoints.map(r=>esc(r.name)+' ('+esc(r.count)+')').join(' · ')||'none yet')+'<br>'+
    'Top movie searches: '+(t.topSearchTerms.map(r=>esc(r.name)+' ('+esc(r.count)+')').join(' · ')||'none yet');

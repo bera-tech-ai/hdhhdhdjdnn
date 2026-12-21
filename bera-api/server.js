@@ -114,7 +114,8 @@ async function ensureTestKeyRecord(k){
  const env=String(process.env.BERA_TEST_KEY||'').trim().toUpperCase();
  if(!env||String(k||'').trim().toUpperCase()!==env)return null;
  let rec=await blobGetJson('keys/'+keyHash(env)+'.json');
- if(!rec){try{rec=await issueKey('test','TEST','TEST-KEY',{key:env})}catch(e){rec=await blobGetJson('keys/'+keyHash(env)+'.json')}}
+ if(!rec){try{rec=await issueKey('test','TEST','TEST-KEY',{key:env})}catch(e){rec=await blobGetJson('keys/'+keyHash(env)+'.json')}
+  if(!rec&&!blob)rec={key:env,plan:'test',label:'Test key',expiresAt:new Date(Date.now()+365*864e5).toISOString(),quotaPerDay:TEST_PLAN.quotaPerDay}}
  if(rec)keyCache.set(env,{t:Date.now(),v:rec});
  return rec}
 async function lookupKeyOrTest(k){return (await lookupKey(k))||(await ensureTestKeyRecord(k))}
@@ -477,7 +478,7 @@ async function keysRoute(req,res,u,p){
 async function movieGate(req,res,u){
  const k=req.headers['x-api-key']||u.searchParams.get('api_key')||String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
  res.setHeader('x-bera-pricing','https://bera-api.vercel.app/pricing');
- if(!k){json(res,401,{error:'Movie API key required. Every /api/movies/* request needs a valid key: Starter KES 200/month unlimited requests, Unlimited KES 1000/year unlimited requests. Get a key at https://bera-api.vercel.app/pricing',pricing:'https://bera-api.vercel.app/pricing',keyFormat:'BERA-XXXXXX',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX)'});return false}
+ if(!k){json(res,401,{error:'API key required. Every /api/movies/* and /api/sports/* request needs a valid key (one paid key covers Movies + Sports unlimited; test key 50/day): Starter KES 200/month unlimited requests, Unlimited KES 1000/year unlimited requests. Get a key at https://bera-api.vercel.app/pricing',pricing:'https://bera-api.vercel.app/pricing',keyFormat:'BERA-XXXXXX',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX)'});return false}
  if(invalidKeyLimited(req)){json(res,429,{error:'Too many invalid API key attempts — wait 10 minutes',pricing:'https://bera-api.vercel.app/pricing'});return false}
  const blk=await blockCheck(req,{key:k});
  if(blk){json(res,403,{error:'Access blocked ('+blk.type+') — contact support if this is a mistake',pricing:'https://bera-api.vercel.app/pricing'});return false}
@@ -546,13 +547,13 @@ async function blockCheck(req,{key,userId}={}){
  return activeBlock(list,'ip',ipOf(req))||activeBlock(list,'device',deviceFp(req))
   ||(key?activeBlock(list,'key',String(key).toUpperCase()):null)
   ||(userId?activeBlock(list,'user',userId):null)}
-function categoryOf(p){if(p.startsWith('/api/movies/'))return 'movies';if(p.startsWith('/api/music/'))return 'music';if(p.startsWith('/api/keys/'))return 'keys';if(p.startsWith('/api/admin/'))return 'admin';const m=p.match(/^\/api\/([^/]+)/);return m?m[1]:'web'}
+function categoryOf(p){if(p.startsWith('/api/movies/'))return 'movies';if(p.startsWith('/api/sports/'))return 'sports';if(p.startsWith('/api/music/'))return 'music';if(p.startsWith('/api/keys/'))return 'keys';if(p.startsWith('/api/admin/'))return 'admin';const m=p.match(/^\/api\/([^/]+)/);return m?m[1]:'web'}
 async function loadStats(){
  const d=today();
  if(statsCache&&statsCache.date===d)return statsCache;
  const saved=blob?await blobGetJson('admin/stats-'+d+'.json'):null;
  statsCache=saved&&saved.date===d?saved:{date:d,total:0,byCategory:{},byStatus:{},byPlan:{},byKey:{},byIp:{},hours:Array(24).fill(0)};
- for(const f of ['byCategory','byStatus','byPlan','byKey','byIp','endpoints','searchTerms','movieKinds'])statsCache[f]=statsCache[f]||{};
+ for(const f of ['byCategory','byStatus','byPlan','byKey','byIp','endpoints','searchTerms','movieKinds','sportsKinds'])statsCache[f]=statsCache[f]||{};
  statsCache.lat=statsCache.lat||[];statsCache.hours=statsCache.hours||Array(24).fill(0);
  return statsCache}
 async function flushStats(force){
@@ -594,6 +595,7 @@ function logRequest(req,res,p,u){
      if(q&&(st.searchTerms[q]||Object.keys(st.searchTerms).length<200))st.searchTerms[q]=(st.searchTerms[q]||0)+1}
     else if(res.statusCode<400&&(/\/api\/movies\/(stream|play)\//.test(p)||p==='/api/movies/stream'))st.movieKinds.stream=(st.movieKinds.stream||0)+1;
     else if(res.statusCode<400&&p.startsWith('/api/movies/download'))st.movieKinds.download=(st.movieKinds.download||0)+1;
+    if(p.startsWith('/api/sports/')&&res.statusCode<400){const sk=p.includes('/streams')||p.includes('/channels')?'streams':p.includes('/live')?'live':p.includes('/search')?'search':'data';st.sportsKinds[sk]=(st.sportsKinds[sk]||0)+1}
    }
    statsDirty++;flushStats(false);
    // fraud heuristics
@@ -1092,7 +1094,7 @@ async function adminRoute(req,res,u,p){
    conversion:{paidOrders:paidOrders.length,pricingViews30d:sum.last30d.pricingViews,buyAttempts30d:sum.last30d.buyAttempts,
     paidPerPricingView:sum.last30d.pricingViews?+(paidOrders.length/sum.last30d.pricingViews).toFixed(4):null},
    apiToday:{requests:st.total,uniqueIps:Object.keys(st.byIp).length,byCategory:st.byCategory,byStatus:st.byStatus,byPlan:st.byPlan,
-    topEndpoints:topOf(st.endpoints,15),movieKinds:st.movieKinds,topSearchTerms:topOf(st.searchTerms,15),
+    topEndpoints:topOf(st.endpoints,15),movieKinds:st.movieKinds,sportsKinds:st.sportsKinds||{},topSearchTerms:topOf(st.searchTerms,15),
     latencyMs:{samples:lat.length,avg:lat.length?Math.round(lat.reduce((a,b)=>a+b,0)/lat.length):null,
      p95:lat.length?lat[Math.min(lat.length-1,Math.floor(lat.length*0.95))]:null}},
    recentVisits:recent.slice(0,50)})}
@@ -1341,7 +1343,7 @@ async function handler(req,res){
  secHeaders(res);
  const sensitive=p.startsWith('/api/admin/')||p.startsWith('/api/account/')||p.startsWith('/api/keys/')||p.startsWith('/api/payments/');
  if(!sensitive){res.setHeader('access-control-allow-origin','*');res.setHeader('access-control-allow-headers','content-type,range,x-api-key,authorization')}
- if(p.startsWith('/api/movies')||p.startsWith('/api/tryit')||p.startsWith('/api/keys')||p.startsWith('/api/payments')||p.startsWith('/api/account')||p.startsWith('/api/admin'))res.__auth=true;
+ if(p.startsWith('/api/movies')||p.startsWith('/api/sports')||p.startsWith('/api/tryit')||p.startsWith('/api/keys')||p.startsWith('/api/payments')||p.startsWith('/api/account')||p.startsWith('/api/admin'))res.__auth=true;
  // CSRF: cookie-authenticated POSTs must come from our own origin when Origin is sent.
  if(req.method==='POST'&&(p.startsWith('/api/account/')||p.startsWith('/api/admin/')||p==='/api/keys/buy'||p==='/api/keys/cancel')){
   const origin=String(req.headers.origin||'');
@@ -1349,7 +1351,7 @@ async function handler(req,res){
    if(oh!==String(req.headers.host||''))return json(res,403,{error:'cross-origin request blocked'})}}
  // General abuse cap per IP (movies unlimited plans keep a high ceiling).
  if(p.startsWith('/api/')&&p!=='/api/track'){
-  const limit=p.startsWith('/api/movies/')?600:180;
+  const limit=(p.startsWith('/api/movies/')||p.startsWith('/api/sports/'))?600:180;
   if(rateHit(ipRate,ipHash(ipOf(req))+':'+(p.startsWith('/api/movies/')?'m':'a'),limit,60000))return json(res,429,{error:'rate limit — slow down and retry in a minute'})}
  logRequest(req,res,p,u);
  if(p.startsWith('/api/')&&!p.startsWith('/api/admin/')&&p!=='/api/status'&&p!=='/api/track'&&!p.startsWith('/api/payments/')){
@@ -1384,7 +1386,7 @@ async function handler(req,res){
    if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'GET only'});
    const target=u.searchParams.get('target')||u.searchParams.get('path')||'';
    let tu;try{tu=new URL(target,'http://x')}catch(e){return json(res,400,{error:'bad path'})}
-   if(!tu.pathname.startsWith('/api/movies/')||tu.pathname.includes('..'))return json(res,400,{error:'Try-it proxy only serves /api/movies/* paths'});
+   if((!tu.pathname.startsWith('/api/movies/')&&!tu.pathname.startsWith('/api/sports/'))||tu.pathname.includes('..'))return json(res,400,{error:'Try-it proxy only serves /api/movies/* and /api/sports/* paths'});
    const own=req.headers['x-api-key']||'';
    if(!own&&!process.env.BERA_TEST_KEY)return json(res,503,{error:'Test key not configured on server',pricing:'https://bera-api.vercel.app/pricing'});
    req.headers['x-api-key']=own||process.env.BERA_TEST_KEY;
@@ -1392,7 +1394,7 @@ async function handler(req,res){
    req.url=tu.pathname+tu.search;
    return handler(req,res)}
   if(p.startsWith('/api/keys/')||p.startsWith('/api/payments/')){const r=await keysRoute(req,res,u,p);if(r!==null)return r}
-  if(p==='/api/movies'||p.startsWith('/api/movies/')){if(!(await movieGate(req,res,u)))return}
+  if(p==='/api/movies'||p.startsWith('/api/movies/')||p==='/api/sports'||p.startsWith('/api/sports/')){if(!(await movieGate(req,res,u)))return}
   if(p==='/api/health')return json(res,200,{status:'ok',blob:!!blob,uptime_seconds:Math.floor(process.uptime())});
   if(p==='/api/music/search'){const q=u.searchParams.get('q')||'';const d=await cached('s:'+q,600000,()=>innertube('search',{query:q}));const items=parseItems(d);return json(res,200,{query:q,count:items.length,topResult:items[0]||null,results:items})}
   if(p==='/api/music/suggestions'){const q=u.searchParams.get('q')||'';const d=await innertube('music/get_search_suggestions',{input:q});const s=[];(function w(o){if(!o||typeof o!=='object')return;if(o.searchSuggestionRenderer)s.push(runs(o.searchSuggestionRenderer.suggestion));for(const v of Object.values(o))w(v)})(d);return json(res,200,{query:q,suggestions:[...new Set(s)]})}
@@ -1500,6 +1502,327 @@ async function handler(req,res){
   if(p==='/api/faith/bible'){const ref=u.searchParams.get('ref')||q||'john 3:16';const d=await getJson('https://bible-api.com/'+enc(ref));return json(res,200,{reference:d.reference,text:d.text?.trim(),translation:d.translation_name})}
   const qur=p.match(/^\/api\/faith\/quran\/(\d{1,3})$/);
   if(qur){const d=await getJson(`https://api.alquran.cloud/v1/surah/${qur[1]}/en.asad`);return json(res,200,{number:d.data.number,name:d.data.englishName,translation:d.data.englishNameTranslation,ayahs:d.data.ayahs.map(a=>({number:a.numberInSurah,text:a.text}))})}
+
+  // ---- Bera Sports API: football first, other sports via generic routes ----
+  // Data: ESPN site API primary, LiveScore backup, GoalNivo match centre.
+  // Streams: Cinemax match feed (host config) + iptv-org sports channels.
+  // Upstream names stay out of user-visible copy; source field says bera-sports.
+  const LEAGUES={
+   'eng.1':'Premier League','esp.1':'LaLiga','ita.1':'Serie A','ger.1':'Bundesliga','fra.1':'Ligue 1',
+   'eng.2':'Championship','uefa.champions':'UEFA Champions League','uefa.europa':'UEFA Europa League',
+   'uefa.europa.conf':'UEFA Conference League','fifa.world':'FIFA World Cup','caf.champions':'CAF Champions League',
+   'ken.1':'Kenya Premier League','ned.1':'Eredivisie','por.1':'Primeira Liga','sco.1':'Scottish Premiership',
+   'tur.1':'Super Lig','usa.1':'MLS','mex.1':'Liga MX','bra.1':'Brasileirao','arg.1':'Primera Division',
+   'rsa.1':'South African Premiership','nga.1':'Nigeria Premier League','gha.1':'Ghana Premier League',
+   'eng.fa':'FA Cup','esp.copa_del_rey':'Copa del Rey','ita.coppa_italia':'Coppa Italia','ger.dfb_pokal':'DFB Pokal',
+   'fra.coupe_de_france':'Coupe de France','eng.league_cup':'EFL Cup','fifa.friendly':'International Friendly',
+   'uefa.euro':'UEFA Euro','caf.nations':'Africa Cup of Nations','conmebol.libertadores':'Copa Libertadores'
+  };
+  const LEAGUE_ALIAS={epl:'eng.1',premierleague:'eng.1',laliga:'esp.1',seriea:'ita.1',bundesliga:'ger.1',ligue1:'fra.1',ucl:'uefa.champions',championsleague:'uefa.champions',uel:'uefa.europa',europaleague:'uefa.europa',worldcup:'fifa.world',kpl:'ken.1',kenya:'ken.1',mls:'usa.1',eredivisie:'ned.1'};
+  const SPORTS_GENERIC={basketball:['nba','wnba','mens-college-basketball'],football:['nfl','college-football'],baseball:['mlb'],hockey:['nhl'],tennis:['atp','wta'],mma:['ufc'],rugby:['rugby-union'],cricket:['cricket']};
+  function leagueSlug(v){const s=String(v||'eng.1').trim().toLowerCase();return LEAGUE_ALIAS[s.replace(/[^a-z0-9]/g,'')]||s}
+  function espnTeam(c){const t=c?.team||c||{};return{id:t.id||c?.id||null,name:t.displayName||t.name||null,shortName:t.shortDisplayName||null,abbreviation:t.abbreviation||null,logo:t.logo||t.logos?.[0]?.href||null,score:c?.score!=null?Number(c.score):null,homeAway:c?.homeAway||null,winner:!!c?.winner,form:c?.form||null,record:c?.records?.[0]?.summary||null}}
+  function espnEvent(e,leagueName){
+   const comp=e.competitions?.[0]||{},st=comp.status?.type||e.status?.type||{};
+   const cs=comp.competitors||[];
+   const home=cs.find(c=>c.homeAway==='home')||cs[0],away=cs.find(c=>c.homeAway==='away')||cs[1];
+   return{id:e.id,name:e.name||null,shortName:e.shortName||null,date:e.date||comp.date||null,
+    league:comp.altGameNote||leagueName||e.league?.name||null,leagueSlug:e.league?.slug||null,
+    status:{state:st.state||null,name:st.name||null,detail:st.detail||null,shortDetail:st.shortDetail||null,completed:!!st.completed,clock:comp.status?.displayClock||null},
+    live:st.state==='in',finished:st.state==='post',
+    venue:comp.venue?{name:comp.venue.fullName||null,city:comp.venue.address?.city||null,country:comp.venue.address?.country||null}:null,
+    broadcasts:(comp.broadcasts||[]).flatMap(b=>b.names||[]),
+    home:home?espnTeam(home):null,away:away?espnTeam(away):null,
+    detail:`/api/sports/match/${e.id}`,streams:`/api/sports/match/${e.id}/streams`};
+  }
+  async function espn(path,ttl){return cached('espn:'+path,ttl,()=>getJson('https://site.api.espn.com/apis/site/v2/sports/'+path,{timeout:15000}))}
+  async function espnScoreboard(sport,league,date){
+   const q=date?'?dates='+String(date).replace(/-/g,''):'';
+   const d=await espn(`${sport}/${league}/scoreboard${q}`,date?300000:30000);
+   return(d.events||[]).map(e=>espnEvent(e,LEAGUES[league]));
+  }
+  async function livescoreFixtures(date){
+   const ymd=String(date||new Date().toISOString().slice(0,10)).replace(/-/g,'');
+   const d=await cached('ls:'+ymd,60000,()=>getJson(`https://prod-cdn-public-api.livescore.com/v1/api/app/date/soccer/${ymd}/3`,{timeout:15000}));
+   const out=[];
+   for(const s of d.Stages||[])for(const m of s.Events||[]){
+    const st=String(m.Eps||'');
+    out.push({id:String(m.Eid),name:`${m.T1?.[0]?.Nm||''} vs ${m.T2?.[0]?.Nm||''}`,date:m.Esd?String(m.Esd).replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/,'$1-$2-$3T$4:$5:$6Z'):null,
+     league:s.Snm||null,country:s.Cnm||null,status:{state:st==='FT'?'post':(/^\d+$/.test(st)||st==='HT')?'in':'pre',detail:st,completed:st==='FT'},
+     live:/^\d+$/.test(st)||st==='HT',finished:st==='FT',
+     home:{id:m.T1?.[0]?.ID||null,name:m.T1?.[0]?.Nm||null,score:m.Tr1!=null?Number(m.Tr1):null},
+     away:{id:m.T2?.[0]?.ID||null,name:m.T2?.[0]?.Nm||null,score:m.Tr2!=null?Number(m.Tr2):null}});
+   }
+   return out;
+  }
+  async function footballBoard(date,league){
+   try{return{source:'bera-sports',matches:await espnScoreboard('soccer',league||'all',date)}}
+   catch(e){return{source:'bera-sports-backup',matches:await livescoreFixtures(date)}}
+  }
+  // GoalNivo match centre (Cinemax-proven upstream)
+  async function goalnivo(path,ttl){return cached('gn:'+path,ttl||30000,async()=>{
+   const d=await getJson('https://h5-sport-api.aoneroom.com/wefeed-h5api-bff/'+path,{headers:{referer:'https://goalnivo.com/',origin:'https://goalnivo.com'},timeout:15000});
+   if(d.code!==undefined&&d.code!==0)throw new Error('match centre HTTP '+d.code);return d.data??d})}
+  function gnTeam(t){return t?{id:t.id,name:t.name,abbreviation:t.abbreviation||null,logo:t.avatar||null,score:t.score!==''&&t.score!=null?Number(t.score):null}:null}
+  function gnMatch(m,league){return{id:m.id,league:league||m.league||null,date:m.startTime?new Date(+m.startTime).toISOString():null,
+   status:m.status||null,live:m.statusLive==='Live'||/playing|live/i.test(m.status||''),clock:m.timeDesc||null,
+   home:gnTeam(m.team1),away:gnTeam(m.team2),
+   detail:`/api/sports/centre/match/${m.id}`,events:`/api/sports/centre/match/${m.id}/events`,
+   lineups:`/api/sports/centre/match/${m.id}/lineups`,stats:`/api/sports/centre/match/${m.id}/stats`,h2h:`/api/sports/centre/match/${m.id}/h2h`}}
+  // Sports TV channels (iptv-org sports playlist, parsed + cached)
+  async function sportsChannels(){
+   return cached('iptv-sports',21600000,async()=>{
+    const r=await fetch('https://iptv-org.github.io/iptv/categories/sports.m3u',{headers:{'user-agent':UA},signal:AbortSignal.timeout(20000)});
+    if(!r.ok)throw new Error('channels HTTP '+r.status);
+    const txt=await r.text(),out=[];let cur=null;
+    for(const line of txt.split(/\r?\n/)){
+     if(line.startsWith('#EXTINF')){const name=line.split(',').slice(1).join(',').trim();
+      const logo=(line.match(/tvg-logo="([^"]*)"/)||[])[1]||null;
+      const group=(line.match(/group-title="([^"]*)"/)||[])[1]||'Sports';
+      const tvg=(line.match(/tvg-id="([^"]*)"/)||[])[1]||'';
+      const country=(tvg.match(/\.([a-z]{2})(?:@|$)/i)||[])[1]?.toUpperCase()||null;
+      cur={name,logo,group,country}}
+     else if(cur&&/^https?:\/\//.test(line.trim())){const url=line.trim();
+      out.push({id:bcrypto.createHash('sha256').update(url).digest('hex').slice(0,12),...cur,stream:url,format:url.includes('.mpd')?'dash':'hls'});cur=null}
+    }
+    return out;
+   });
+  }
+  async function probeStream(url,headers){
+   try{assertPublicUrl(url)}catch(e){return false}
+   try{const r=await fetch(url,{headers:{'user-agent':UA,accept:'*/*',...(headers||{})},signal:AbortSignal.timeout(6000),redirect:'follow'});
+    if(!r.ok)return false;const t=(await r.text()).slice(0,2000);
+    return t.includes('#EXTM3U')||t.includes('<MPD')||(r.headers.get('content-type')||'').includes('mpegurl');
+   }catch(e){return false}
+  }
+  // Cinemax match-stream feed: host from env or Cinemax manifest, AES decode.
+  function decodeSportFeed(raw){
+   const t=String(raw||'').trim();if(t.startsWith('{')||t.startsWith('['))return t;
+   const src='fFgGjJkKaApPbBmMoOzZeEnNcCdDrRqQtTvVuUxXhHiIwWyYlLsS',dst='aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ';
+   const restored=[...t].map(c=>{const i=src.indexOf(c);return i>=0?dst[i]:c}).join('');
+   const dec=bcrypto.createDecipheriv('aes-128-cbc',Buffer.from('M8mkKlNL75K4nl15'),Buffer.from('kN7m5Kl1pN5nk4xK'));
+   return Buffer.concat([dec.update(Buffer.from(restored,'base64')),dec.final()]).toString('utf8');
+  }
+  async function streamHost(){
+   if(process.env.SPORTS_STREAM_HOST)return process.env.SPORTS_STREAM_HOST.replace(/\/?$/,'/');
+   return cached('stream-host',3600000,async()=>{
+    try{const m=await getJson('https://raw.githubusercontent.com/bera-tech-ai/cinemax-trial/main/cinemax-update.json',{timeout:10000});
+     if(m.sportsStreamHost)return String(m.sportsStreamHost).replace(/\/?$/,'/')}catch(e){}
+    return 'https://hsueuekaiwhhe.shop/';
+   });
+  }
+  async function feedJson(path){
+   const host=await streamHost();
+   const r=await fetch(host+path.replace(/^\//,''),{headers:{'user-agent':'Movie Room Android',accept:'application/json, text/plain, */*'},signal:AbortSignal.timeout(12000)});
+   if(!r.ok)throw new Error('stream feed HTTP '+r.status);
+   return JSON.parse(decodeSportFeed(await r.text()));
+  }
+  function feedList(body){if(Array.isArray(body))return body;
+   for(const k of['events','data','items','results','channels','links'])if(Array.isArray(body?.[k]))return body[k];return[]}
+  function parseFeedEvent(item,index){
+   let it=item||{};
+   if(typeof it.event==='string'&&it.event.startsWith('{')){try{it=JSON.parse(it.event.replace(/^\{\|/,'{'))}catch(e){}}
+   const dm=String(it.date||'').match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+   const tm=String(it.time||'').match(/^(\d{1,2}):(\d{2})/);
+   const startMs=dm?Date.UTC(+dm[3],+dm[2]-1,+dm[1],tm?+tm[1]:23,tm?+tm[2]:59):0;
+   const now=Date.now();
+   return{id:String(it.id||it.eventId||index),category:it.category||'Other',name:it.eventName||it.name||'',
+    home:it.teamAName||null,away:it.teamBName||null,homeLogo:it.teamAFlag||null,awayLogo:it.teamBFlag||null,
+    logo:it.eventLogo||null,date:startMs?new Date(startMs).toISOString():null,
+    live:startMs>0&&now>=startMs&&now<startMs+6*3600e3,ended:startMs>0&&now>=startMs+6*3600e3,
+    links:it.links||null,linkNames:Array.isArray(it.link_names)?it.link_names:[],
+    streams:`/api/sports/streams/${encodeURIComponent(String(it.id||it.eventId||index))}`};
+  }
+  async function feedEvents(){return cached('feed-events',60000,async()=>
+   feedList(await feedJson('events.txt')).map(parseFeedEvent).filter(e=>e.name||e.home))}
+  function parseFeedChannel(item){
+   const raw=String(item?.path||item?.link||'').trim();if(!raw||raw.includes('no_link'))return null;
+   let url=raw.split('|')[0].trim();
+   try{const parsed=new URL(url);const nested=parsed.searchParams.get('url')||parsed.searchParams.get('playUrl')||parsed.searchParams.get('videoUrl')||parsed.searchParams.get('src');
+    if(nested&&nested.includes('.m3u8'))url=nested.split('|')[0].trim()}catch(e){return null}
+   if(!/\.m3u8($|\?)/.test(url)&&!/\.mpd($|\?)/.test(url))return null;
+   const headers={};const hp=raw.split('|')[1]||'';
+   for(const pair of hp.split('&')){const[k,v]=pair.split('=');if(k&&v)headers[k.trim()]=decodeURIComponent(v.trim())}
+   if(!headers.Referer&&!headers.referer)headers.Referer='https://goalnivo.com/';
+   return{name:item.title||item.name||'Live stream',stream:url,format:url.includes('.mpd')?'dash':'hls',
+    drm:url.includes('.mpd')||!!item.api||(!!item.scheme&&item.scheme!=='0'),headers,alive:null};
+  }
+  async function feedChannels(link){
+   const host=await streamHost();
+   const path=/^https?:\/\//.test(link)?link.replace(/^https?:\/\/[^/]+\//,''):link;
+   const body=await feedJson(path);
+   return feedList(body).map(parseFeedChannel).filter(Boolean);
+  }
+  async function probedChannels(channels,cap){
+   const list=channels.slice(0,cap||10);
+   await Promise.all(list.map(async c=>{c.alive=await probeStream(c.stream,c.headers)}));
+   const rank=c=>c.drm?3:c.alive===true?0:c.alive===null?1:2;
+   return[...list,...channels.slice(cap||10)].sort((a,b)=>rank(a)-rank(b));
+  }
+
+  if(p==='/api/sports'||p==='/api/sports/'){
+   return json(res,200,{source:'bera-sports',name:'Bera Sports API',
+    coverage:'Paid key: Movies + Sports unlimited. Test key: Movies + Sports 50 requests/day per IP. Music, lyrics, downloaders, AI and tools are free for now, no key needed.',
+    endpoints:['GET /api/sports/live','GET /api/sports/fixtures?date=YYYY-MM-DD&league=eng.1','GET /api/sports/results?date=YYYY-MM-DD&league=eng.1',
+     'GET /api/sports/leagues','GET /api/sports/standings?league=eng.1','GET /api/sports/teams?league=eng.1',
+     'GET /api/sports/team/:id?league=eng.1','GET /api/sports/team/:id/fixtures?league=eng.1','GET /api/sports/team/:id/roster?league=eng.1',
+     'GET /api/sports/match/:id?league=eng.1','GET /api/sports/match/:id/events?league=eng.1','GET /api/sports/match/:id/lineups?league=eng.1',
+     'GET /api/sports/match/:id/stats?league=eng.1','GET /api/sports/match/:id/h2h?league=eng.1','GET /api/sports/match/:id/streams?home=&away=',
+     'GET /api/sports/search?q=arsenal','GET /api/sports/scorers?league=eng.1','GET /api/sports/leaders?league=eng.1',
+     'GET /api/sports/centre/live','GET /api/sports/centre/match/:id','GET /api/sports/centre/match/:id/events|lineups|stats|h2h',
+     'GET /api/sports/channels?q=&country=KE','GET /api/sports/channels/search?q=','GET /api/sports/channels/:id/stream',
+     'GET /api/sports/streams','GET /api/sports/streams/live','GET /api/sports/streams/:id',
+     'GET /api/sports/:sport/:league/live (basketball/nba, football/nfl, baseball/mlb, hockey/nhl, mma/ufc)'],
+    leagues:Object.entries(LEAGUES).map(([slug,name])=>({slug,name})),
+    note:'Match streams are best-effort with health-probed fallbacks; a specific match stream is never guaranteed. Sports channels list includes stream URLs.'});
+  }
+  if(p.startsWith('/api/sports/')){
+   const sub=p.slice(12),league=leagueSlug(u.searchParams.get('league')),date=u.searchParams.get('date')||'';
+   if(sub==='leagues')return json(res,200,{source:'bera-sports',count:Object.keys(LEAGUES).length,
+    leagues:Object.entries(LEAGUES).map(([slug,name])=>({slug,name,fixtures:`/api/sports/fixtures?league=${slug}`,standings:`/api/sports/standings?league=${slug}`,teams:`/api/sports/teams?league=${slug}`}))});
+   if(sub==='live'){const b=await footballBoard('',u.searchParams.get('league')?league:null);
+    const live=b.matches.filter(m=>m.live);
+    return json(res,200,{source:b.source,count:live.length,matches:live,note:live.length?'':'No football matches live right now'})}
+   if(sub==='fixtures'||sub==='results'){
+    const b=await footballBoard(date,u.searchParams.get('league')?league:null);
+    let matches=b.matches;
+    if(sub==='results')matches=matches.filter(m=>m.finished);
+    return json(res,200,{source:b.source,date:date||new Date().toISOString().slice(0,10),league:u.searchParams.get('league')?league:'all',count:matches.length,matches})}
+   if(sub==='standings'){
+    const d=await cached('espn-stand:'+league,1800000,()=>getJson(`https://site.api.espn.com/apis/v2/sports/soccer/${league}/standings`,{timeout:15000}));
+    const groups=(d.children||[]).map(g=>({name:g.name,table:(g.standings?.entries||[]).map((e,i)=>{
+     const stat=n=>e.stats?.find(s=>s.name===n)?.value??null;
+     return{position:i+1,team:{id:e.team?.id,name:e.team?.displayName,abbreviation:e.team?.abbreviation,logo:e.team?.logos?.[0]?.href||null},
+      played:stat('gamesPlayed'),won:stat('wins'),drawn:stat('ties'),lost:stat('losses'),
+      goalsFor:stat('pointsFor'),goalsAgainst:stat('pointsAgainst'),goalDifference:stat('pointDifferential'),points:stat('points'),
+      note:e.note?.description||null}})}));
+    return json(res,200,{source:'bera-sports',league,name:d.name||LEAGUES[league]||league,groups})}
+   if(sub==='teams'){
+    const d=await espn(`soccer/${league}/teams`,21600000);
+    const teams=(d.sports?.[0]?.leagues?.[0]?.teams||[]).map(x=>({id:x.team.id,name:x.team.displayName,shortName:x.team.shortDisplayName,
+     abbreviation:x.team.abbreviation,logo:x.team.logos?.[0]?.href||null,color:x.team.color||null,
+     detail:`/api/sports/team/${x.team.id}?league=${league}`,fixtures:`/api/sports/team/${x.team.id}/fixtures?league=${league}`}));
+    return json(res,200,{source:'bera-sports',league,count:teams.length,teams})}
+   const teamM=sub.match(/^team\/(\d+)(?:\/(fixtures|roster))?$/);
+   if(teamM){
+    const[,id,kind]=teamM;
+    if(kind==='fixtures'){const d=await espn(`soccer/${league}/teams/${id}/schedule`,300000);
+     return json(res,200,{source:'bera-sports',league,team:{id,name:d.team?.displayName||null},
+      count:(d.events||[]).length,matches:(d.events||[]).map(e=>espnEvent(e,LEAGUES[league]))})}
+    if(kind==='roster'){const d=await espn(`soccer/${league}/teams/${id}/roster`,21600000);
+     return json(res,200,{source:'bera-sports',league,team:{id},count:(d.athletes||[]).length,
+      players:(d.athletes||[]).map(a=>({id:a.id,name:a.displayName,position:a.position?.displayName||a.position?.name||null,
+       jersey:a.jersey||null,age:a.age||null,nationality:a.citizenship||a.birthPlace?.country||null,headshot:a.headshot?.href||null}))})}
+    const d=await espn(`soccer/${league}/teams/${id}`,21600000);const t=d.team||{};
+    return json(res,200,{source:'bera-sports',league,team:{id:t.id,name:t.displayName,shortName:t.shortDisplayName,
+     abbreviation:t.abbreviation,logo:t.logos?.[0]?.href||null,color:t.color||null,record:t.record?.items?.[0]?.summary||null,
+     standingSummary:t.standingSummary||null,fixtures:`/api/sports/team/${id}/fixtures?league=${league}`,roster:`/api/sports/team/${id}/roster?league=${league}`}})}
+   if(sub==='search'){
+    if(!q)return json(res,400,{error:'q required'});
+    const d=await cached('espn-search:'+q.toLowerCase(),3600000,()=>getJson('https://site.web.api.espn.com/apis/search/v2?query='+enc(q)+'&limit=10',{timeout:15000}));
+    const results=[];
+    for(const r of d.results||[])for(const c of r.contents||[]){
+     if(!['team','player','league'].includes(c.type))continue;
+     const tid=(String(c.uid||'').match(/~t:(\d+)/)||[])[1]||null;
+     results.push({type:c.type,id:tid,name:c.displayName,subtitle:c.subtitle||null,sport:c.sport||null,
+      league:c.defaultLeagueSlug||null,logo:c.image?.default||null,
+      ...(c.type==='team'&&tid?{detail:`/api/sports/team/${tid}?league=${c.defaultLeagueSlug||'eng.1'}`}:{})});
+    }
+    return json(res,200,{source:'bera-sports',query:q,count:results.length,results})}
+   if(sub==='scorers'||sub==='leaders'){
+    const d=await espn(`soccer/${league}/statistics`,3600000);
+    const cats=(d.stats||[]).map(c=>({name:c.name,label:c.displayName,
+     leaders:(c.leaders||[]).slice(0,20).map((l,i)=>({rank:i+1,player:l.athlete?.displayName||null,playerId:l.athlete?.id||null,
+      team:l.athlete?.team?.displayName||l.team?.displayName||null,value:l.value,display:l.displayValue||null}))}));
+    const scorers=cats.find(c=>c.name==='goalsLeaders');
+    return json(res,200,{source:'bera-sports',league,name:LEAGUES[league]||league,
+     ...(sub==='scorers'?{scorers:scorers?.leaders||[]}:{categories:cats})})}
+   const matchM=sub.match(/^match\/(\d+)(?:\/(events|lineups|stats|h2h|streams))?$/);
+   if(matchM){
+    const[,id,kind]=matchM;
+    if(kind==='streams'){
+     const home=(u.searchParams.get('home')||'').toLowerCase(),away=(u.searchParams.get('away')||'').toLowerCase();
+     let events=[];try{events=await feedEvents()}catch(e){}
+     const ev=events.find(e=>home&&away&&((e.home||'').toLowerCase().includes(home)||home.includes((e.home||'').toLowerCase()))&&((e.away||'').toLowerCase().includes(away)||away.includes((e.away||'').toLowerCase())));
+     if(!ev||!ev.links)return json(res,200,{source:'bera-sports',matchId:id,available:false,streams:[],
+      note:'No match stream available right now. Try sports channels: /api/sports/channels',channels:'/api/sports/channels'});
+     let channels=[];try{channels=await probedChannels(await feedChannels(ev.links))}catch(e){}
+     return json(res,200,{source:'bera-sports',matchId:id,available:channels.length>0,event:ev,streams:channels})}
+    const d=await espn(`soccer/${league}/summary?event=${id}`,60000);
+    const header=d.header||{},comp=header.competitions?.[0]||{};
+    const match=comp.id?espnEvent({id:header.id||id,date:comp.date,name:header.name,shortName:header.shortName,competitions:[comp]},LEAGUES[league]):null;
+    const events=(d.keyEvents||d.plays||[]).map(e=>({minute:e.clock?.displayValue||null,type:e.type?.text||e.type?.id||null,
+     text:e.text||null,team:e.team?.displayName||null,players:(e.participants||[]).map(x=>x.athlete?.displayName).filter(Boolean),scoring:!!e.scoringPlay}));
+    const lineups=(d.rosters||[]).map(r=>({homeAway:r.homeAway,team:{id:r.team?.id,name:r.team?.displayName,logo:r.team?.logos?.[0]?.href||null},
+     formation:r.formation||null,
+     players:(r.roster||[]).map(x=>({id:x.athlete?.id,name:x.athlete?.displayName,position:x.position?.displayName||x.position?.name||null,
+      jersey:x.jersey||null,starter:!!x.starter,subbedIn:!!x.subbedIn,subbedOut:!!x.subbedOut}))}));
+    const stats=(d.boxscore?.teams||[]).map(t=>({team:{id:t.team?.id,name:t.team?.displayName},
+     statistics:Object.fromEntries((t.statistics||[]).map(s=>[s.name,s.displayValue]))}));
+    const h2h=(d.headToHeadGames||[]).flatMap(g=>(g.events||[]).map(e=>espnEvent(e,LEAGUES[league])));
+    if(kind==='events')return json(res,200,{source:'bera-sports',matchId:id,match,count:events.length,events});
+    if(kind==='lineups')return json(res,200,{source:'bera-sports',matchId:id,match,lineups});
+    if(kind==='stats')return json(res,200,{source:'bera-sports',matchId:id,match,stats});
+    if(kind==='h2h')return json(res,200,{source:'bera-sports',matchId:id,match,count:h2h.length,headToHead:h2h,
+     note:h2h.length?'':'No head-to-head history from source for this match'});
+    return json(res,200,{source:'bera-sports',matchId:id,league,match,
+     venue:d.gameInfo?.venue?{name:d.gameInfo.venue.fullName,city:d.gameInfo.venue.address?.city||null}:null,
+     attendance:d.gameInfo?.attendance||null,broadcasts:(d.broadcasts||[]).flatMap(b=>b.names||[]),
+     events,lineups,stats,headToHead:h2h,
+     lastFive:(d.lastFiveGames||[]).map(g=>({team:g.team?.displayName,events:(g.events||[]).map(e=>({date:e.gameDate,opponent:e.opponent?.displayName,result:e.gameResult,score:e.score}))}))})}
+   if(sub==='centre/live'){
+    const d=await goalnivo('live/match-list-v3',30000);
+    const groups=(d.list||[]).map(g=>({league:g.league,matches:(g.matchList||[]).map(m=>gnMatch(m,g.league))}));
+    return json(res,200,{source:'bera-sports',count:groups.reduce((a,g)=>a+g.matches.length,0),groups})}
+   const centreM=sub.match(/^centre\/match\/(\d+)(?:\/(events|lineups|stats|h2h))?$/);
+   if(centreM){
+    const[,id,kind]=centreM;
+    if(kind){const path={events:'live/match-events',lineups:'live/match-lineup',stats:'live/match-stats',h2h:'live/match-h2h'}[kind];
+     const d=await goalnivo(`${path}?matchId=${id}`,30000);
+     return json(res,200,{source:'bera-sports',matchId:id,[kind]:d})}
+    const d=await goalnivo(`sport/detail-web?matchId=${id}`,30000);
+    return json(res,200,{source:'bera-sports',match:d.match?gnMatch(d.match):null,detail:d})}
+   if(sub==='channels'||sub==='channels/search'){
+    let list=await sportsChannels();
+    const country=(u.searchParams.get('country')||'').toUpperCase();
+    if(country)list=list.filter(c=>c.country===country);
+    if(q)list=list.filter(c=>c.name.toLowerCase().includes(q.toLowerCase()));
+    const limit=Math.min(200,Math.max(1,+(u.searchParams.get('limit')||100)));
+    return json(res,200,{source:'bera-sports',count:list.length,returned:Math.min(limit,list.length),
+     channels:list.slice(0,limit).map(c=>({...c,play:`/api/sports/channels/${c.id}/stream`}))})}
+   const chanM=sub.match(/^channels\/([a-f0-9]{12})\/stream$/);
+   if(chanM){
+    const list=await sportsChannels();const c=list.find(x=>x.id===chanM[1]);
+    if(!c)return json(res,404,{error:'channel not found'});
+    const alive=await probeStream(c.stream);
+    return json(res,200,{source:'bera-sports',channel:{...c,alive},stream:c.stream,format:c.format,
+     note:alive?'Stream responded to health probe':'Stream did not respond to server probe; it may still play on the client device'})}
+   if(sub==='streams'||sub==='streams/live'){
+    let events=[];let feedError=null;
+    try{events=await feedEvents()}catch(e){feedError='match stream feed unavailable right now'}
+    if(sub==='streams/live')events=events.filter(e=>e.live);
+    return json(res,200,{source:'bera-sports',available:!feedError,count:events.length,events,
+     ...(feedError?{note:feedError+'. Sports channels still available: /api/sports/channels',channels:'/api/sports/channels'}:{})})}
+   const streamM=sub.match(/^streams\/(.+)$/);
+   if(streamM){
+    const id=decodeURIComponent(streamM[1]);
+    let events=[];try{events=await feedEvents()}catch(e){}
+    const ev=events.find(e=>e.id===id);
+    if(!ev||!ev.links)return json(res,200,{source:'bera-sports',available:false,streams:[],
+     note:'No stream for this event right now. Try sports channels: /api/sports/channels',channels:'/api/sports/channels'});
+    let channels=[];try{channels=await probedChannels(await feedChannels(ev.links))}catch(e){}
+    return json(res,200,{source:'bera-sports',available:channels.length>0,event:ev,streams:channels,
+     note:'Ordered health-probed alive first; try next stream if one fails'})}
+   const generic=sub.match(/^([a-z-]+)\/([a-z0-9.-]+)\/(live|fixtures|results)$/);
+   if(generic&&SPORTS_GENERIC[generic[1]]){
+    const[,sport,lg,kind]=generic;
+    let matches=await espnScoreboard(sport,lg,date);
+    if(kind==='live')matches=matches.filter(m=>m.live);
+    if(kind==='results')matches=matches.filter(m=>m.finished);
+    return json(res,200,{source:'bera-sports',sport,league:lg,count:matches.length,matches})}
+   return json(res,404,{error:'sports endpoint not found',docs:'/api/sports'});
+  }
+
 
   // Movies: DIRECT MovieBox/Aoneroom BFF (h5-api.aoneroom.com) + Wikidata TMDB-id lookup. No third-party movie proxy.
   const MB='https://h5-api.aoneroom.com/wefeed-h5api-bff';
@@ -1763,7 +2086,7 @@ async function handler(req,res){
    const tab=sub.match(/^(movie|tv|anime|kids|nollywood|kdrama)$/);
    if(tab){const kw={movie:'movie',tv:'series',anime:'anime',kids:'kids',nollywood:'nollywood',kdrama:'korean drama'}[tab[1]];const d=await mbSearch(kw,page,24);return json(res,200,{source:'moviebox-direct',category:tab[1],results:mbItems(d)})}
    if(sub==='drama'||sub==='drama/search'){const d=await mbSearch(q||'short drama',page,24);return json(res,200,{source:'moviebox-direct',results:mbItems(d)})}
-   if(sub==='sports'||sub==='sports/leagues')return json(res,501,{error:'sports not available direct yet'});
+   if(sub==='sports'||sub==='sports/leagues')return json(res,200,{source:'bera-sports',note:'Sports moved to /api/sports (same key covers Movies + Sports)',docs:'/api/sports',live:'/api/sports/live',leagues:'/api/sports/leagues'});
    const stm=sub.match(/^stream\/(movie|tv)\/(\d+)(?:\/(\d+)\/(\d+))?$/);
    if(stm){const r=await resolveMovie(stm[1],stm[2],stm[3],stm[4],u.searchParams);return json(res,200,{source:'moviebox-direct',title:r.meta.title,year:r.meta.year,tmdbId:stm[2],type:stm[1],season:r.se||undefined,episode:r.ep||undefined,subject:r.subject,filename:r.name,streams:r.streams})}
    const playtv=sub.match(/^play\/tv\/(\d+)\/(\d+)\/(\d+)$/);
