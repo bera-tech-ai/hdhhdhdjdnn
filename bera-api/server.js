@@ -64,10 +64,10 @@ async function streamAudio(req,res,id,download,title,artist){
  // and caches, so repeat plays/seeks are instant. Range is forwarded for seek.
  try{
   const ac=new AbortController();const timer=setTimeout(()=>ac.abort(),55000);let r;
-  try{r=await fetch(`https://bera-songs.vercel.app/api/stream/${enc(id)}`,{headers:{'user-agent':UA,...(req.headers.range?{range:req.headers.range}:{})},signal:ac.signal})}
+  try{r=await fetch(`https://bera-songs.vercel.app/api/${download?'download':'stream'}/${enc(id)}`,{headers:{'user-agent':UA,...(req.headers.range?{range:req.headers.range}:{})},signal:ac.signal})}
   finally{clearTimeout(timer)}
   if((r.ok||r.status===206)&&(r.headers.get('content-type')||'').includes('audio')){
-   res.writeHead(r.status===206?206:200,{'content-type':'audio/mpeg','accept-ranges':'bytes','x-bera-cache':r.headers.get('x-bera-cache')||'bera-songs','x-bera-source':'bera-songs','access-control-allow-origin':'*','access-control-expose-headers':'content-length,content-range,content-disposition,x-bera-cache,x-bera-source',...(r.headers.get('content-length')?{'content-length':r.headers.get('content-length')}:{}),...(r.headers.get('content-range')?{'content-range':r.headers.get('content-range')}:{}),'content-disposition':disposition});
+   res.writeHead(r.status===206?206:200,{'content-type':r.headers.get('content-type')||'audio/mpeg','accept-ranges':'bytes','x-bera-cache':r.headers.get('x-bera-cache')||'bera-songs','x-bera-source':r.headers.get('x-bera-source')||'bera-songs','access-control-allow-origin':'*','access-control-expose-headers':'content-length,content-range,content-disposition,x-bera-cache,x-bera-source',...(r.headers.get('content-length')?{'content-length':r.headers.get('content-length')}:{}),...(r.headers.get('content-range')?{'content-range':r.headers.get('content-range')}:{}),'content-disposition':disposition});
    for await(const ch of r.body)res.write(ch);return res.end()}
  }catch(e){}
  // Fallback only if Bera Songs is unavailable: race converters directly.

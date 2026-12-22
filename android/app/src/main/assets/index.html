@@ -342,16 +342,20 @@ function playCurrent(){const s=queue[qIndex];if(!s)return;
  $('ptitle').textContent=s.title;$('partist').textContent=s.artist;$('part').src=thumb(s,1080);
  notifyNative();
  $('plike').textContent=liked.some(x=>x.id===s.id)?'♥':'♡';$('plike').className='iconbtn '+(liked.some(x=>x.id===s.id)?'liked':'');
- $('playbtn').textContent='◌';delete audio.dataset.fallback;
+ $('playbtn').textContent='◌';delete audio.dataset.fallback;delete audio.dataset.retried;
  toast('▶ '+s.title+' — loading…');
  audio.src=`/api/stream/${s.id}`;
  audio.play().catch(()=>{});
- clearTimeout(window._stallT);window._stallT=setTimeout(()=>{const cur=queue[qIndex];
-  if(cur&&cur.id===s.id&&audio.paused&&audio.readyState<3&&!audio.dataset.retried){
-   audio.dataset.retried='1';toast('Still loading — retrying stream…');
-   audio.src=`/api/stream/${s.id}`;audio.play().catch(()=>{});}},30000);
- delete audio.dataset.retried;
- if(queue[qIndex+1])setTimeout(()=>fetch('/api/prewarm/'+queue[qIndex+1].id).catch(()=>{}),4000);
+ clearTimeout(audio._wd);const _wdId=s.id;
+ audio._wd=setTimeout(()=>{const cur=queue[qIndex];if(!cur||cur.id!==_wdId||!audio.paused&&audio.currentTime>0)return;
+  if(!audio.dataset.retried){audio.dataset.retried='1';toast('Still loading — retrying…');
+   audio.src=`/api/stream/${cur.id}?r=`+Date.now();audio.play().catch(()=>{});
+   audio._wd=setTimeout(()=>{const c2=queue[qIndex];if(!c2||c2.id!==_wdId||!audio.paused&&audio.currentTime>0)return;
+    if(!audio.dataset.fallback){audio.dataset.fallback='1';toast('Trying backup stream…');
+     audio.src=`/api/stream/${c2.id}?src=convert`;audio.play().catch(()=>{});}},25000);}
+  else if(!audio.dataset.fallback){audio.dataset.fallback='1';toast('Trying backup stream…');
+   audio.src=`/api/stream/${cur.id}?src=convert`;audio.play().catch(()=>{});}},25000);
+ const _nx=queue[qIndex+1];if(_nx)setTimeout(()=>fetch('/api/prewarm/'+_nx.id).catch(()=>{}),4000);
  preloadLyrics(s);
  recent=[s,...recent.filter(x=>x.id!==s.id)].slice(0,30);store.set('beraRecent',recent);
  if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:s.title,artist:s.artist,artwork:s.thumbnail?[{src:s.thumbnail}]:[]});
@@ -359,12 +363,12 @@ function playCurrent(){const s=queue[qIndex];if(!s)return;
   navigator.mediaSession.setActionHandler('nexttrack',nextTrack);navigator.mediaSession.setActionHandler('previoustrack',prevTrack);}
  renderQueue();if(!$('lyricscreen').classList.contains('hidden')&&lyrSongId!==s.id){$('lyricscreen').classList.add('hidden');toggleLyrics();}}
 function notifyNative(){try{const s=queue[qIndex]||{};if(window.BeraAndroid&&BeraAndroid.nowPlaying)BeraAndroid.nowPlaying(s.title||'Bera Songs',s.artist||'',thumb(s,512)||s.thumbnail||'',!audio.paused,audio.currentTime||0,isFinite(audio.duration)?audio.duration:0);}catch(e){}}
-audio.addEventListener('playing',()=>{notifyNative();$('playbtn').textContent='⏸';toast('▶ '+((queue[qIndex]||{}).title||''));});
+audio.addEventListener('playing',()=>{clearTimeout(audio._wd);notifyNative();$('playbtn').textContent='⏸';toast('▶ '+((queue[qIndex]||{}).title||''));});
 audio.addEventListener('pause',()=>{notifyNative();$('playbtn').textContent='▶';});
 audio.addEventListener('waiting',()=>$('playbtn').textContent='◌');
 audio.addEventListener('error',()=>{const s=queue[qIndex];if(!s)return;
  if(!audio.dataset.fallback){audio.dataset.fallback='1';toast('Trying backup stream…');
-  audio.src=`/api/video/download/${s.id}?format=mp3&bitrate=128`;audio.play().catch(()=>{});}
+  audio.src=`/api/stream/${s.id}?src=convert`;audio.play().catch(()=>{});}
  else{delete audio.dataset.fallback;$('playbtn').textContent='▶';toast('Could not play — try download instead');}});
 audio.addEventListener('ended',async()=>{if(repeat===2){audio.currentTime=0;audio.play();return;}const nx=queue[qIndex+1];if(nx)djSay('Next up, '+nx.title+' by '+nx.artist);if(!nx&&repeat===0&&autoplayOn()){await startRadio(queue[qIndex],true);return;}nextTrack(true);});
 function fmt(t){if(!isFinite(t))return'0:00';t=Math.floor(t);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}

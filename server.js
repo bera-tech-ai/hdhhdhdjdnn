@@ -49,11 +49,11 @@ function serveFile(req,res,file,type,downloadName){
 const inflight=new Map();
 // Persistent cache: Vercel Blob (connected store bera-songs-cache). Convert once, play instant forever.
 let blob=null; try{ if(process.env.BLOB_READ_WRITE_TOKEN) blob=require('@vercel/blob'); }catch(e){}
-let blobDead=false; // store suspended (quota) 2026-12-22: stop paying head/put latency per play
+let blobDead=false; // store suspended (quota, 2026-12-22): fail fast, never hold a stream open
 const blobKey=id=>'songs/'+id.replace(/[^\w.-]/g,'_')+'.mp3';
-const blobCap=pr=>Promise.race([pr,new Promise((_,rej)=>setTimeout(()=>rej(new Error('blob timeout')),3000))]);
-async function blobUrl(id){ if(!blob||blobDead)return null; try{ const h=await blobCap(blob.head(blobKey(id))); return h&&h.size>10000?h.url:null; }catch(e){ blobDead=true; return null; } }
-async function blobPut(id,buf){ if(!blob||blobDead||!buf||buf.length<10000)return; try{ await blobCap(blob.put(blobKey(id),buf,{access:'public',contentType:'audio/mpeg',addRandomSuffix:false,allowOverwrite:true,cacheControlMaxAge:31536000})); }catch(e){ blobDead=true; } }
+const withTimeout=(pr,ms)=>Promise.race([pr,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
+async function blobUrl(id){ if(!blob||blobDead)return null; try{ const h=await withTimeout(blob.head(blobKey(id)),3000); return h&&h.size>10000?h.url:null; }catch(e){ blobDead=true; return null; } }
+async function blobPut(id,buf){ if(!blob||blobDead||!buf||buf.length<10000)return; try{ await withTimeout(blob.put(blobKey(id),buf,{access:'public',contentType:'audio/mpeg',addRandomSuffix:false,allowOverwrite:true,cacheControlMaxAge:31536000}),5000); }catch(e){ blobDead=true; } }
 async function serveBlob(req,res,url,type,downloadName){
   const headers={}; if(req.headers.range)headers.range=req.headers.range;
   const r=await fetch(url,{headers});
@@ -75,6 +75,79 @@ async function raceFetch(urls){
   catch(e){throw new Error('all converters busy');}
 }
 function audioUrls(id){return [`https://ytm.xcasper.tech/api/s4/${enc(id)}`,`https://ytv.xcasper.tech/api/s4/${enc(id)}`,`https://ytv.xcasper.tech/api/download/${enc(id)}?format=mp3&bitrate=128`];} // s4 measured 7.4s TTFB vs ytv128 11.2s, ytm 17.4s (2026-12-20)
+
+// Instant direct stream (2026-12-22): InnerTube VISIONOS client + visitorData returns
+// plain googlevideo audio URLs (itag 140 m4a) even from datacenter IPs, where
+// ANDROID/IOS/WEB_REMIX/ANDROID_VR all return LOGIN_REQUIRED bot-wall.
+// Measured: resolve ~250-300ms, stream headers ~1.8-2.6s from VM egress vs
+// converter TTFB 11-20s. visitorData is required (without it: LOGIN_REQUIRED).
+const VIS_UA='com.google.ios.youtube/20.10.4 (RealityDevice14,1; U; CPU visionOS 2_0_1 like Mac OS X;)';
+let visitorData=null, visitorDataAt=0, visitorInflight=null;
+async function getVisitorData(force){
+  if(!force&&visitorData&&Date.now()-visitorDataAt<3600000)return visitorData;
+  if(visitorInflight)return visitorInflight;
+  visitorInflight=(async()=>{
+    const r=await fetch('https://music.youtube.com/youtubei/v1/search?prettyPrint=false',{method:'POST',
+      headers:{'content-type':'application/json','user-agent':'Mozilla/5.0',origin:'https://music.youtube.com',referer:'https://music.youtube.com/'},
+      body:JSON.stringify({context:{client:{clientName:'WEB_REMIX',clientVersion:'1.20250310.01.00',hl:'en',gl:'US'}},query:'song'}),
+      signal:AbortSignal.timeout(10000)});
+    const d=await r.json().catch(()=>null);
+    const vd=d&&d.responseContext&&d.responseContext.visitorData;
+    if(!vd)throw new Error('no visitorData');
+    visitorData=vd; visitorDataAt=Date.now(); return vd;
+  })().finally(()=>{visitorInflight=null;});
+  return visitorInflight;
+}
+const directCache=new Map(); // id -> {url,type,clen,at}
+async function resolveDirect(id,force){
+  const c=directCache.get(id);
+  if(!force&&c&&Date.now()-c.at<4*3600000)return c;
+  for(let attempt=0;attempt<2;attempt++){
+    const vd=await getVisitorData(attempt>0);
+    const r=await fetch('https://music.youtube.com/youtubei/v1/player?prettyPrint=false',{method:'POST',
+      headers:{'content-type':'application/json','user-agent':VIS_UA,'x-goog-visitor-id':vd},
+      body:JSON.stringify({context:{client:{clientName:'VISIONOS',clientVersion:'1.02',deviceMake:'Apple',deviceModel:'RealityDevice14,1',osName:'visionOS',osVersion:'2.0.1.21N301',hl:'en',gl:'US',utcOffsetMinutes:0}},videoId:id,contentCheckOk:true,racyCheckOk:true}),
+      signal:AbortSignal.timeout(10000)});
+    const d=await r.json().catch(()=>null);
+    const fmts=((d&&d.streamingData&&d.streamingData.adaptiveFormats)||[]).filter(f=>/^audio/.test(f.mimeType||'')&&f.url&&!f.drmFamilies);
+    const f=fmts.find(x=>x.itag===140)||fmts.find(x=>x.itag===251)||fmts[0];
+    if(f){const out={url:f.url,type:(f.mimeType||'audio/mp4').split(';')[0],clen:+(f.contentLength||0),at:Date.now()};
+      directCache.set(id,out); return out;}
+    if(attempt===0)continue; // stale visitorData: refresh once
+    throw new Error('direct '+(d&&d.playabilityStatus&&d.playabilityStatus.status||r.status));
+  }
+}
+async function directStream(req,res,id){
+  const range=req.headers.range;
+  const m=range&&/bytes=(\d*)-(\d*)/.exec(range);
+  const start=m&&m[1]?+m[1]:0;
+  let lastErr=null;
+  for(let attempt=0;attempt<2;attempt++){
+    try{
+      const d=await resolveDirect(id,attempt>0);
+      const headers={'user-agent':VIS_UA};
+      if(range)headers.range=range;
+      const r=await fetch(d.url,{headers,signal:AbortSignal.timeout(30000)});
+      if(!r.ok&&r.status!==206)throw new Error('googlevideo '+r.status);
+      const h={'content-type':r.headers.get('content-type')||d.type,'accept-ranges':'bytes','x-bera-source':'direct','x-bera-cache':'direct'};
+      if(start===0&&!m?.[2]){ // full body from 0: edge-cache it so repeats/seeks are instant
+        h['cache-control']='public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400';
+        h['cdn-cache-control']='public, s-maxage=604800, immutable';
+        h['vercel-cdn-cache-control']='public, s-maxage=604800, immutable';
+      } else h['cache-control']='no-store';
+      const cl=r.headers.get('content-length'); if(cl)h['content-length']=cl;
+      const cr=r.headers.get('content-range'); if(cr)h['content-range']=cr;
+      res.writeHead(r.status===206?206:200,h);
+      const {Readable}=require('stream');
+      const src=Readable.fromWeb(r.body);
+      req.on('close',()=>{try{src.destroy();}catch(e){}});
+      src.on('error',()=>{try{res.end();}catch(e){}});
+      src.pipe(res);
+      return true;
+    }catch(e){ lastErr=e; directCache.delete(id); if(res.headersSent)return true; }
+  }
+  throw lastErr||new Error('direct failed');
+}
 async function cachedStream(req,res,urls,cacheKey,type,downloadName){
   const songId=cacheKey.replace(/\.mp3$/,'');
   const bu=await blobUrl(songId); if(bu){ try{ return await serveBlob(req,res,bu,type,downloadName); }catch(e){} }
@@ -85,21 +158,23 @@ async function cachedStream(req,res,urls,cacheKey,type,downloadName){
   try{
     const r=await raceFetch(Array.isArray(urls)?urls:[urls]);
     if(!r.ok||!r.body)throw new Error('upstream '+r.status);
-    const rangeStart=(()=>{const m=/bytes=(\d+)-/.exec(req.headers.range||'');return m?+m[1]:0;})();
-    if(rangeStart>0){ // cold seek: finish conversion to /tmp first so Range is honoured (206), not a 200 restart
-      const buf=Buffer.from(await r.arrayBuffer());
-      if(buf.length>10000){try{fs.writeFileSync(file,buf);}catch(e){} blobPut(songId,buf);
-        if(fs.existsSync(file))return serveFile(req,res,file,type,downloadName);}
-      throw new Error('conversion empty');}
-    const h={'content-type':type,'accept-ranges':'bytes','cache-control':'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400','cdn-cache-control':'public, s-maxage=604800, immutable','vercel-cdn-cache-control':'public, s-maxage=604800, immutable'};
-    if(downloadName)h['content-disposition']=`attachment; filename="${safeName(downloadName)}"`;
-    const cl=r.headers.get('content-length'); if(cl)h['content-length']=cl;
-    res.writeHead(200,h);
+    const rangeM=req.headers.range&&/bytes=(\d+)-/.exec(req.headers.range);
     const tmp=file+'.part';const ws=fs.createWriteStream(tmp);
     const {Readable}=require('stream');const src=Readable.fromWeb(r.body);
     const chunks=[]; src.on('data',c=>chunks.push(c));
     src.pipe(ws);
-    src.on('end',()=>{ try{res.end();}catch(e){} blobPut(songId,Buffer.concat(chunks)); }); // end first: suspended Blob must never hold the stream open
+    if(rangeM&&+rangeM[1]>0){ // cold seek: buffer full conversion, then proper 206
+      await new Promise((resolve,reject)=>{src.on('end',resolve);src.on('error',reject);});
+      const buf=Buffer.concat(chunks);
+      if(buf.length>10000){try{fs.writeFileSync(file,buf);}catch(e){} blobPut(songId,buf).catch(()=>{});}
+      if(fs.existsSync(file)&&fs.statSync(file).size>10000)return serveFile(req,res,file,type,downloadName);
+      throw new Error('seek buffer failed');
+    }
+    const h={'content-type':type,'accept-ranges':'bytes','cache-control':'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400','cdn-cache-control':'public, s-maxage=604800, immutable','vercel-cdn-cache-control':'public, s-maxage=604800, immutable','x-bera-source':'converter'};
+    if(downloadName)h['content-disposition']=`attachment; filename="${safeName(downloadName)}"`;
+    const cl=r.headers.get('content-length'); if(cl)h['content-length']=cl;
+    res.writeHead(200,h);
+    src.on('end',()=>{ try{res.end();}catch(e){} blobPut(songId,Buffer.concat(chunks)).catch(()=>{}); }); // end first: suspended Blob must never hold stream open
     src.pipe(res,{end:false});
     ws.on('finish',()=>{try{if(fs.statSync(tmp).size>10000)fs.renameSync(tmp,file);else fs.unlinkSync(tmp);}catch(e){}});
     src.on('error',()=>{try{ws.destroy();fs.unlinkSync(tmp);res.end();}catch(e){}});
@@ -125,14 +200,8 @@ async function handler(req,res){
   res.setHeader('access-control-allow-headers','content-type,range');
   res.setHeader('access-control-expose-headers','content-length,content-range,content-disposition');
   if(req.method==='OPTIONS'){res.writeHead(204);return res.end();}
-  if(p.startsWith('/api/prewarm/')){const id=p.split('/').pop();const key=id+'.mp3';
-    if(inflight.size>0&&!inflight.has(key)){res.writeHead(202,{'content-type':'application/json'});return res.end(JSON.stringify({success:true,prewarming:'busy-skip',id}));}
-    const file=path.join(CACHE,key.replace(/[^\w.-]/g,'_'));
-    if(await blobUrl(id)){res.writeHead(202,{'content-type':'application/json'});return res.end(JSON.stringify({success:true,cached:'blob',id}));}
-    if(!fs.existsSync(file)&&!inflight.has(key)){
-      const job=(async()=>{const r=await raceFetch(audioUrls(id));const buf=Buffer.from(await r.arrayBuffer());
-        if(buf.length>10000){fs.writeFileSync(file,buf);await blobPut(id,buf);}})();
-      inflight.set(key,job.catch(()=>{}).finally(()=>inflight.delete(key)));await inflight.get(key);}
+  if(p.startsWith('/api/prewarm/')){const id=p.split('/').pop();
+    try{ await resolveDirect(id); }catch(e){}
     res.writeHead(202,{'content-type':'application/json'});return res.end(JSON.stringify({success:true,prewarming:id}));}
   try{
     if(p==='/api/cron-prewarm'){
@@ -151,10 +220,10 @@ async function handler(req,res){
       res.writeHead(200,{'content-type':'application/json'});
       return res.end(JSON.stringify({success:true,prewarmed:done,alreadyCached:cached,total:list.length,blob:!!blob}));}
     if(p==='/api/health')return proxyJson(res,'https://ytm.xcasper.tech/api/health');
-    if(p==='/api/music/search')return proxyJson(res,`https://ytm.xcasper.tech/api/search?q=${enc(u.searchParams.get('q')||'')}`);
+    if(p==='/api/music/search'){getVisitorData().catch(()=>{});return proxyJson(res,`https://ytm.xcasper.tech/api/search?q=${enc(u.searchParams.get('q')||'')}`);}
     if(p==='/api/music/suggestions')return proxyJson(res,`https://ytm.xcasper.tech/api/suggestions?q=${enc(u.searchParams.get('q')||'')}`);
     if(p==='/api/music/charts')return proxyJson(res,'https://ytm.xcasper.tech/api/charts');
-    if(p==='/api/music/home')return proxyJson(res,'https://ytm.xcasper.tech/api/home');
+    if(p==='/api/music/home'){getVisitorData().catch(()=>{});return proxyJson(res,'https://ytm.xcasper.tech/api/home');}
     if(p==='/api/music/moods')return proxyJson(res,'https://ytm.xcasper.tech/api/moods');
     if(p==='/api/music/explore')return proxyJson(res,'https://ytm.xcasper.tech/api/explore');
     if(p==='/api/music/new-releases')return proxyJson(res,'https://ytm.xcasper.tech/api/new-releases');
@@ -168,6 +237,11 @@ async function handler(req,res){
       const dl=p.startsWith('/api/download/')||u.searchParams.get('dl')==='1';
       const title=u.searchParams.get('title')||rawId;
       if(f==='mp4')return proxyStream(req,res,[`https://ytv.xcasper.tech/api/download/${id}?format=mp4&quality=720`,`https://ytm.xcasper.tech/api/download/${id}?format=mp4`],dl?title+'.mp4':null);
+      if(!dl&&u.searchParams.get('src')!=='convert'){
+        const file=path.join(CACHE,(rawId+'.mp3').replace(/[^\w.-]/g,'_'));
+        if(fs.existsSync(file)&&fs.statSync(file).size>10000)return serveFile(req,res,file,'audio/mpeg',null);
+        try{ return await directStream(req,res,rawId); }catch(e){ if(res.headersSent)return; }
+      }
       return cachedStream(req,res,audioUrls(rawId),rawId+'.mp3','audio/mpeg',dl?title+'.mp3':null);}
     if(p.startsWith('/api/video/download/')){const raw=p.split('/').pop();const id=enc(raw);const fmt=u.searchParams.get('format')||'mp4';const title=u.searchParams.get('title');
       // Fastest measured first, fallback raced: mp3 ytv(bitrate)+ytm; mp4 ytv(quality)+ytm
