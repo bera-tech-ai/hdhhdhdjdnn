@@ -332,7 +332,7 @@ th{white-space:nowrap}
 <div class="chartcard"><h3>Movie usage today</h3><p class="sub">Searches, streams and downloads</p><div id="movieChart"></div></div>
 </div>
 <section class="card" data-view="keys"><h2>Issue a key</h2><div class="row">
-<select id="plan"><option value="starter">Starter — KES 200/mo, unlimited requests</option><option value="unlimited">Unlimited — KES 1000/year, unlimited requests</option><option value="test">Test key — 50 requests/day per IP (internal, not for sale)</option></select>
+<select id="plan"><option value="starter">Starter — KES 200/mo, unlimited requests</option><option value="unlimited">Unlimited — KES 1000/year, unlimited requests</option><option value="test">Test key — 100 requests/day per IP (change in Export & status) (internal, not for sale)</option></select>
 <input id="phone" placeholder="Phone (optional)"><button id="issueBtn">Issue key</button></div>
 <p id="issueMsg"></p></section>
 <section class="card" data-view="keys"><div class="row" style="justify-content:space-between"><h2>API keys</h2><input id="keySearch" placeholder="Search key / phone / plan"></div>
@@ -416,6 +416,11 @@ th{white-space:nowrap}
 <p class="muted">Sends a test email to the admin email above and shows the exact Gmail error if login fails.</p>
 <div class="row"><button id="secTestBtn" class="ghost">Send test email</button></div>
 <p class="muted" id="secMsg"></p></section>
+<section class="card" data-view="settings"><h2>Test key limit</h2>
+<p class="muted">Daily requests allowed on test keys — the site test key (per IP) and any test key you issue/claim for a user. Default 100/day. Paid Starter/Yearly keys stay unlimited.</p>
+<div class="row"><label class="muted">Requests/day <input id="testLimit" type="number" min="1" max="1000000" step="1" style="width:130px"></label>
+<button id="testLimitBtn">Save limit</button></div>
+<p class="muted" id="testLimitMsg">Loading current limit…</p></section>
 <section class="card" data-view="settings"><h2>Export CSV</h2><p class="muted">Admin-only. Keys are masked; no passwords or password hashes.</p>
 <div class="row"><a href="/api/admin/export?type=keys"><button class="ghost">Keys CSV</button></a>
 <a href="/api/admin/export?type=users"><button class="ghost">Users CSV</button></a>
@@ -528,7 +533,7 @@ function renderKeys(){const q=$('keySearch').value.toLowerCase();
  else if(sort==='expiry')rows.sort((a,b)=>String(a.expiresAt).localeCompare(String(b.expiresAt)));
  hBars($('keyLeaders'),allKeys.slice().sort((a,b)=>(b.usedToday||0)-(a.usedToday||0)).slice(0,8).map(k=>({name:k.key,value:k.usedToday||0})));
  $('keys').innerHTML=rows.slice(0,100).map(k=>`<tr>
- <td class="mono">${esc(k.key)}</td><td>${esc(k.label||k.plan)}</td><td><span class="pill ${esc(k.status)}">${esc(k.status)}</span></td>
+ <td class="mono">${esc(k.key)} <button class="ghost small" onclick="copyKey('${esc(k.key)}',this)">Copy</button></td><td>${esc(k.label||k.plan)}</td><td><span class="pill ${esc(k.status)}">${esc(k.status)}</span></td>
  <td>${esc(k.phone||'—')}</td><td>${esc(k.usedToday)} / ${esc(k.quotaPerDay||'unlimited')}</td><td>${esc((k.ipList||[]).length)} IPs · ${esc((k.deviceList||[]).length)} dev</td><td>${esc(k.lastIp||'—')}</td>
  <td>${esc(String(k.expiresAt||'').slice(0,10))}</td>
  <td>${k.status==='revoked'?`<button class="ghost small" onclick="keyAction('reactivate','${esc(k.key)}')">Reactivate</button>`:`<button class="small" onclick="keyAction('revoke','${esc(k.key)}')">Revoke</button>`}
@@ -887,13 +892,20 @@ $('loginBtn').onclick=async()=>{try{await api('/api/admin/login',{method:'POST',
 $('pw').addEventListener('keydown',e=>{if(e.key==='Enter')$('loginBtn').click()});
 $('logout').onclick=async()=>{await api('/api/admin/logout',{method:'POST'});location.reload()};
 $('issueBtn').onclick=async()=>{try{const d=await api('/api/admin/keys/issue',{method:'POST',body:JSON.stringify({plan:$('plan').value,phone:$('phone').value})});
- $('issueMsg').innerHTML='New key: <span class="mono">'+esc(d.apiKey)+'</span> ('+esc(d.plan)+', expires '+esc(String(d.expiresAt).slice(0,10))+')';loadAll()}
+ $('issueMsg').innerHTML='New key: <span class="mono">'+esc(d.apiKey)+'</span> ('+esc(d.plan)+', expires '+esc(String(d.expiresAt).slice(0,10))+') <button class="ghost small" onclick="copyKey(\''+esc(d.apiKey)+'\',this)">Copy key</button>';loadAll()}
  catch(e){$('issueMsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}};
 $('keySearch').oninput=renderKeys;if($('keySort'))$('keySort').onchange=renderKeys;
 async function loadSecurity(){try{const d=await api('/api/admin/security');
  const g=d.gmail||{};$('secInfo').innerHTML='Reset email: <b>'+esc(d.email||'not set')+'</b> · Email sending: <b>'+(d.emailConfigured?'Gmail configured':'NOT configured — add GMAIL_USER + GMAIL_APP_PASSWORD in Vercel env')+'</b>'+(g.configured?' · Sender: <b>'+esc(g.userMasked||'')+'</b> · App password: <b>'+g.appPasswordLength+' chars'+(g.appPasswordLengthOk?' ✓':' — must be 16 ✗')+'</b>':'')+' · Password source: '+esc(d.passwordSource)+(d.updatedAt?' · updated '+esc(String(d.updatedAt).slice(0,10)):'');
  }catch(e){}}
-const _showDash=showDash;showDash=async()=>{await _showDash();loadSecurity()};
+const _showDash=showDash;showDash=async()=>{await _showDash();loadSecurity();loadTestLimit()};
+async function copyKey(key,btn){try{await navigator.clipboard.writeText(key)}
+ catch(e){const t=document.createElement('textarea');t.value=key;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove()}
+ if(btn){const o=btn.textContent;btn.textContent='Copied ✓';setTimeout(()=>btn.textContent=o,1600)}}
+async function loadTestLimit(){try{const d=await api('/api/admin/test-key-settings');
+ $('testLimit').value=d.dailyLimit;$('testLimitMsg').textContent='Current limit: '+d.dailyLimit+' requests/day (default '+d.defaultDailyLimit+'). '+d.note}catch(e){}}
+$('testLimitBtn').onclick=async()=>{try{const d=await api('/api/admin/test-key-settings',{method:'POST',body:JSON.stringify({dailyLimit:+$('testLimit').value})});
+ $('testLimit').value=d.dailyLimit;$('testLimitMsg').textContent=d.message}catch(e){$('testLimitMsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}};
 $('secPwBtn').onclick=async()=>{try{const d=await api('/api/admin/change-password',{method:'POST',body:JSON.stringify({current:$('secCur').value,next:$('secNext').value})});
  $('secMsg').textContent=d.message;$('secCur').value='';$('secNext').value='';loadSecurity()}catch(e){$('secMsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}};
 $('secEmailBtn').onclick=async()=>{try{const d=await api('/api/admin/security/email',{method:'POST',body:JSON.stringify({email:$('secEmail').value.trim(),current:$('secEmailPw').value})});

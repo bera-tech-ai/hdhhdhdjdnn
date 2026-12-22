@@ -85,9 +85,22 @@ const PLANS={
  unlimited:{id:'unlimited',name:'Unlimited',price:1000,days:365,quotaPerDay:0,unlimited:true,label:'Unlimited requests for 365 days'}
 };
 // Internal only — never listed on /pricing or /api/keys/plans, never for sale.
-const TEST_PLAN={id:'test',name:'Test key',price:0,days:365,quotaPerDay:50,unlimited:false,internal:true,label:'Test key · 50 requests/day per IP'};
+const TEST_PLAN={id:'test',name:'Test key',price:0,days:365,quotaPerDay:100,unlimited:false,internal:true,label:'Test key · 100 requests/day per IP'};
 const ALL_PLANS={...PLANS,test:TEST_PLAN};
-function effectiveQuota(rec){if(rec&&rec.quotaPerDay>0)return rec.quotaPerDay;const p=ALL_PLANS[rec&&rec.plan];return p?p.quotaPerDay:((rec&&rec.quotaPerDay)||0)}
+// Test-key daily limit: admin-editable (Admin -> Export & status -> Test key
+// limit), stored in KV admin/test-key-settings.json, default 100/day. Applies
+// to the site test key (per IP) and every claimed/issued test-plan key,
+// overriding the quota stored on old test records. Paid plans unaffected.
+let testLimitCache=TEST_PLAN.quotaPerDay,testLimitAt=0;
+async function loadTestLimit(force){
+ if(!force&&Date.now()-testLimitAt<15000)return testLimitCache;
+ const saved=storageReady()?await blobGetJson('admin/test-key-settings.json'):null;
+ const n=saved?Math.floor(+saved.dailyLimit):NaN;
+ if(n>=1&&n<=1000000)testLimitCache=n;
+ testLimitAt=Date.now();return testLimitCache}
+async function saveTestLimit(n){testLimitCache=n;testLimitAt=Date.now();
+ if(storageReady())await blobPutJson('admin/test-key-settings.json',{dailyLimit:n,updatedAt:new Date().toISOString()})}
+function effectiveQuota(rec){if(rec&&rec.plan==='test')return testLimitCache;if(rec&&rec.quotaPerDay>0)return rec.quotaPerDay;const p=ALL_PLANS[rec&&rec.plan];return p?p.quotaPerDay:((rec&&rec.quotaPerDay)||0)}
 function isRealPaidOrder(o){return !!(o&&PLANS[o.plan]&&/^BERA-(STARTER|UNLIMITED)-/.test(String(o.ref||''))&&(o.payhero===true||o.paid===true||o.paidAt))}
 function orderKind(o){if(isRealPaidOrder(o))return 'paid';if(o&&(o.plan==='test'||/^TEST/.test(String(o.ref||''))))return 'test';return 'manual'}
 const KEY_ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -542,6 +555,7 @@ async function keysRoute(req,res,u,p){
   const rec=await lookupKeyOrTest(k);if(!rec)return json(res,401,{error:'invalid API key',status:'invalid',pricing:'https://beratech.loc.cc/pricing'});
   if(rec.revoked)return json(res,401,{error:'API key revoked',status:'revoked',plan:rec.plan,pricing:'https://beratech.loc.cc/pricing'});
   if(Date.now()>Date.parse(rec.expiresAt))return json(res,401,{error:'API key expired',status:'expired',plan:rec.plan,expiresAt:rec.expiresAt,pricing:'https://beratech.loc.cc/pricing'});
+  if(rec.plan==='test')await loadTestLimit();
   const quota=effectiveQuota(rec);
   const used=rec.plan==='test'?peekUsage('test:'+ipHash(ipOf(req))):peekUsage('key:'+rec.key);
   return json(res,200,{apiKey:rec.key,plan:rec.plan,...(rec.plan==='test'?{label:'Test key'}:{}),status:'active',expiresAt:rec.expiresAt,quotaPerDay:quota||'unlimited',unlimited:!quota,usedToday:used,remainingToday:quota?Math.max(0,quota-used):'unlimited',bonusCredits:rec.bonusCredits||0})}
@@ -549,7 +563,7 @@ async function keysRoute(req,res,u,p){
 async function movieGate(req,res,u){
  const k=req.headers['x-api-key']||u.searchParams.get('api_key')||String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
  res.setHeader('x-bera-pricing','https://beratech.loc.cc/pricing');
- if(!k){json(res,401,{error:'API key required. Every /api/movies/* and /api/sports/* request needs a valid key (one paid key covers Movies + Sports unlimited; test key 50/day): Starter KES 200/month unlimited requests, Unlimited KES 1000/year unlimited requests. Get a key at https://beratech.loc.cc/pricing',pricing:'https://beratech.loc.cc/pricing',keyFormat:'BERA-XXXXXX',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX)'});return false}
+ if(!k){const tl=await loadTestLimit();json(res,401,{error:'API key required. Every /api/movies/* and /api/sports/* request needs a valid key (one paid key covers Movies + Sports unlimited; test key '+tl+'/day): Starter KES 200/month unlimited requests, Unlimited KES 1000/year unlimited requests. Get a key at https://beratech.loc.cc/pricing',pricing:'https://beratech.loc.cc/pricing',keyFormat:'BERA-XXXXXX',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX)'});return false}
  if(invalidKeyLimited(req)){json(res,429,{error:'Too many invalid API key attempts — wait 10 minutes',pricing:'https://beratech.loc.cc/pricing'});return false}
  const blk=await blockCheck(req,{key:k});
  if(blk){json(res,403,{error:'Access blocked ('+blk.type+') — contact support if this is a mistake',pricing:'https://beratech.loc.cc/pricing'});return false}
@@ -568,21 +582,22 @@ async function movieGate(req,res,u){
   if(!set.has(ipHash(ipOf(req)))&&set.size>=rec.ipLimit){
    json(res,403,{error:'IP limit reached for this key ('+rec.ipLimit+' IPs/day)',pricing:'https://beratech.loc.cc/pricing'});return false}}
  const isTest=rec.plan==='test';
+ const testLimit=isTest?await loadTestLimit():0;
  let c;
  if(isTest&&!rec.userId&&storageReady()){
-  // Persist test usage per IP in Blob so the 50/day count moves on every
+  // Persist test usage per IP in KV so the daily count moves on every
   // request across serverless instances (in-memory alone resets per instance).
   const path='usage/test-'+today()+'-'+ipHash(ipOf(req))+'.json';
   const cur=await blobGetJson(path);
   const used=Math.max((cur&&cur.used)||0,peekUsage('test:'+ipHash(ipOf(req))))+1;
   try{await blobPutJson(path,{used,date:today()})}catch(e){}
   usage.set('test:'+ipHash(ipOf(req))+':'+today(),used);
-  c={used,quota:TEST_PLAN.quotaPerDay,remaining:Math.max(0,TEST_PLAN.quotaPerDay-used),ok:used<=TEST_PLAN.quotaPerDay};
+  c={used,quota:testLimit,remaining:Math.max(0,testLimit-used),ok:used<=testLimit};
  }else c=countUsage(isTest&&!rec.userId?'test:'+ipHash(ipOf(req)):'key:'+rec.key,effectiveQuota(rec));
  res.setHeader('x-ratelimit-plan',rec.plan);res.setHeader('x-bera-ip-hash',ipHash(ipOf(req)));res.setHeader('x-ratelimit-used',c.used);
  res.setHeader('x-ratelimit-limit',c.quota||'unlimited');res.setHeader('x-ratelimit-remaining',c.quota?c.remaining:'unlimited');
  if(!c.ok&&rec.bonusCredits>0){await deductCredit(rec);res.setHeader('x-bera-credits-remaining',rec.bonusCredits);res.setHeader('x-ratelimit-remaining',rec.bonusCredits);try{await trackReferralActivity(rec)}catch(e){}return true}
- if(!c.ok){json(res,429,{error:isTest?'Test key limit reached: 50 requests/day per IP. Get your own key for unlimited requests: Starter KES 200/month, Unlimited KES 1000/year — https://beratech.loc.cc/pricing':'daily quota reached for '+rec.plan+' plan',plan:rec.plan,usedToday:c.used,quotaPerDay:c.quota,pricing:'https://beratech.loc.cc/pricing'});return false}
+ if(!c.ok){json(res,429,{error:isTest?'Test key limit reached: '+testLimit+' requests/day per IP. Get your own key for unlimited requests: Starter KES 200/month, Unlimited KES 1000/year — https://beratech.loc.cc/pricing':'daily quota reached for '+rec.plan+' plan',plan:rec.plan,usedToday:c.used,quotaPerDay:c.quota,pricing:'https://beratech.loc.cc/pricing'});return false}
  if(rec.bonusCredits)res.setHeader('x-bera-credits-remaining',rec.bonusCredits);
  try{await trackReferralActivity(rec)}catch(e){}
  return true}
@@ -918,7 +933,7 @@ function keyView(rec,st){
 // referred active use (50 requests or 7 active days) +500 credits once;
 // 5 valid referrals = 7 days Starter free, 10 = 30 days Starter free;
 // referred first payment: referrer +7 days, referred 10% off that payment.
-// Credits spend automatically after the 50/day free quota (or on an expired
+// Credits spend automatically after the daily free quota (or on an expired
 // key) at 1 credit per movie request. Self-referral (same phone/IP/device)
 // is flagged and earns nothing.
 const REFERRAL={signupCredits:100,activityCredits:500,activityRequests:50,activityDays:7,milestones:{5:7,10:30},paidDays:7,discountPct:10};
@@ -1062,7 +1077,7 @@ async function referralView(user){
   rules:{signupCredits:REFERRAL.signupCredits,activityCredits:REFERRAL.activityCredits,
    activityRequests:REFERRAL.activityRequests,activityDays:REFERRAL.activityDays,
    milestones:REFERRAL.milestones,paidDays:REFERRAL.paidDays,discountPct:REFERRAL.discountPct,
-   note:'Credits spend automatically after the 50/day free quota, 1 credit per movie request. Self-referrals (same phone, IP or device) earn nothing.'}}}
+   note:'Credits spend automatically after the daily free quota, 1 credit per movie request. Self-referrals (same phone, IP or device) earn nothing.'}}}
 
 // ---- Google + GitHub login (OAuth 2.0 authorization code + PKCE) ----
 // Env: GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET, GITHUB_CLIENT_ID/GITHUB_CLIENT_SECRET.
@@ -1284,6 +1299,7 @@ async function accountRoute(req,res,u,p){
  const user=await sessionUser(req);
  if(!user)return json(res,401,{error:'login required',login:'/login'});
  if(p==='/api/account/me'){
+  await loadTestLimit();
   const st=await loadStats();const keys=await userKeys(user);
   const payments=(await listBlobJson('orders/')).filter(o=>isRealPaidOrder(o)&&(o.userId===user.id||keys.some(k=>k.key===o.key)));
   return json(res,200,{user:publicUser(user),referral:await referralView(user),keys:keys.map(k=>keyView(k,st)),
@@ -1515,6 +1531,14 @@ async function adminRoute(req,res,u,p){
   auth.email=email;auth.updatedAt=new Date().toISOString();await saveAdminAuth(auth);
   audit('admin','security-email','admin reset email set to '+maskEmailFull(email));
   return ajson(res,200,{email:maskEmailFull(email),message:'Admin reset email saved.'})}
+ if(p==='/api/admin/test-key-settings'&&req.method==='GET'){
+  return ajson(res,200,{dailyLimit:await loadTestLimit(true),defaultDailyLimit:TEST_PLAN.quotaPerDay,
+   note:'Applies to the site test key (per IP) and every claimed/issued test key. Paid Starter/Yearly keys stay unlimited.'})}
+ if(p==='/api/admin/test-key-settings'&&req.method==='POST'){
+  const b=await readBody(req),n=Math.floor(+b.dailyLimit);
+  if(!(n>=1&&n<=1000000))return ajson(res,400,{error:'dailyLimit must be a whole number from 1 to 1000000'});
+  await saveTestLimit(n);audit('admin','test-key-limit','test key daily limit set to '+n);
+  return ajson(res,200,{dailyLimit:n,message:'Test key limit saved: '+n+' requests/day. It applies now to the site test key and claimed test keys.'})}
  if(p==='/api/admin/me')return ajson(res,200,{admin:true,paymentsConfigured:paymentsConfigured(),paymentProvider:paymentProvider(),darajaConfigured:darajaConfigured(),blob:!!blob});
  if(p==='/api/admin/analytics'){
   const st=await loadStats();
@@ -1553,6 +1577,7 @@ async function adminRoute(req,res,u,p){
    analytics:await analyticsSummary(30),
    uptimeSeconds:Math.floor(process.uptime()),note:'Usage counters persist daily to Blob; per-instance bursts are best-effort on serverless.'})}
  if(p==='/api/admin/keys'){
+  await loadTestLimit();
   const st=await loadStats();const keys=await listBlobJson('keys/');const now=Date.now();
   return ajson(res,200,{count:keys.length,keys:keys.map(k=>({...k,label:k.plan==='test'?'Test key':(k.manual?'manual':undefined),quotaPerDay:effectiveQuota(k)||'unlimited',status:k.revoked?'revoked':Date.parse(k.expiresAt)<=now?'expired':'active',
    usedToday:(st.keyInfo&&st.keyInfo[k.key]?st.keyInfo[k.key].count:0)||st.byKey['BERA-••••'+k.key.slice(-2)]||0,
@@ -2021,13 +2046,13 @@ async function handler(req,res){
   if(p==='/docs'||p==='/docs.html')return servePublic(req,res,'docs.html');
   if(p==='/api/tryit/status'){
    const own=req.headers['x-api-key']||'';
-   if(own){const rec=await lookupKeyOrTest(own);
+   if(own){const rec=await lookupKeyOrTest(own);if(rec&&rec.plan==='test')await loadTestLimit();
     if(!rec||rec.revoked||Date.now()>Date.parse(rec.expiresAt))return json(res,401,{error:'key not accepted',status:!rec?'invalid':rec.revoked?'revoked':'expired',pricing:'https://beratech.loc.cc/pricing'});
     const quota=effectiveQuota(rec),used=rec.plan==='test'?peekUsage('test:'+ipHash(ipOf(req))):peekUsage('key:'+rec.key);
     return json(res,200,{mode:'own-key',plan:rec.plan,label:rec.plan==='test'?'Test key':rec.plan,limit:quota||'unlimited',usedToday:used,remainingToday:quota?Math.max(0,quota-used):'unlimited',expiresAt:rec.expiresAt})}
    let used=peekUsage('test:'+ipHash(ipOf(req)));
    if(!used&&blob){const cur=await blobGetJson('usage/test-'+today()+'-'+ipHash(ipOf(req))+'.json');if(cur)used=cur.used||0}
-   return json(res,200,{mode:'test-key',plan:'test',label:'Test key · 50 requests/day',testKeyConfigured:!!process.env.BERA_TEST_KEY,limit:TEST_PLAN.quotaPerDay,usedToday:used,remainingToday:Math.max(0,TEST_PLAN.quotaPerDay-used),note:'Try-it uses the site Test key by default (50 requests/day per IP). Paste a Starter/Yearly key for unlimited.',pricing:'https://beratech.loc.cc/pricing'})}
+   const tl=await loadTestLimit();return json(res,200,{mode:'test-key',plan:'test',label:'Test key · '+tl+' requests/day',testKeyConfigured:!!process.env.BERA_TEST_KEY,limit:tl,usedToday:used,remainingToday:Math.max(0,tl-used),note:'Try-it uses the site Test key by default ('+tl+' requests/day per IP). Paste a Starter/Yearly key for unlimited.',pricing:'https://beratech.loc.cc/pricing'})}
   if(p==='/api/tryit'){
    if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'GET only'});
    const target=u.searchParams.get('target')||u.searchParams.get('path')||'';
@@ -2602,7 +2627,7 @@ async function handler(req,res){
   }
   if(p==='/api/sports'||p==='/api/sports/'){
    return json(res,200,{source:'bera-sports',name:'Bera Sports API',
-    coverage:'Paid key: Movies + Sports unlimited. Test key: Movies + Sports 50 requests/day per IP. Music, lyrics, downloaders, AI and tools are free for now, no key needed.',
+    coverage:'Paid key: Movies + Sports unlimited. Test key: Movies + Sports 100 requests/day per IP. Music, lyrics, downloaders, AI and tools are free for now, no key needed.',
     endpoints:['GET /api/sports/live','GET /api/sports/fixtures?date=YYYY-MM-DD&league=eng.1','GET /api/sports/results?date=YYYY-MM-DD&league=eng.1',
      'GET /api/sports/countries','GET /api/sports/countries/:code/leagues','GET /api/sports/categories?date=&country=ESP','GET /api/sports/leagues?country=ESP','GET /api/sports/fixtures?country=ESP&date=','GET /api/sports/standings?league=eng.1','GET /api/sports/teams?league=eng.1',
      'GET /api/sports/team/:id?league=eng.1','GET /api/sports/team/:id/fixtures?league=eng.1','GET /api/sports/team/:id/roster?league=eng.1',

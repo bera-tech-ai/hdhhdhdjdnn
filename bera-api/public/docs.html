@@ -75,7 +75,7 @@ footer{border-top:1px solid #16223f;padding:26px 34px;color:#7f8db3;font-size:13
 <h2 id="start">Getting started</h2>
 <div class="grid">
 <div class="card"><h3>1. Get a key</h3><p>Movies and Sports need a key. <a href="/register?next=%2Fpricing">Register</a>, pay by M-Pesa at <a href="/pricing">/pricing</a> — Starter <b>KES 200/month</b> or Yearly <b>KES 1,000/year</b>, unlimited requests. Your <code>BERA-XXXXXX</code> key is issued automatically after payment.</p></div>
-<div class="card"><h3>2. Or test free</h3><p>The try-it panels on this page run the <b>real endpoints</b> with a shared test key: <b>50 requests/day per IP</b> for Movies + Sports. No sign-up needed to test.</p></div>
+<div class="card"><h3>2. Or test free</h3><p>The try-it panels on this page run the <b>real endpoints</b> with a shared test key: <b>100 requests/day per IP</b> for Movies + Sports. No sign-up needed to test.</p></div>
 <div class="card"><h3>3. Make a request</h3><p>Send your key in the <code>x-api-key</code> header on every Movies/Sports request. Everything else is free with no key.</p></div>
 </div>
 <h3>Base URLs</h3>
@@ -94,11 +94,11 @@ footer{border-top:1px solid #16223f;padding:26px 34px;color:#7f8db3;font-size:13
 <tr><td>Query string</td><td><code>?api_key=BERA-XXXXXX</code></td><td>Works for direct stream/download links, but avoid in public code — URLs get logged and shared.</td></tr></table>
 <div class="note"><b>Keep your key secret.</b> Call the API from your server, not from public frontend code where anyone can copy the key. No key, an invalid key, or an expired/revoked key returns <code>401</code> with pricing guidance. Manage, renew or regenerate your key in <a href="/account">your account</a>.</div>
 <table><tr><th>Category</th><th>Key needed?</th></tr>
-<tr><td>Movies, Sports</td><td><b>Yes</b> — Starter KES 200/month or Yearly KES 1,000/year, unlimited. Test key 50/day in try-it.</td></tr>
+<tr><td>Movies, Sports</td><td><b>Yes</b> — Starter KES 200/month or Yearly KES 1,000/year, unlimited. Test key 100/day in try-it.</td></tr>
 <tr><td>Music, Video, Lyrics, Downloaders, AI, OCR, Search, Tools, Fun, Faith</td><td><b>No</b> — free for now, no key, no sign-up.</td></tr></table>
 
 <div class="keybox"><h3 style="margin-top:0">Your key for try-it</h3>
-<p class="sub">Paste your own key to test with unlimited Movies + Sports. It is saved only in this browser and sent automatically as <code>x-api-key</code>. Leave empty to use the free test key (50/day).</p>
+<p class="sub">Paste your own key to test with unlimited Movies + Sports. It is saved only in this browser and sent automatically as <code>x-api-key</code>. Leave empty to use the free test key (100/day).</p>
 <div class="keyrow"><input id="apiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="BERA-XXXXXX" aria-label="API key">
 <button class="btn" id="apiKeySave" type="button">Save key</button><button class="btn ghost" id="apiKeyClear" type="button">Remove</button></div>
 <div class="keystate" id="keyState">Checking key…</div></div>
@@ -179,7 +179,7 @@ $data = json_decode(curl_exec($ch), true);</code></pre></div>
 <h2 id="limits">Rate limits</h2>
 <table><tr><th>Endpoints</th><th>Limit</th></tr>
 <tr><td>Movies + Sports (paid key)</td><td>Unlimited requests; abuse cap 600 requests/minute per IP</td></tr>
-<tr><td>Movies + Sports (test key)</td><td>50 requests/day per IP</td></tr>
+<tr><td>Movies + Sports (test key)</td><td>100 requests/day per IP</td></tr>
 <tr><td>Free categories</td><td>180 requests/minute per IP</td></tr></table>
 <p class="sub">Cache on your side: live scores 15–30s, fixtures/categories ~60s, standings/teams/roster 30min+. Responses carry <code>x-ratelimit-plan</code> / <code>x-ratelimit-limit</code> headers where applicable.</p>
 
@@ -238,7 +238,7 @@ const CATS=[
 ['GET','Deezer Search','/api/deezer/search?q=juice+wrld','Deezer catalogue with 30s previews.'],
 ['GET','Deezer Chart','/api/deezer/chart','Deezer top tracks.'],
 ['GET','iTunes Search','/api/itunes/search?q=juice+wrld','Apple catalogue with previews.']]},
-{name:'Movies',icon:'▶',desc:'API key required — same key covers Sports too. Paid: Movies + Sports unlimited. Test key: 50/day. Movies/TV search, stream and download with quality + Range.',eps:[
+{name:'Movies',icon:'▶',desc:'API key required — same key covers Sports too. Paid: Movies + Sports unlimited. Test key: 100/day. Movies/TV search, stream and download with quality + Range.',eps:[
 ['GET','Movie Search','/api/movies/search?q=Tom+and+Jerry','Search movies and TV. Type any title in Playground.'],
 ['GET','Search Suggest','/api/movies/suggest?q=tom','Title suggestions.'],
 ['GET','Movie Home','/api/movies/home','Home rows.'],
@@ -272,7 +272,7 @@ const CATS=[
 ['GET','Drama','/api/movies/drama','Short dramas.'],
 ['GET','K-Drama','/api/movies/kdrama','Korean dramas.'],
 ['GET','Nollywood','/api/movies/nollywood','Nollywood tab.']]},
-{name:'Sports',icon:'⚽',desc:'API key required — same key as Movies. Paid key: Movies + Sports unlimited. Test key: Movies + Sports 50 requests/day. Live scores, fixtures, standings, teams, match events/lineups/stats, news, highlights, replays, sports channels and match streams.',eps:[
+{name:'Sports',icon:'⚽',desc:'API key required — same key as Movies. Paid key: Movies + Sports unlimited. Test key: Movies + Sports 100 requests/day. Live scores, fixtures, standings, teams, match events/lineups/stats, news, highlights, replays, sports channels and match streams.',eps:[
 ['GET','Sports API Index','/api/sports','All sports endpoints and leagues.'],
 ['GET','Live Scores','/api/sports/live','Football matches live right now.'],
 ['GET','Fixtures','/api/sports/fixtures?league=eng.1','Fixtures by league and date.'],
@@ -394,7 +394,7 @@ async function refreshKeyState(){
  const el=document.getElementById('keyState'),inp=document.getElementById('apiKeyInput');const k=savedKey();
  if(document.activeElement!==inp)inp.value=k;
  if(!k){try{const r=await fetch('/api/tryit/status');const d=await r.json();
-  el.innerHTML=d.testKeyConfigured?'<b>Test key active</b> — 50 requests/day per IP, remaining today: <b>'+d.remainingToday+'</b> / '+d.limit+'. Paste your own key for unlimited.':'Test key not configured — paste your own key or <a href="/pricing">get one</a>.';
+  el.innerHTML=d.testKeyConfigured?'<b>Test key active</b> — '+d.limit+' requests/day per IP, remaining today: <b>'+d.remainingToday+'</b> / '+d.limit+'. Paste your own key for unlimited.':'Test key not configured — paste your own key or <a href="/pricing">get one</a>.';
  }catch(e){el.textContent='Could not check test key status.'}return}
  el.textContent='Checking key…';
  try{const r=await fetch('/api/keys/usage',{headers:{'x-api-key':k}});const d=await r.json().catch(()=>({}));
