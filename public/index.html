@@ -456,9 +456,10 @@ function syncLyrics(){if(!lyrLines.length)return;
 function record(title,url){downloads.unshift({title,url,at:new Date().toLocaleString()});downloads=downloads.slice(0,100);store.set('beraDownloads',downloads);renderLib();}
 async function downloadSong(s,fmt){
  const ext=fmt==='mp4'?'mp4':'mp3';
- const url=(fmt==='mp4'?`/api/download/${s.id}?format=mp4`:(quality()==='320'?`/api/video/download/${s.id}?format=mp3&bitrate=320`:`/api/download/${s.id}`))+'&title='+encodeURIComponent(s.artist?s.artist+' - '+s.title:s.title);
+ const base=(fmt==='mp4'?`/api/download/${s.id}?format=mp4`:(quality()==='320'?`/api/video/download/${s.id}?format=mp3&bitrate=320`:`/api/download/${s.id}`));
+ const url=base+(base.includes('?')?'&':'?')+'title='+encodeURIComponent(s.artist?s.artist+' - '+s.title:s.title);
  record(s.title,url);
- if(window.BeraAndroid&&BeraAndroid.download){BeraAndroid.download(window.apiUrl(url),(s.title||'song')+'.'+ext);toast('⬇ Downloading '+s.title+' — check notification');return;}
+ if(window.BeraAndroid&&BeraAndroid.download){BeraAndroid.download(window.apiUrl(url),((s.artist?s.artist+' - ':'')+(s.title||'song'))+'.'+ext);toast('⬇ Downloading '+s.title+' — check notification');return;}
  toast('⬇ Preparing '+s.title+'…');
  try{const r=await fetch(url);if(!r.ok)throw new Error('HTTP '+r.status);
   const total=+r.headers.get('content-length')||0;const reader=r.body.getReader();const chunks=[];let got=0;

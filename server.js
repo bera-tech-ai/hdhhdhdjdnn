@@ -237,7 +237,11 @@ async function handler(req,res){
     if(p.startsWith('/api/radio/')){const id=enc(p.split('/').pop());return proxyJson(res,`https://ytm.xcasper.tech/api/next?videoId=${id}&playlistId=RDAMVM${id}`);}
     if(p.startsWith('/api/music/lyrics/'))return proxyJson(res,`https://ytm.xcasper.tech/api/lyrics/${enc(p.split('/').pop())}`);
     if(p.startsWith('/api/stream/')||p.startsWith('/api/download/')){
-      const rawId=p.split('/').pop();const id=enc(rawId);const f=u.searchParams.get('format');
+      // Old APKs built /api/download/<id>&title=... (missing '?'): unglue params
+      let rawSeg=p.split('/').pop();const amp=rawSeg.indexOf('&');
+      if(amp>=0){for(const kv of rawSeg.slice(amp+1).split('&')){const eq=kv.indexOf('=');
+        if(eq>0&&!u.searchParams.has(kv.slice(0,eq)))u.searchParams.set(kv.slice(0,eq),decodeURIComponent(kv.slice(eq+1)));}rawSeg=rawSeg.slice(0,amp);}
+      const rawId=decodeURIComponent(rawSeg);const id=enc(rawId);const f=u.searchParams.get('format');
       const dl=p.startsWith('/api/download/')||u.searchParams.get('dl')==='1';
       const title=u.searchParams.get('title')||rawId;
       if(f==='mp4')return proxyStream(req,res,[`https://ytv.xcasper.tech/api/download/${id}?format=mp4&quality=720`,`https://ytm.xcasper.tech/api/download/${id}?format=mp4`],dl?title+'.mp4':null);
