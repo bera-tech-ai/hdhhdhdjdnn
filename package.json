@@ -2,7 +2,7 @@
   "name": "bera-songs",
   "version": "1.0.0",
   "private": true,
-  "description": "Bera Songs \u2014 search, image song list, download music & videos (Bera Tech)",
+  "description": "Bera Songs \u2014 search, play, download music & videos (Bera Tech)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
