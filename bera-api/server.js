@@ -3088,7 +3088,32 @@ async function handler(req,res){
    const name=safeName(meta.title)+(type==='tv'?` S${String(se).padStart(2,'0')}E${String(ep).padStart(2,'0')}`:'')+'.mp4';
    return{meta,subject:mbItem(subject),se,ep,name,type,tmdbId:id,...play};
   }
-  const isVideoSeg=b=>b&&b.length>100&&(b[0]===0x47||b.subarray(4,8).toString()==='ftyp');
+  const isVideoSeg=b=>b&&b.length>100&&(b[0]===0x47||b.subarray(4,8).toString()==='ftyp'||tsOffset(b)>=0);
+  // Some providers prepend a fake image header to TS segments; find the
+  // 0x47 sync repeating every 188 bytes and strip the disguise prefix.
+  function tsOffset(b){if(!b||b.length<400)return -1;for(let i=0;i<Math.min(2048,b.length-376);i++){if(b[i]===0x47&&b[i+188]===0x47&&b[i+376]===0x47)return i}return -1}
+  const stripSeg=b=>{const o=tsOffset(b);return o>0?b.subarray(o):b};
+  async function probeSegs(segs,hdrs){
+   // seg0 alone lied before (real seg0, placeholder seg1+): require 0,1,2 real.
+   const out=[];
+   for(const i of [0,1,2]){
+    const r=await fetch(segs[i],{headers:hdrs,signal:AbortSignal.timeout(10000)});
+    if(!r.ok)throw new Error('seg'+i+' HTTP '+r.status);
+    const b=stripSeg(Buffer.from(await r.arrayBuffer()));
+    if(!isVideoSeg(b))throw new Error('seg'+i+' not video ('+b.length+'B)');
+    out.push(b);
+   }
+   return out;
+  }
+  function pickVariant(pl,plUrl,quality){
+   const lines=pl.split('\n');const vars=[];
+   for(let i=0;i<lines.length;i++){if(lines[i].startsWith('#EXT-X-STREAM-INF')){const hh=+(lines[i].match(/RESOLUTION=\d+x(\d+)/)?.[1]||0);let uri='';for(let j=i+1;j<lines.length;j++){const t=lines[j].trim();if(t&&!t.startsWith('#')){uri=t;break}}if(uri)vars.push({hh,uri})}}
+   if(!vars.length)throw new Error('no variant');
+   const cap=quality?Math.max(+quality,480):720;
+   const under=vars.filter(v=>v.hh&&v.hh<=cap).sort((a,b)=>b.hh-a.hh)[0];
+   const pick=under||vars.slice().sort((a,b)=>(a.hh||9999)-(b.hh||9999))[0];
+   return new URL(pick.uri,plUrl).href;
+  }
  async function vidrockSegments(r,quality){
    const apiUrl=r.type==='tv'?`https://vidrock.net/api/tv/${r.tmdbId}/${r.se}/${r.ep}`:`https://vidrock.net/api/movie/${r.tmdbId}`;
    const api=await getJson(apiUrl,{timeout:8000});
@@ -3100,19 +3125,16 @@ async function handler(req,res){
    const tryServer=async([name,v])=>{
      const plUrl=dec(v.url);if(!plUrl.includes('.m3u8'))throw new Error('not hls');
      const hdrs={'user-agent':UA,origin:'https://vidrock.net',referer:'https://vidrock.net/'};
+     let base=plUrl;
      let pl=await (await fetch(plUrl,{headers:hdrs,signal:AbortSignal.timeout(6000)})).text();
-     if(pl.includes('#EXT-X-STREAM-INF')){
-      const lines=pl.split('\n');let best=null,bestH=0;
-      for(let i=0;i<lines.length;i++){if(lines[i].startsWith('#EXT-X-STREAM-INF')){const hm=lines[i].match(/RESOLUTION=\d+x(\d+)/);const hh=hm?+hm[1]:0;const uri=(lines[i+1]||'').trim();const cap=quality?+quality:720;if(uri&&hh<=cap&&hh>=bestH){best=uri;bestH=hh}}}
-      if(!best)throw new Error('no variant');
-      pl=await (await fetch(new URL(best,plUrl),{headers:hdrs,signal:AbortSignal.timeout(6000)})).text();
-     }
-     const segs=pl.split('\n').map(x=>x.trim()).filter(x=>x&&!x.startsWith('#')).map(x=>new URL(x,plUrl).href);
+     if(!pl.includes('#EXTM3U'))throw new Error('not playlist');
+     if(pl.includes('#EXT-X-STREAM-INF')){base=pickVariant(pl,plUrl,quality);pl=await (await fetch(base,{headers:hdrs,signal:AbortSignal.timeout(6000)})).text();if(!pl.includes('#EXTM3U'))throw new Error('not variant playlist')}
+     if(pl.includes('#EXT-X-KEY'))throw new Error('encrypted playlist');
+     const segs=pl.split('\n').map(x=>x.trim()).filter(x=>x&&!x.startsWith('#')).map(x=>new URL(x,base).href);
      const durs=[...pl.matchAll(/#EXTINF:([0-9.]+)/g)].map(m=>+m[1]);
      if(segs.length<5)throw new Error('empty playlist');
-     const s0=await fetch(segs[0],{headers:hdrs,signal:AbortSignal.timeout(8000)});if(!s0.ok)throw new Error('seg '+s0.status);
-     const firstSeg=Buffer.from(await s0.arrayBuffer());if(!isVideoSeg(firstSeg))throw new Error('seg not video');
-     return{segs,durs,embed:'https://vidrock.net/',server:name,headers:hdrs,firstSeg};
+     const probed=await probeSegs(segs,hdrs);
+     return{segs,durs,embed:'https://vidrock.net/',server:name,headers:hdrs,firstSeg:probed[0]};
    };
    // Race servers: sequential tries let one hanging server eat the whole
    // budget (Wednesday S2E2 download timed out at 25s this way).
@@ -3120,8 +3142,9 @@ async function handler(req,res){
   }
  async function hlsSegments(r,quality){
    const vr=vidrockSegments(r,quality);
-   const delayedVidem=new Promise((resolve,reject)=>{let done=false;vr.then(()=>{done=true},()=>{done=true});setTimeout(()=>{if(!done)videmSegments(r,quality).then(resolve,reject)},5000);vr.catch(()=>videmSegments(r,quality).then(resolve,reject))});
-   try{return await Promise.any([vr,delayedVidem])}catch(e){throw e.errors?.[0]||e}
+   let videmP=null;const startVidem=()=>videmP||(videmP=videmSegments(r,quality));
+   const delayedVidem=new Promise((resolve,reject)=>{let done=false;vr.then(()=>{done=true},()=>{if(!done)startVidem().then(resolve,reject)});setTimeout(()=>{if(!done)startVidem().then(resolve,reject)},4000)});
+   try{return await Promise.any([vr,delayedVidem])}catch(e){throw new Error('HLS providers unavailable: '+(e.errors||[e]).map(x=>x&&x.message||x).join(' | '))}
   }
  async function videmSegments(r,quality){
    // Direct HLS provider (videm.buzz embed -> api.php play mint), same class of
@@ -3133,22 +3156,20 @@ async function handler(req,res){
    let lastErr=null;
    for(const sv of servers){
     try{
-     const pr=await fetch('https://videm.buzz/api.php?a=play&ref='+enc(sv.ref)+'&t='+enc(Q.t),{headers:{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(20000)});
+     const pr=await fetch('https://videm.buzz/api.php?a=play&ref='+enc(sv.ref)+'&t='+enc(Q.t),{headers:{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(12000)});
      const j=await pr.json();if(!j.url)throw new Error('mint '+(j.error||pr.status));
-     const plUrl=new URL(j.url,'https://videm.buzz/');
-     let pl=await (await fetch(plUrl,{headers:{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(10000)})).text();
-     if(pl.includes('#EXT-X-STREAM-INF')){ // master: pick <=720 variant
-      const lines=pl.split('\n');let best=null,bestH=0;
-      for(let i=0;i<lines.length;i++){if(lines[i].startsWith('#EXT-X-STREAM-INF')){const hm=lines[i].match(/RESOLUTION=\d+x(\d+)/);const hh=hm?+hm[1]:0;const uri=(lines[i+1]||'').trim();const cap=quality?+quality:720;if(uri&&hh<=cap&&hh>=bestH){best=uri;bestH=hh}}}
-      if(!best)throw new Error('HLS provider: no variant');
-      pl=await (await fetch(new URL(best,plUrl),{headers:{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(10000)})).text();
-     }
-     const segs=pl.split('\n').map(x=>x.trim()).filter(x=>x&&!x.startsWith('#')).map(x=>new URL(x,plUrl).href);
+     const plUrl=new URL(j.url,'https://videm.buzz/').href;
+     const hdrs={'user-agent':UA,referer:embed};
+     let base=plUrl;
+     let pl=await (await fetch(plUrl,{headers:hdrs,signal:AbortSignal.timeout(8000)})).text();
+     if(!pl.includes('#EXTM3U'))throw new Error('HLS provider: not playlist');
+     if(pl.includes('#EXT-X-STREAM-INF')){base=pickVariant(pl,plUrl,quality);pl=await (await fetch(base,{headers:hdrs,signal:AbortSignal.timeout(8000)})).text()}
+     if(pl.includes('#EXT-X-KEY'))throw new Error('HLS provider: encrypted playlist');
+     const segs=pl.split('\n').map(x=>x.trim()).filter(x=>x&&!x.startsWith('#')).map(x=>new URL(x,base).href);
      const durs=[...pl.matchAll(/#EXTINF:([0-9.]+)/g)].map(m=>+m[1]);
      if(segs.length<5)throw new Error('HLS provider: empty playlist');
-     const s0=await fetch(segs[0],{headers:{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(20000)});if(!s0.ok)throw new Error('segment HTTP '+s0.status);
-     const firstSeg=Buffer.from(await s0.arrayBuffer());if(!isVideoSeg(firstSeg))throw new Error('HLS provider: segment not video');
-     return{segs,durs,embed,server:sv.name,headers:{'user-agent':UA,referer:embed},firstSeg};
+     const probed=await probeSegs(segs,hdrs);
+     return{segs,durs,embed,server:sv.name,headers:hdrs,firstSeg:probed[0]};
     }catch(e){lastErr=e}
    }
    throw lastErr||new Error('HLS provider unavailable');
@@ -3235,10 +3256,16 @@ async function handler(req,res){
   async function serveHlsSeg(res,token,idx){
    const sess=await blobGetJson('hls/'+token+'.json').catch(()=>null);
    if(!sess||!sess.segs||Date.now()>sess.exp||!sess.segs[idx])return json(res,404,{error:'HLS session expired - reload the playlist'});
-   const up=await fetch(sess.segs[idx],{headers:sess.headers||{'user-agent':UA},signal:AbortSignal.timeout(30000)});
-   if(!up.ok)return json(res,502,{error:'segment HTTP '+up.status});
-   const buf=Buffer.from(await up.arrayBuffer());
-   if(!isVideoSeg(buf))return json(res,502,{error:'segment not video'});
+   let buf=null,lastErr='';
+   for(let attempt=0;attempt<3&&!buf;attempt++){
+    try{
+     const up=await fetch(sess.segs[idx],{headers:sess.headers||{'user-agent':UA},signal:AbortSignal.timeout(20000)});
+     if(!up.ok){lastErr='segment HTTP '+up.status;continue}
+     const b=stripSeg(Buffer.from(await up.arrayBuffer()));
+     if(isVideoSeg(b))buf=b;else lastErr='segment not video ('+b.length+'B)';
+    }catch(e){lastErr=e.message}
+   }
+   if(!buf)return json(res,502,{error:lastErr||'segment unavailable'});
    res.writeHead(200,{'content-type':'video/mp2t','content-length':String(buf.length),'cache-control':'private, max-age=600','access-control-allow-origin':'*'});
    return res.end(buf);
   }
@@ -3312,19 +3339,19 @@ async function handler(req,res){
    const stm=sub.match(/^stream\/(movie|tv)\/(\d+)(?:\/(\d+)\/(\d+))?$/);
    if(stm){const r=await resolveMovie(stm[1],stm[2],stm[3],stm[4],u.searchParams);return json(res,200,{source:'moviebox-direct',title:r.meta.title,year:r.meta.year,tmdbId:stm[2],type:stm[1],season:r.se||undefined,episode:r.ep||undefined,subject:r.subject,filename:r.name,streams:r.streams})}
    const playtv=sub.match(/^play\/tv\/(\d+)\/(\d+)\/(\d+)$/);
-   if(playtv){const r=await resolveMovie('tv',playtv[1],playtv[2],playtv[3],u.searchParams);return serveMovie(res,r,u.searchParams.get('quality'),true,req.headers.range)}
+   if(playtv){const r=await resolveMovie('tv',playtv[1],playtv[2],playtv[3],u.searchParams);return await serveMovie(res,r,u.searchParams.get('quality'),true,req.headers.range)}
    const dlm=sub.match(/^download\/(movie|tv)\/(\d+)(?:\/(\d+)\/(\d+))?$/);
-   if(dlm){const r=await resolveMovie(dlm[1],dlm[2],dlm[3],dlm[4],u.searchParams);return serveMovie(res,r,u.searchParams.get('quality'),false,req.headers.range)}
+   if(dlm){const r=await resolveMovie(dlm[1],dlm[2],dlm[3],dlm[4],u.searchParams);return await serveMovie(res,r,u.searchParams.get('quality'),false,req.headers.range)}
    const play=sub.match(/^play\/(\d{1,14})$/);
-   if(play){const r=await resolveMovie('movie',play[1],null,null,u.searchParams);return serveMovie(res,r,u.searchParams.get('quality'),true,req.headers.range)}
+   if(play){const r=await resolveMovie('movie',play[1],null,null,u.searchParams);return await serveMovie(res,r,u.searchParams.get('quality'),true,req.headers.range)}
    const hlsSeg=sub.match(/^hls-seg\/([a-f0-9]{36})\/(\d+)\.ts$/);
-   if(hlsSeg)return serveHlsSeg(res,hlsSeg[1],+hlsSeg[2]);
+   if(hlsSeg)return await serveHlsSeg(res,hlsSeg[1],+hlsSeg[2]);
    const hlsSub=sub.match(/^hls\/(\d{15,})$/);
    if(hlsSub){const subj=await resolveSubject(hlsSub[1],u.searchParams.get('detailPath'));
     const isTv=subj.subjectType===2;
     const se=+(u.searchParams.get('season')||(isTv?1:0)),ep=+(u.searchParams.get('episode')||(isTv?1:0));
     const cleanTitle=String(subj.title||'movie').replace(/\s+S\d+(-S?\d+)?$/i,'');
-    return serveHlsPlaylist(res,{streams:[],name:cleanTitle+'.mp4',title:cleanTitle,type:isTv?'tv':'movie',se,ep,tmdbId:u.searchParams.get('tmdbId')||undefined},u.searchParams.get('quality'))}
+    return await serveHlsPlaylist(res,{streams:[],name:cleanTitle+'.mp4',title:cleanTitle,type:isTv?'tv':'movie',se,ep,tmdbId:u.searchParams.get('tmdbId')||undefined},u.searchParams.get('quality'))}
    const dlsub=sub.match(/^(download|play)\/(\d{15,})$/);
    if(dlsub){const subj=await resolveSubject(dlsub[2],u.searchParams.get('detailPath'));
     const isTv=subj.subjectType===2;
@@ -3332,7 +3359,7 @@ async function handler(req,res){
     const play2=await mbPlay(subj,se,ep);
     const cleanTitle=String(subj.title||'movie').replace(/\s+S\d+(-S?\d+)?$/i,'');
     const name=safeName(u.searchParams.get('title')||cleanTitle)+(se?` S${String(se).padStart(2,'0')}E${String(ep).padStart(2,'0')}`:'')+'.mp4';
-    return serveMovie(res,{streams:play2.streams,referer:play2.referer,name,title:cleanTitle,type:isTv?'tv':'movie',se,ep,tmdbId:u.searchParams.get('tmdbId')||undefined},u.searchParams.get('quality'),dlsub[1]==='play',req.headers.range)}
+    return await serveMovie(res,{streams:play2.streams,referer:play2.referer,name,title:cleanTitle,type:isTv?'tv':'movie',se,ep,tmdbId:u.searchParams.get('tmdbId')||undefined},u.searchParams.get('quality'),dlsub[1]==='play',req.headers.range)}
    const seasonM=sub.match(/^tv\/(\d+)\/season\/(\d+)$/);
    if(seasonM){const meta=await tmdbMeta('tv',seasonM[1],u.searchParams.get('title'),u.searchParams.get('year'));const subject=await matchSubject(meta,seasonM[2]);
     let det=null;try{det=await mbReq('/detail?detailPath='+enc(subject.detailPath))}catch(e){}
