@@ -99,6 +99,7 @@ async function getVisitorData(force){
   return visitorInflight;
 }
 const directCache=new Map(); // id -> {url,type,clen,at}
+let directDeadUntil=0; // Vercel iad1 IP bot-walled 2026-12-22: don't tax every play
 async function resolveDirect(id,force){
   const c=directCache.get(id);
   if(!force&&c&&Date.now()-c.at<4*3600000)return c;
@@ -118,6 +119,7 @@ async function resolveDirect(id,force){
   }
 }
 async function directStream(req,res,id){
+  if(Date.now()<directDeadUntil)throw new Error('direct circuit open');
   const range=req.headers.range;
   const m=range&&/bytes=(\d*)-(\d*)/.exec(range);
   const start=m&&m[1]?+m[1]:0;
@@ -146,6 +148,7 @@ async function directStream(req,res,id){
       return true;
     }catch(e){ lastErr=e; directCache.delete(id); if(res.headersSent)return true; }
   }
+  directDeadUntil=Date.now()+600000;
   throw lastErr||new Error('direct failed');
 }
 async function cachedStream(req,res,urls,cacheKey,type,downloadName){
@@ -240,7 +243,7 @@ async function handler(req,res){
       if(!dl&&u.searchParams.get('src')!=='convert'){
         const file=path.join(CACHE,(rawId+'.mp3').replace(/[^\w.-]/g,'_'));
         if(fs.existsSync(file)&&fs.statSync(file).size>10000)return serveFile(req,res,file,'audio/mpeg',null);
-        try{ return await directStream(req,res,rawId); }catch(e){ if(res.headersSent)return; }
+        try{ return await directStream(req,res,rawId); }catch(e){ if(res.headersSent)return; console.log('direct failed',rawId,String(e&&e.message||e)); try{res.setHeader('x-bera-direct-error',String(e&&e.message||e).slice(0,120));}catch(_){} }
       }
       return cachedStream(req,res,audioUrls(rawId),rawId+'.mp3','audio/mpeg',dl?title+'.mp3':null);}
     if(p.startsWith('/api/video/download/')){const raw=p.split('/').pop();const id=enc(raw);const fmt=u.searchParams.get('format')||'mp4';const title=u.searchParams.get('title');

@@ -338,14 +338,29 @@ function deletePlaylist(i){if(!confirm('Delete this playlist?'))return;playlists
 // Player
 function playFrom(list,i){const songs=lists[list];if(!songs||!songs[i])return;queue=[...songs];qIndex=i;playCurrent();}
 function playSingle(id){const s=songRegistry[id];if(!s)return;queue=[s];qIndex=0;playCurrent();}
+
+// Instant play: in the APK, resolve the direct audio URL on the phone itself
+// (trusted IP, starts in ~1-2s); web/failure falls back to the server stream.
+let _directSeq=0;
+function startStream(s){
+ const serverSrc=`/api/stream/${s.id}`;
+ if(window.BeraAndroid&&BeraAndroid.resolveStream){
+  const token='d'+(++_directSeq);let done=false;
+  window.__beraDirect=(t,url)=>{if(t!==token||done)return;done=true;
+   const cur=queue[qIndex];if(!cur||cur.id!==s.id)return;
+   audio.src=url||serverSrc;audio.play().catch(()=>{});};
+  try{BeraAndroid.resolveStream(s.id,token);}catch(e){}
+  setTimeout(()=>{if(done)return;done=true;const cur=queue[qIndex];
+   if(cur&&cur.id===s.id&&audio.paused&&!audio.currentTime){audio.src=serverSrc;audio.play().catch(()=>{});}},5000);
+ } else {audio.src=serverSrc;audio.play().catch(()=>{});}
+}
 function playCurrent(){const s=queue[qIndex];if(!s)return;
  $('ptitle').textContent=s.title;$('partist').textContent=s.artist;$('part').src=thumb(s,1080);
  notifyNative();
  $('plike').textContent=liked.some(x=>x.id===s.id)?'♥':'♡';$('plike').className='iconbtn '+(liked.some(x=>x.id===s.id)?'liked':'');
  $('playbtn').textContent='◌';delete audio.dataset.fallback;delete audio.dataset.retried;
  toast('▶ '+s.title+' — loading…');
- audio.src=`/api/stream/${s.id}`;
- audio.play().catch(()=>{});
+ startStream(s);
  clearTimeout(audio._wd);const _wdId=s.id;
  audio._wd=setTimeout(()=>{const cur=queue[qIndex];if(!cur||cur.id!==_wdId||!audio.paused&&audio.currentTime>0)return;
   if(!audio.dataset.retried){audio.dataset.retried='1';toast('Still loading — retrying…');

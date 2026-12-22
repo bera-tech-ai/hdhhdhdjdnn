@@ -7,6 +7,9 @@ import android.os.*;
 import android.view.*;
 import android.webkit.*;
 import android.widget.*;
+import java.io.*;
+import java.net.*;
+import java.util.regex.*;
 
 public class MainActivity extends Activity {
     public static MainActivity instance;
@@ -59,7 +62,7 @@ public class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String url = r.getUrl().toString();
                 String server = serverUrl();
-                if (url.startsWith("file:") || url.startsWith(server) || url.contains("/api/stream/") || url.contains("/api/video/download/") || url.contains("/api/audiomack/download/")) return false;
+                if (url.startsWith("file:") || url.startsWith(server) || url.contains("/api/stream/") || url.contains("/api/video/download/") || url.contains("/api/audiomack/download/") || url.contains("googlevideo.com")) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) {}
                 return true;
             }
@@ -104,6 +107,60 @@ public class MainActivity extends Activity {
                 i.putExtra("pos", (long) (pos * 1000)); i.putExtra("dur", (long) (dur * 1000));
                 if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
             } catch (Exception ignored) {}
+        }
+
+        // Instant direct stream from the phone itself: YouTube bot-walls datacenter
+        // IPs (Vercel) but trusts the phone's mobile/residential IP. Resolve the
+        // googlevideo audio URL on-device (VISIONOS client + visitorData), hand it
+        // to the UI, which plays it directly. Falls back to server stream on failure.
+        private static String visitorData=null;
+        private String httpPost(String url,String body,String ua,String visitor) throws Exception {
+            HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
+            c.setRequestMethod("POST"); c.setDoOutput(true);
+            c.setConnectTimeout(8000); c.setReadTimeout(10000);
+            c.setRequestProperty("Content-Type","application/json");
+            c.setRequestProperty("User-Agent",ua);
+            if(visitor!=null)c.setRequestProperty("X-Goog-Visitor-Id",visitor);
+            try(OutputStream o=c.getOutputStream()){o.write(body.getBytes("UTF-8"));}
+            InputStream in=c.getResponseCode()<400?c.getInputStream():c.getErrorStream();
+            if(in==null)return "";
+            ByteArrayOutputStream b=new ByteArrayOutputStream(); byte[] buf=new byte[8192]; int n;
+            while((n=in.read(buf))>0)b.write(buf,0,n);
+            return b.toString("UTF-8");
+        }
+        private String resolveDirectUrl(String videoId) throws Exception {
+            String visUa="com.google.ios.youtube/20.10.4 (RealityDevice14,1; U; CPU visionOS 2_0_1 like Mac OS X;)";
+            for(int attempt=0;attempt<2;attempt++){
+                if(visitorData==null||attempt>0){
+                    String sr=httpPost("https://music.youtube.com/youtubei/v1/search?prettyPrint=false",
+                      "{\"context\":{\"client\":{\"clientName\":\"WEB_REMIX\",\"clientVersion\":\"1.20250310.01.00\",\"hl\":\"en\",\"gl\":\"US\"}},\"query\":\"song\"}",
+                      "Mozilla/5.0",null);
+                    Matcher vm=Pattern.compile("\"visitorData\":\"([^\"]+)\"").matcher(sr);
+                    if(!vm.find())throw new Exception("no visitorData");
+                    visitorData=vm.group(1);
+                }
+                String body="{\"context\":{\"client\":{\"clientName\":\"VISIONOS\",\"clientVersion\":\"1.02\",\"deviceMake\":\"Apple\",\"deviceModel\":\"RealityDevice14,1\",\"osName\":\"visionOS\",\"osVersion\":\"2.0.1.21N301\",\"hl\":\"en\",\"gl\":\"US\",\"utcOffsetMinutes\":0}},\"videoId\":\""+videoId+"\",\"contentCheckOk\":true,\"racyCheckOk\":true}";
+                String pr=httpPost("https://music.youtube.com/youtubei/v1/player?prettyPrint=false",body,visUa,visitorData);
+                // find itag 140 (m4a) audio format URL; fall back to any audio format
+                String fallback=null;
+                Matcher fm=Pattern.compile("\"itag\":(\d+),\"url\":\"([^\"]+)\",\"mimeType\":\"audio/").matcher(pr);
+                while(fm.find()){
+                    String u=fm.group(2).replace("\\u0026","&").replace("\\/","/");
+                    if(fm.group(1).equals("140"))return u;
+                    if(fallback==null)fallback=u;
+                }
+                if(fallback!=null)return fallback;
+                visitorData=null; // stale: refresh once
+            }
+            throw new Exception("direct resolve failed");
+        }
+        @JavascriptInterface public void resolveStream(final String videoId, final String token) {
+            new Thread(()->{
+                String url=null;
+                try{ url=resolveDirectUrl(videoId); }catch(Exception ignored){}
+                final String js="window.__beraDirect&&window.__beraDirect('"+token+"',"+(url==null?"null":"'"+url.replace("'","%27")+"'")+");";
+                runOnUiThread(()->web.evaluateJavascript(js,null));
+            }).start();
         }
         @JavascriptInterface public void download(String url, String filename) {
             runOnUiThread(() -> {
