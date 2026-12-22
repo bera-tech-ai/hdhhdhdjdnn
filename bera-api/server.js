@@ -3304,19 +3304,19 @@ async function handler(req,res){
    const stm=sub.match(/^stream\/(movie|tv)\/(\d+)(?:\/(\d+)\/(\d+))?$/);
    if(stm){const r=await resolveMovie(stm[1],stm[2],stm[3],stm[4],u.searchParams);return json(res,200,{source:'moviebox-direct',title:r.meta.title,year:r.meta.year,tmdbId:stm[2],type:stm[1],season:r.se||undefined,episode:r.ep||undefined,subject:r.subject,filename:r.name,streams:r.streams})}
    const playtv=sub.match(/^play\/tv\/(\d+)\/(\d+)\/(\d+)$/);
-   if(playtv){const r=await resolveMovie('tv',playtv[1],playtv[2],playtv[3],u.searchParams);return serveMovie(res,r,u.searchParams.get('quality'),true,req.headers.range)}
+   if(playtv){const r=await resolveMovie('tv',playtv[1],playtv[2],playtv[3],u.searchParams);return await serveMovie(res,r,u.searchParams.get('quality'),true,req.headers.range)}
    const dlm=sub.match(/^download\/(movie|tv)\/(\d+)(?:\/(\d+)\/(\d+))?$/);
-   if(dlm){const r=await resolveMovie(dlm[1],dlm[2],dlm[3],dlm[4],u.searchParams);return serveMovie(res,r,u.searchParams.get('quality'),false,req.headers.range)}
+   if(dlm){const r=await resolveMovie(dlm[1],dlm[2],dlm[3],dlm[4],u.searchParams);return await serveMovie(res,r,u.searchParams.get('quality'),false,req.headers.range)}
    const play=sub.match(/^play\/(\d{1,14})$/);
-   if(play){const r=await resolveMovie('movie',play[1],null,null,u.searchParams);return serveMovie(res,r,u.searchParams.get('quality'),true,req.headers.range)}
+   if(play){const r=await resolveMovie('movie',play[1],null,null,u.searchParams);return await serveMovie(res,r,u.searchParams.get('quality'),true,req.headers.range)}
    const hlsSeg=sub.match(/^hls-seg\/([a-f0-9]{36})\/(\d+)\.ts$/);
-   if(hlsSeg)return serveHlsSeg(res,hlsSeg[1],+hlsSeg[2]);
+   if(hlsSeg)return await serveHlsSeg(res,hlsSeg[1],+hlsSeg[2]);
    const hlsSub=sub.match(/^hls\/(\d{15,})$/);
    if(hlsSub){const subj=await resolveSubject(hlsSub[1],u.searchParams.get('detailPath'));
     const isTv=subj.subjectType===2;
     const se=+(u.searchParams.get('season')||(isTv?1:0)),ep=+(u.searchParams.get('episode')||(isTv?1:0));
     const cleanTitle=String(subj.title||'movie').replace(/\s+S\d+(-S?\d+)?$/i,'');
-    return serveHlsPlaylist(res,{streams:[],name:cleanTitle+'.mp4',title:cleanTitle,type:isTv?'tv':'movie',se,ep,tmdbId:u.searchParams.get('tmdbId')||undefined},u.searchParams.get('quality'))}
+    return await serveHlsPlaylist(res,{streams:[],name:cleanTitle+'.mp4',title:cleanTitle,type:isTv?'tv':'movie',se,ep,tmdbId:u.searchParams.get('tmdbId')||undefined},u.searchParams.get('quality'))}
    const dlsub=sub.match(/^(download|play)\/(\d{15,})$/);
    if(dlsub){const subj=await resolveSubject(dlsub[2],u.searchParams.get('detailPath'));
     const isTv=subj.subjectType===2;
@@ -3324,7 +3324,7 @@ async function handler(req,res){
     const play2=await mbPlay(subj,se,ep);
     const cleanTitle=String(subj.title||'movie').replace(/\s+S\d+(-S?\d+)?$/i,'');
     const name=safeName(u.searchParams.get('title')||cleanTitle)+(se?` S${String(se).padStart(2,'0')}E${String(ep).padStart(2,'0')}`:'')+'.mp4';
-    return serveMovie(res,{streams:play2.streams,referer:play2.referer,name,title:cleanTitle,type:isTv?'tv':'movie',se,ep,tmdbId:u.searchParams.get('tmdbId')||undefined},u.searchParams.get('quality'),dlsub[1]==='play',req.headers.range)}
+    return await serveMovie(res,{streams:play2.streams,referer:play2.referer,name,title:cleanTitle,type:isTv?'tv':'movie',se,ep,tmdbId:u.searchParams.get('tmdbId')||undefined},u.searchParams.get('quality'),dlsub[1]==='play',req.headers.range)}
    const seasonM=sub.match(/^tv\/(\d+)\/season\/(\d+)$/);
    if(seasonM){const meta=await tmdbMeta('tv',seasonM[1],u.searchParams.get('title'),u.searchParams.get('year'));const subject=await matchSubject(meta,seasonM[2]);
     let det=null;try{det=await mbReq('/detail?detailPath='+enc(subject.detailPath))}catch(e){}
