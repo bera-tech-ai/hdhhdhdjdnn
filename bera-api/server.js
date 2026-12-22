@@ -3111,9 +3111,9 @@ async function handler(req,res){
    // vidrock; race videm after 3s. Every promise gets a handler - the old
    // delayedVidem left a floating rejection that crashed the function
    // (FUNCTION_INVOCATION_FAILED) instead of returning a clean 502.
-   const tryVidrock=async()=>{let last=null;for(let i=0;i<3;i++){try{return await vidrockSegments(r,quality)}catch(e){last=e;if(i<2)await new Promise(x=>setTimeout(x,1500*(i+1)))}}throw last};
+   const tryVidrock=async()=>{let last=null;for(let i=0;i<3;i++){try{return await vidrockSegments(r,quality)}catch(e){last=e;console.error('vidrock attempt',i,r.tmdbId,e&&e.message,e&&e.errors?JSON.stringify(e.errors.map(x=>x&&x.message||String(x))):'');if(i<2)await new Promise(x=>setTimeout(x,1500*(i+1)))}}throw last};
    const vr=tryVidrock();
-   const delayedVidem=new Promise((resolve,reject)=>{let settled=false;const start=()=>{if(settled)return;settled=true;videmSegments(r,quality).then(resolve,reject)};const t=setTimeout(start,3000);vr.then(()=>{settled=true;clearTimeout(t)},()=>{clearTimeout(t);start()})});
+   const delayedVidem=new Promise((resolve,reject)=>{let settled=false;const start=()=>{if(settled)return;settled=true;videmSegments(r,quality).then(resolve,e=>{console.error('videm fail',r.tmdbId,e&&e.message);reject(e)})};const t=setTimeout(start,3000);vr.then(()=>{settled=true;clearTimeout(t)},()=>{clearTimeout(t);start()})});
    try{return await Promise.any([vr,delayedVidem])}catch(e){throw (e&&e.errors&&e.errors[0])||e}
   }
  async function videmSegments(r,quality){
