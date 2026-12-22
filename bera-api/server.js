@@ -3045,14 +3045,36 @@ async function handler(req,res){
    if(!best)throw new Error('No MovieBox match for "'+meta.title+'"');
    return best;
   }
-  const mbPlay=(subject,se,ep)=>cached(`mbplay:${subject.subjectId}:${se}:${ep}`,300000,()=>mbPlayRaw(subject,se,ep));
+  const mbPlay=(subject,se,ep)=>cached(`mbplay:${subject.subjectId}:${se}:${ep}`,60000,()=>mbPlayRaw(subject,se,ep));
   async function mbPlayRaw(subject,se,ep){
-   const domain=String(await cached('mbdomain',300000,()=>mbReq('/media-player/get-domain'))||'https://netfilm.world').replace(/\/$/,'');
-   const referer=`${domain}/spa/videoPlayPage/movies/${subject.detailPath}?id=${subject.subjectId}&type=/movie/detail&detailSe=${se}&detailEp=${ep}&lang=en`;
-   const data=await mbReq(`/subject/play?subjectId=${enc(subject.subjectId)}&se=${se}&ep=${ep}&detailPath=${enc(subject.detailPath)}`,{headers:{referer}});
-   const streams=(data.streams||[]).filter(s=>s.url&&!s.vipLocked).map(s=>({quality:String(s.resolutions||''),format:s.format||'MP4',url:s.url,size:s.size?+s.size:null,duration:s.duration||null,codec:s.codecName||null})).sort((a,b)=>+a.quality-+b.quality);
-   if(!streams.length)throw new Error('No playable streams on MovieBox for this title/episode');
-   return{streams,referer,hasResource:!!data.hasResource};
+   // Fresh mint, same method proven on Cinemax 2026-12-22: subject/play only
+   // returns streams when Referer is the moviebox.ph videoPlayPage for this
+   // title. h5-api.aoneroom.com + host=moviebox.ph + Bearer returns
+   // hasResource:false / 0 streams, and the netfilm.world referer mints URLs
+   // the CDN rejects. No token/cookie needed on the mint hosts.
+   const attempts=[[se,ep]];if(se||ep)attempts.push([0,0]);
+   for(const [aSe,aEp] of attempts){
+    for(const host of ['https://moviebox.ph','https://movie-box.co']){
+     for(const path of ['/wefeed-h5api-bff/subject/play','/wefeed-h5api-bff/subject/download']){
+      try{
+       const referer=`${host}/spa/videoPlayPage/movies/${subject.detailPath}?id=${subject.subjectId}&detailSe=${aSe}&detailEp=${aEp}&lang=en`;
+       const q=new URLSearchParams({subjectId:subject.subjectId,se:aSe,ep:aEp,detailPath:subject.detailPath,_:Date.now()});
+       const up=await fetch(`${host}${path}?${q}`,{headers:{accept:'application/json','x-client-info':'{"timezone":"Africa/Nairobi"}','x-request-lang':'en',referer},signal:AbortSignal.timeout(12000)});
+       const j=await up.json().catch(()=>({}));
+       const raw=[...(j.data?.streams||[]),...(j.data?.downloads||[])];
+       const seen=new Set();const streams=[];
+       for(const x of raw){
+        if(!x.url||x.vipLocked||seen.has(x.url))continue;seen.add(x.url);
+        const quality=String(x.resolutions||x.resolution||'').match(/\d{3,4}/)?.[0]||'';
+        streams.push({quality,format:x.format||'MP4',url:x.url,size:x.size?+x.size:null,duration:x.duration||null,codec:x.codecName||null});
+       }
+       streams.sort((a,b)=>+a.quality-+b.quality);
+       if(streams.length)return{streams,referer,hasResource:j.data?.hasResource!==false};
+      }catch(e){}
+     }
+    }
+   }
+   throw new Error('No playable streams on MovieBox for this title/episode');
   }
   function pickStream(streams,quality){
    if(quality){const exact=streams.find(s=>s.quality===String(quality));if(exact)return exact}
@@ -3173,8 +3195,11 @@ async function handler(req,res){
    const ordered=[...new Set([pickStream(r.streams,quality),...[...r.streams].sort((a,b)=>+a.quality-+b.quality)].filter(Boolean))];
    let lastErr=null;
    for(const s of ordered){
-    try{return await proxyBinary(res,s.url,'video/mp4',r.name,{inline,range,timeout:8000,headers:{accept:'*/*'}})}
-    catch(e){lastErr=e;if(res.headersSent)throw e}
+    try{return await proxyBinary(res,s.url,'video/mp4',r.name,{inline,range,timeout:8000,referer:'https://h5.aoneroom.com/',headers:{accept:'*/*'}})}
+    catch(e){lastErr=e;if(res.headersSent)throw e;
+     // CDN twin host sometimes serves when the minted host 429/404s.
+     try{const alt=new URL(s.url);if(/bcdnx?w\./.test(alt.hostname)){alt.hostname=alt.hostname.includes('bcdnxw.')?alt.hostname.replace('bcdnxw.','bcdnw.'):alt.hostname.replace('bcdnw.','bcdnxw.');return await proxyBinary(res,alt.href,'video/mp4',r.name,{inline,range,timeout:8000,referer:'https://h5.aoneroom.com/',headers:{accept:'*/*'}})}}catch(e2){lastErr=e2;if(res.headersSent)throw e2}
+    }
    }
    try{
      const winner=await hlsPromise;
