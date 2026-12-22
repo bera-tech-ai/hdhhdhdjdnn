@@ -2040,7 +2040,12 @@ async function handler(req,res){
    req.url=tu.pathname+tu.search;
    return handler(req,res)}
   if(p.startsWith('/api/keys/')||p.startsWith('/api/payments/')){const r=await keysRoute(req,res,u,p);if(r!==null)return r}
-  if(p==='/api/movies'||p.startsWith('/api/movies/')||p==='/api/sports'||p.startsWith('/api/sports/')){if(!(await movieGate(req,res,u)))return}
+  // One-hop HLS segments: playlist stays key-gated; the segment token is a
+  // 36-hex capability expiring in 30min, so browsers fetch segments direct
+  // from this project instead of via the Cinemax proxy (halves Vercel
+  // Fast Origin Transfer: bytes counted once, not in both projects).
+  const hlsSegCap=(req.method==='GET'||req.method==='HEAD')&&/^\/api\/movies\/hls-seg\/[a-f0-9]{36}\/(\d+|init)\.ts$/.test(p);
+  if(!hlsSegCap&&(p==='/api/movies'||p.startsWith('/api/movies/')||p==='/api/sports'||p.startsWith('/api/sports/'))){if(!(await movieGate(req,res,u)))return}
   if(p==='/api/health')return json(res,200,{status:'ok',blob:!!blob,uptime_seconds:Math.floor(process.uptime())});
   if(p==='/api/music/search'){const q=u.searchParams.get('q')||'';const d=await cached('s:'+q,600000,()=>innertube('search',{query:q}));const items=parseItems(d);return json(res,200,{query:q,count:items.length,topResult:items[0]||null,results:items})}
   if(p==='/api/music/suggestions'){const q=u.searchParams.get('q')||'';const d=await innertube('music/get_search_suggestions',{input:q});const s=[];(function w(o){if(!o||typeof o!=='object')return;if(o.searchSuggestionRenderer)s.push(runs(o.searchSuggestionRenderer.suggestion));for(const v of Object.values(o))w(v)})(d);return json(res,200,{query:q,suggestions:[...new Set(s)]})}
@@ -3276,7 +3281,8 @@ async function handler(req,res){
   }
   // Proper HLS playlist for browser players (hls.js): the concatenated-TS
   // play route has no Content-Length and mpegts.js stalls/errors on it.
-  // Playlist + segments are key-gated like every /api/movies/* route; the
+  // Playlist is key-gated like every /api/movies/* route; segment token
+  // is a 30min capability (see hlsSegCap gate exemption); the
   // segment session (signed upstream URLs + headers) lives in Postgres KV
   // so playlist and segment requests can land on different instances.
   async function serveHlsPlaylist(res,r,quality){
