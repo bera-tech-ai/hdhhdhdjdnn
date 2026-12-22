@@ -3206,17 +3206,17 @@ async function handler(req,res){
   // so playlist and segment requests can land on different instances.
   async function serveHlsPlaylist(res,r,quality){
    const resolved=await (async()=>{
-     if(r.tmdbId)return hlsSegments(r,quality);
+     if(r.tmdbId)return hlsSegments(r,quality).then(x=>({...x,cid:r.tmdbId}));
      if(!r.title)throw new Error('no title for HLS lookup');
      const winKey=r.title+'|'+r.type+'|'+(r.se||0)+'|'+(r.ep||0);global.__hlsWin=global.__hlsWin||{};
      let cands=await tmdbCandidates(r.title,r.type);
      if(global.__hlsWin[winKey])cands=[global.__hlsWin[winKey],...cands.filter(x=>x!==global.__hlsWin[winKey])];
      const winner=await Promise.any(cands.slice(0,4).map(cid=>hlsSegments({...r,tmdbId:cid},quality).then(x=>({cid,x}))));
-     global.__hlsWin[winKey]=winner.cid;return winner.x;
+     global.__hlsWin[winKey]=winner.cid;return {...winner.x,cid:winner.cid};
    })();
    const token=bcrypto.randomBytes(18).toString('hex');
    const durs=resolved.durs&&resolved.durs.length===resolved.segs.length?resolved.durs:resolved.segs.map(()=>10);
-   await blobPutJson('hls/'+token+'.json',{segs:resolved.segs,headers:resolved.headers||{},exp:Date.now()+1800000});
+   await blobPutJson('hls/'+token+'.json',{segs:resolved.segs,headers:resolved.headers||{},exp:Date.now()+1800000,r:{title:r.title,type:r.type,se:r.se,ep:r.ep,tmdbId:resolved.cid||r.tmdbId},quality:quality||null});
    const target=Math.ceil(Math.max(...durs,1));
    let pl='#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:'+target+'\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n';
    resolved.segs.forEach((_,i)=>{pl+='#EXTINF:'+durs[i].toFixed(3)+',\n/api/movies/hls-seg/'+token+'/'+i+'.ts\n'});
@@ -3234,6 +3234,20 @@ async function handler(req,res){
     buf=stripSeg(Buffer.from(await up.arrayBuffer()));
     if(isVideoSeg(buf))break;
     if(attempt<5)await new Promise(x=>setTimeout(x,500+attempt*300));
+   }
+   if(!isVideoSeg(buf)&&sess.r&&sess.r.tmdbId){
+    // Segment URLs may be bound to the IP/instance that fetched the
+    // playlist; re-resolve fresh URLs in this instance and fetch again.
+    try{
+     const fresh=await hlsSegments(sess.r,sess.quality);
+     for(let attempt=0;attempt<6&&fresh.segs[idx];attempt++){
+      const up=await fetch(fresh.segs[idx],{headers:fresh.headers||sess.headers||{'user-agent':UA},signal:AbortSignal.timeout(30000)});
+      if(!up.ok)break;
+      buf=stripSeg(Buffer.from(await up.arrayBuffer()));
+      if(isVideoSeg(buf))break;
+      if(attempt<5)await new Promise(x=>setTimeout(x,500+attempt*300));
+     }
+    }catch(e){console.error('hls-seg re-resolve',e&&e.message)}
    }
    if(!isVideoSeg(buf))return json(res,502,{error:'segment not video'});
    res.writeHead(200,{'content-type':'video/mp2t','content-length':String(buf.length),'cache-control':'private, max-age=600','access-control-allow-origin':'*'});
