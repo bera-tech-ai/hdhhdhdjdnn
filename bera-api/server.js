@@ -2132,10 +2132,10 @@ async function handler(req,res){
   if(npm){const d=await getJson('https://registry.npmjs.org/'+enc(decodeURIComponent(npm[1]))+'/latest');return json(res,200,{name:d.name,version:d.version,description:d.description,license:d.license})}
   if(p==='/api/tools/ip'){const d=await getJson('https://api.ipify.org?format=json');return json(res,200,{ip:d.ip})}
   if(p==='/api/tools/time'){return json(res,200,{nairobi:new Date().toLocaleString('en-GB',{timeZone:'Africa/Nairobi'}),utc:new Date().toISOString(),unix:Date.now()})}
-  if(p==='/api/tools/uuid')return json(res,200,{uuid:crypto.randomUUID()});
-  if(p==='/api/tools/password'){const len=Math.min(64,Math.max(8,+(u.searchParams.get('length')||16)));const chars='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';let pw='';for(let i=0;i<len;i++)pw+=chars[crypto.randomInt(chars.length)];return json(res,200,{password:pw,length:len})}
+  if(p==='/api/tools/uuid')return json(res,200,{uuid:bcrypto.randomUUID()});
+  if(p==='/api/tools/password'){const len=Math.min(64,Math.max(8,+(u.searchParams.get('length')||16)));const chars='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';let pw='';for(let i=0;i<len;i++)pw+=chars[bcrypto.randomInt(chars.length)];return json(res,200,{password:pw,length:len})}
   if(p==='/api/tools/base64'){const text=u.searchParams.get('text')||q,mode=u.searchParams.get('mode')||'encode';return json(res,200,{mode,result:mode==='decode'?Buffer.from(text,'base64').toString():Buffer.from(text).toString('base64')})}
-  if(p==='/api/tools/hash'){const text=u.searchParams.get('text')||q;return json(res,200,{text,sha256:crypto.createHash('sha256').update(text).digest('hex'),md5:crypto.createHash('md5').update(text).digest('hex')})}
+  if(p==='/api/tools/hash'){const text=u.searchParams.get('text')||q;return json(res,200,{text,sha256:bcrypto.createHash('sha256').update(text).digest('hex'),md5:bcrypto.createHash('md5').update(text).digest('hex')})}
   if(p==='/api/news/top'){const ids=await getJson('https://hacker-news.firebaseio.com/v0/topstories.json');const items=await Promise.all(ids.slice(0,10).map(id=>getJson('https://hacker-news.firebaseio.com/v0/item/'+id+'.json').catch(()=>null)));return json(res,200,{results:items.filter(Boolean).map(x=>({title:x.title,url:x.url,score:x.score,by:x.by}))})}
   // ---- Fun / faith ----
   if(p==='/api/fun/quote'){const d=await getJson('https://zenquotes.io/api/random');return json(res,200,{quote:d[0]?.q,author:d[0]?.a})}
@@ -3075,7 +3075,7 @@ async function handler(req,res){
    const apiUrl=r.type==='tv'?`https://vidrock.net/api/tv/${r.tmdbId}/${r.se}/${r.ep}`:`https://vidrock.net/api/movie/${r.tmdbId}`;
    const api=await getJson(apiUrl,{timeout:8000});
    const KEY=Buffer.from('7f3e9c2a8b5d1f4e6a9c3b7d2e5f8a1c4b6d9e2f5a8c1b4d7e9f2a5c8b1d4e7f','hex');
-   const dec=x=>{const e=Buffer.from(x,'base64url');const d=crypto.createDecipheriv('aes-256-gcm',KEY,e.subarray(0,12));d.setAuthTag(e.subarray(e.length-16));return Buffer.concat([d.update(e.subarray(12,e.length-16)),d.final()]).toString('utf8')};
+   const dec=x=>{const e=Buffer.from(x,'base64url');const d=bcrypto.createDecipheriv('aes-256-gcm',KEY,e.subarray(0,12));d.setAuthTag(e.subarray(e.length-16));return Buffer.concat([d.update(e.subarray(12,e.length-16)),d.final()]).toString('utf8')};
    const order=(quality&&+quality<=480)?['Elara','Lyra','Nova','Astra','Atlas']:['Lyra','Elara','Nova','Astra','Atlas'];
    const entries=Object.entries(api).filter(([,v])=>v&&v.url).sort((a,b)=>(order.indexOf(a[0])<0?99:order.indexOf(a[0]))-(order.indexOf(b[0])<0?99:order.indexOf(b[0]))).slice(0,6);
    if(!entries.length)throw new Error('vidrock: no sources');
