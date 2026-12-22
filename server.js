@@ -41,6 +41,7 @@ function serveFile(req,res,file,type,downloadName){
   const h={'content-type':type,'accept-ranges':'bytes','cache-control':'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400','cdn-cache-control':'public, s-maxage=604800, immutable','vercel-cdn-cache-control':'public, s-maxage=604800, immutable'};
   if(downloadName)h['content-disposition']=`attachment; filename="${safeName(downloadName)}"`;
   if(range){const m=/bytes=(\d*)-(\d*)/.exec(range);let a=m&&m[1]?+m[1]:0;let b=m&&m[2]?+m[2]:size-1;
+    if(a===0&&!(m&&m[2])){h['content-length']=size;res.writeHead(200,h);return fs.createReadStream(file).pipe(res);}
     if(a>=size){res.writeHead(416,{'content-range':`bytes */${size}`});return res.end();}
     b=Math.min(b,size-1);h['content-range']=`bytes ${a}-${b}/${size}`;h['content-length']=b-a+1;
     res.writeHead(206,h);return fs.createReadStream(file,{start:a,end:b}).pipe(res);}
@@ -128,7 +129,7 @@ async function directStream(req,res,id){
     try{
       const d=await resolveDirect(id,attempt>0);
       const headers={'user-agent':VIS_UA};
-      if(range)headers.range=range;
+      if(range&&!(start===0&&!m?.[2]))headers.range=range;
       const r=await fetch(d.url,{headers,signal:AbortSignal.timeout(30000)});
       if(!r.ok&&r.status!==206)throw new Error('googlevideo '+r.status);
       const h={'content-type':r.headers.get('content-type')||d.type,'accept-ranges':'bytes','x-bera-source':'direct','x-bera-cache':'direct'};
