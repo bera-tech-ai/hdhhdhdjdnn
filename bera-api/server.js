@@ -3373,7 +3373,7 @@ async function handler(req,res){
   }
 
   return json(res,404,{error:'not found',docs:'/'});
- }catch(e){console.error('handler',p,e&&e.message);if(e&&e.statusCode===413)return json(res,413,{error:'request body too large'});return json(res,502,{error:'upstream or server error — retry'})}
+ }catch(e){console.error('handler',p,e&&e.message);if(e&&e.statusCode===413)return json(res,413,{error:'request body too large'});const detail=/HLS|segment|vidrock|videm|playlist|variant/i.test(e&&e.message||'')?String(e.message).slice(0,300):undefined;return json(res,502,{error:'upstream or server error — retry',...(detail?{detail}:{})})}
 }
 if(require.main===module)http.createServer(handler).listen(process.env.PORT||8096,()=>console.log('Bera API on '+(process.env.PORT||8096)));
 module.exports=handler;module.exports.parseMpesaMessage=parseMpesaMessage;module.exports.receiptHash=receiptHash;
