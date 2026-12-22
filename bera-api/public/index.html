@@ -10,7 +10,7 @@
 <title>Bera API — Movies, Music &amp; AI APIs by Bera Tech</title>
 <link rel="canonical" href="https://beratech.loc.cc"><meta property="og:url" content="https://beratech.loc.cc">
 <meta property="og:title" content="BERA API by Bera Tech"><meta property="og:description" content="Movies API (key required), music, video, lyrics, AI and tools. Test key in Try-it: 100 requests/day."><meta property="og:type" content="website"><meta name="twitter:card" content="summary">
-<meta name="description" content="BERA API — Movies + Sports (one API key covers both), music, video, lyrics, AI, OCR, downloaders and tools. Tap any endpoint to test it live.">
+<meta name="description" content="BERA API — Movies + Sports (one API key covers both), music, video, lyrics, AI, downloaders and tools. Tap any endpoint to test it live.">
 <style>
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;background:#050914;color:#e8ecf4;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -332,7 +332,7 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <div class="card"><h3>Search everything</h3><p>Movies, TV, music, video and web in one call each — type any title in the test panel.</p></div>
 <div class="card"><h3>Home rows</h3><p>Trending, Top 10, charts, shelves, plus Browse by Provider rows for Netflix, Disney Plus, Hulu, HBO Max and 17 more.</p></div>
 <div class="card"><h3>Stream &amp; download</h3><p>Movie/episode and MP3/MP4 play + download with quality selection, Range resume and real filenames.</p></div>
-<div class="card"><h3>AI &amp; tools</h3><p>AI chat/image, OCR, lyrics synced, weather, translate, QR and more — free, no sign-up.</p></div>
+<div class="card"><h3>AI &amp; tools</h3><p>AI chat/image, lyrics synced, weather, translate, QR and more — free, no sign-up.</p></div>
 </div>
 <h2 class="sec" id="tryit">Try it</h2>
 <p class="secsub">Tap any endpoint to test it live and copy the full URL. Edit the URL in the test panel — type any search title you want. Use ☰ for the navigation panel.</p>
@@ -488,7 +488,7 @@ const CATS=[
 ['GET','Plain Lyrics','/api/lyrics/plain?title=Lucid+Dreams&artist=Juice+WRLD','Plain text only.'],
 ['GET','Lyrics Search','/api/lyrics/search?title=Lucid+Dreams&artist=Juice+WRLD','Find lyric matches.']]},
 {name:'Downloaders',icon:'•',desc:'MP3, TikTok, Instagram, Facebook, Audiomack, Spotify info.',eps:[
-['GET','Stream MP3','/api/stream/mzB1VGEGcSU','Stream audio by video ID.'],
+['GET','Stream MP3','/api/stream/mzB1VGEGcSU','Stream audio by video ID — fast cached play via Bera Songs.'],
 ['GET','Download MP3','/api/download/mzB1VGEGcSU','Saves as Artist - Title.mp3.'],
 ['GET','TikTok Download','/api/download/tiktok?url=https://www.tiktok.com/@tiktok/video/7106594312292453675','No-watermark video + audio links.'],
 ['GET','Instagram Download','/api/download/instagram?url=https://www.instagram.com/reel/EXAMPLE/','Reel/post media links.'],
@@ -499,8 +499,6 @@ const CATS=[
 ['GET','AI Chat','/api/ai/chat?q=Hello','Ask anything with ?q=.'],
 ['GET','AI Models','/api/ai/models','Available AI models.'],
 ['GET','AI Image','/api/ai/image?prompt=bera+tech+logo','Generate an image from a prompt.']]},
-{name:'OCR',icon:'•',desc:'Read text from images.',eps:[
-['POST','OCR Extract','/api/ocr','JSON {"image":"data:image/jpeg;base64,..."} returns text.']]},
 {name:'Search',icon:'•',desc:'Web, images, wiki and instant answers.',eps:[
 ['GET','Web Search','/api/search/web?q=juice+wrld','Web results with snippets.'],
 ['GET','Image Search','/api/search/images?q=juice+wrld','Image URLs.'],

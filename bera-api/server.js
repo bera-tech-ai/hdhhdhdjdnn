@@ -56,16 +56,26 @@ async function fileName(id,title,artist){
  return name||id;
 }
 async function streamAudio(req,res,id,download,title,artist){
- const fname=await fileName(id,title,artist);
- const key=`audio/${id}.mp3`;
- if(blob){try{const m=await blob.head(key,{token:blobToken()});if(m?.url){const r=await fetch(m.url,{headers:req.headers.range?{range:req.headers.range}:{}});res.writeHead(r.status,{'content-type':'audio/mpeg','accept-ranges':'bytes','x-bera-cache':'blob','access-control-allow-origin':'*',...(r.headers.get('content-range')?{'content-range':r.headers.get('content-range')}:{}),...{'content-disposition':`${download?'attachment':'inline'}; filename="${fname}.mp3"; filename*=UTF-8''${enc(fname+'.mp3')}`}});for await(const ch of r.body)res.write(ch);return res.end()}}catch(e){}}
- // TubeAPI converter route (s4 measured fastest/working 2026-12-20), raced
+ // Inline play with no title: skip metadata lookup so first byte is not delayed.
+ const fname=(download||title)?await fileName(id,title,artist):id;
+ const disposition=`${download?'attachment':'inline'}; filename="${fname}.mp3"; filename*=UTF-8''${enc(fname+'.mp3')}`;
+ // Primary: Bera Songs fast cached endpoint (measured 2026-12-22: cached ~1.0s
+ // TTFB vs ~10.7s reconverting; cold also faster on average). It converts once
+ // and caches, so repeat plays/seeks are instant. Range is forwarded for seek.
+ try{
+  const ac=new AbortController();const timer=setTimeout(()=>ac.abort(),55000);let r;
+  try{r=await fetch(`https://bera-songs.vercel.app/api/stream/${enc(id)}`,{headers:{'user-agent':UA,...(req.headers.range?{range:req.headers.range}:{})},signal:ac.signal})}
+  finally{clearTimeout(timer)}
+  if((r.ok||r.status===206)&&(r.headers.get('content-type')||'').includes('audio')){
+   res.writeHead(r.status===206?206:200,{'content-type':'audio/mpeg','accept-ranges':'bytes','x-bera-cache':r.headers.get('x-bera-cache')||'bera-songs','x-bera-source':'bera-songs','access-control-allow-origin':'*','access-control-expose-headers':'content-length,content-range,content-disposition,x-bera-cache,x-bera-source',...(r.headers.get('content-length')?{'content-length':r.headers.get('content-length')}:{}),...(r.headers.get('content-range')?{'content-range':r.headers.get('content-range')}:{}),'content-disposition':disposition});
+   for await(const ch of r.body)res.write(ch);return res.end()}
+ }catch(e){}
+ // Fallback only if Bera Songs is unavailable: race converters directly.
  const urls=[`https://ytm.xcasper.tech/api/s4/${enc(id)}`,`https://ytv.xcasper.tech/api/s4/${enc(id)}`,`https://ytv.xcasper.tech/api/download/${enc(id)}?format=mp3&bitrate=128`];
  const tries=urls.map(u=>fetch(u,{headers:{'user-agent':UA},signal:AbortSignal.timeout(55000)}).then(r=>{if(!r.ok||!(r.headers.get('content-type')||'').includes('audio'))throw new Error('converter '+r.status);return r}));
  let r;try{r=await Promise.any(tries)}catch(e){return json(res,502,{error:'All converters failed, retry'})}
- res.writeHead(200,{'content-type':'audio/mpeg','accept-ranges':'bytes','x-bera-cache':'miss','access-control-allow-origin':'*',...{'content-disposition':`${download?'attachment':'inline'}; filename="${fname}.mp3"; filename*=UTF-8''${enc(fname+'.mp3')}`}});
- const chunks=[];for await(const ch of r.body){chunks.push(ch);res.write(ch)}res.end();
- if(blob){try{await blob.put(key,Buffer.concat(chunks),{access:'public',contentType:'audio/mpeg',addRandomSuffix:false,allowOverwrite:true,token:blobToken()})}catch(e){}}
+ res.writeHead(200,{'content-type':'audio/mpeg','accept-ranges':'bytes','x-bera-cache':'miss','x-bera-source':'converter-fallback','access-control-allow-origin':'*','content-disposition':disposition});
+ for await(const ch of r.body)res.write(ch);res.end();
 }
 
 const bcrypto=require('crypto');
@@ -2090,10 +2100,6 @@ async function handler(req,res){
   if(dl)return streamAudio(req,res,dl[2],dl[1]==='download',u.searchParams.get('title'),u.searchParams.get('artist'));
   if(p==='/api/ai/chat'){const q=u.searchParams.get('q')||u.searchParams.get('prompt')||'';if(!q)return json(res,400,{error:'q required'});
    const r=await fetch('https://text.pollinations.ai/'+enc(q),{signal:AbortSignal.timeout(15000)});const t=await r.text();if(!r.ok)throw new Error('AI HTTP '+r.status);return json(res,200,{prompt:q,response:t.trim()})}
-  if(req.method==='POST'&&p==='/api/ocr'){let b='';for await(const c of req)b+=c;const {image}=JSON.parse(b||'{}');if(!image)return json(res,400,{error:'image data URI required'});
-   const form=new URLSearchParams({apikey:'helloworld',base64Image:image,OCREngine:'2',scale:'true'});
-   const r=await fetch('https://api.ocr.space/parse/image',{method:'POST',body:form,signal:AbortSignal.timeout(40000)});const d=await r.json();
-   const text=d?.ParsedResults?.[0]?.ParsedText||'';if(!text)return json(res,502,{error:d?.ErrorMessage?.[0]||'OCR failed'});return json(res,200,{text})}
 
   const q=u.searchParams.get('q')||u.searchParams.get('query')||'';
   // ---- Music more ----

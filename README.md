@@ -1,5 +1,5 @@
 # Bera Songs — by Bera Tech
-Multi-purpose music/video web: image song-list OCR + Download All, music search/charts/suggestions/lyrics, video search with MP4 quality, Audiomack, TikTok/IG/FB link download, Shazam identify, transcribe, vocal split, synced lyrics. By Bera Tech. Plain Node, zero dependencies, low RAM.
+Multi-purpose music/video web: music search/charts/suggestions/lyrics, video search with MP4 quality, Audiomack, TikTok/IG/FB link download, Shazam identify, transcribe, vocal split, synced lyrics. By Bera Tech. Plain Node, zero dependencies, low RAM.
 
 ## Run locally
     node server.js        # http://localhost:8095  (PORT env to change)

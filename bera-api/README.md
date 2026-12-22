@@ -1,5 +1,5 @@
 # BERA API
-APIs by Bera Tech (Bruce Bera). Music search/charts/home, synced lyrics, MP3 stream/download with cache, video search, AI chat, OCR — open without a key.
+APIs by Bera Tech (Bruce Bera). Music search/charts/home, synced lyrics, MP3 stream/download with cache, video search, AI chat — open without a key.
 
 ## Movie API — key only
 Every `/api/movies/*` request requires a valid, active API key. There is no free/no-key movie access.

@@ -22,7 +22,7 @@ async function proxyJson(res, url, opts, retries=0) {
       return res.end(JSON.stringify({success:false,error:'Service busy, try again in a minute (upstream '+r.status+')'}));
     }
     if((r.status===429||/429/.test(String(data.error||''))) && retries>0){ await new Promise(s=>setTimeout(s,8000)); return proxyJson(res,url,opts,retries-1); }
-    if(r.status===429||/429/.test(String(data.error||''))){ res.writeHead(429,{'content-type':'application/json'}); return res.end(JSON.stringify({success:false,error:'OCR busy right now — wait 1 minute and upload again'})); }
+    if(r.status===429||/429/.test(String(data.error||''))){ res.writeHead(429,{'content-type':'application/json'}); return res.end(JSON.stringify({success:false,error:'Service busy right now — wait 1 minute and try again'})); }
     if(data&&typeof data==='object'){delete data.provider;delete data.creator;delete data.developer;delete data.owner;}
     const body=JSON.stringify(data);
     if(cacheable&&r.status===200)jsonCache.set(url,{t:Date.now(),body});
@@ -197,21 +197,6 @@ async function handler(req,res){
       else if(/facebook\.com|fb\.watch/.test(link))target=`https://fb.xcasper.tech/scrape-best?url=${enc(link)}`;
       if(!target){res.writeHead(400,{'content-type':'application/json'});return res.end(JSON.stringify({success:false,error:'Paste a TikTok, Instagram or Facebook link'}));}
       return proxyJson(res,target);
-    }
-    if(req.method==='POST'&&p==='/api/ocr'){
-      const body=await readBody(req);
-      // Primary OCR, fallback Image Vision OCR (different upstream quota)
-      for(const target of ['https://ais.xcasper.tech/api/ocr/extract','https://ais.xcasper.tech/api/vision/ocr']){
-        try{
-          const r=await fetch(target,{method:'POST',headers:{'content-type':'application/json','user-agent':'BeraSongs/1.0'},body,signal:AbortSignal.timeout(45000)});
-          const data=await r.json().catch(()=>null);
-          const text=data&&(data.text||(data.result&&data.result.text));
-          if(r.ok&&text){res.writeHead(200,{'content-type':'application/json'});return res.end(JSON.stringify({success:true,text}));}
-        }catch(e){}
-        await new Promise(s2=>setTimeout(s2,2000));
-      }
-      res.writeHead(429,{'content-type':'application/json'});
-      return res.end(JSON.stringify({success:false,error:'AI reader busy right now — wait 1 minute and upload again'}));
     }
     if(req.method==='POST'&&['/api/transcribe','/api/vocal'].includes(p)){
       const body=await readBody(req);

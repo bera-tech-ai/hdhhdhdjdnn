@@ -133,7 +133,6 @@ body{background:#000}
   <div class="panel"><div class="logo">BERA <span>SONGS</span></div>
    <button class="navitem on" data-nav="home"><span class="ic">⌂</span>Home</button>
    <button class="navitem" data-nav="search"><span class="ic">⌕</span>Search</button>
-   <button class="navitem" data-nav="image"><span class="ic">▦</span>Image List</button>
    <button class="navitem" data-nav="video"><span class="ic">▶</span>Videos</button>
    <button class="navitem" data-nav="tools"><span class="ic">⚒</span>Tools</button>
   </div>
@@ -144,7 +143,7 @@ body{background:#000}
  <main id="main">
   <div id="topbar"><button class="round" onclick="goBack()">‹</button>
    <div id="searchbox">⌕<input id="topq" placeholder="What do you want to play?" autocomplete="off"></div>
-   <button class="pillbtn" onclick="show('image')">Image List</button></div>
+</div>
   <div id="suggbox" class="hidden"></div>
   <div id="content"></div>
  </main>
@@ -243,7 +242,7 @@ function loading(m){setContent(`<div class="view"><p class="muted"><span class="
 function failView(e){setContent(`<div class="view"><h1>Something went wrong</h1><p class="err">${esc(e.message||e)}</p><button class="greenbtn" onclick="show('home')">Go Home</button></div>`);}
 function show(view,arg){currentView=view;
  document.querySelectorAll('[data-nav]').forEach(b=>b.classList.toggle('on',b.dataset.nav===view));
- ({home:viewHome,search:()=>viewSearch(arg||''),library:viewLibrary,image:viewImage,video:viewVideo,tools:viewTools}[view]||viewHome)();}
+ ({home:viewHome,search:()=>viewSearch(arg||''),library:viewLibrary,video:viewVideo,tools:viewTools}[view]||viewHome)();}
 function goBack(){const prev=historyStack.pop();if(prev)prev();else show('home');}
 function pushHistory(){const v=currentView;historyStack.push(()=>show(v));}
 async function viewHome(){
@@ -255,7 +254,7 @@ async function viewHome(){
  setContent(`<div class="view"><h1>${greet}</h1>
   <div class="chips" style="margin-bottom:16px"><button class="chip" onclick="show('home')">All</button>
   <button class="chip" onclick="homeSection('charts')">Charts</button><button class="chip" onclick="homeSection('new')">New releases</button>
-  <button class="chip" onclick="homeSection('moods')">Moods</button><button class="chip" onclick="show('image')">Image List</button></div>
+  <button class="chip" onclick="homeSection('moods')">Moods</button></div>
   <h2>Jump back in</h2><div class="quick">${quick}</div>${djCardHTML()}<div id="homebody">${'<div class="skel"></div>'.repeat(6)}</div></div>`);
  try{const [home,charts]=await Promise.allSettled([jget('/api/music/home'),jget('/api/music/charts')]);
   let html='';
@@ -492,80 +491,6 @@ function pickSugg(el){$('topq').value=el.textContent;$('suggbox').classList.add(
 $('topq').addEventListener('keydown',e=>{if(e.key==='Enter'){$('suggbox').classList.add('hidden');show('search',$('topq').value.trim());}});
 document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')return;
  if(e.code==='Space'){e.preventDefault();togglePlay();}});
-// Image List (OCR with client-side compression)
-let matched=[];
-function viewImage(){setContent(`<div class="view"><h1>Image List</h1>
- <p class="muted">Upload a screenshot of a song list — AI reads it, matches every song, play or download all.</p>
- <div class="drop" id="drop"><div style="font-size:44px">▦</div><b>Upload a song-list image</b>
- <div class="muted">Tap to choose • JPG/PNG • auto-compressed for fast upload</div>
- <input type="file" id="file" accept="image/*" class="hidden"></div>
- <div id="istatus" class="muted" style="margin-top:14px"></div>
- <progress id="iprog" class="hidden" max="100" value="0"></progress>
- <div class="actions hidden" id="iactions">
-  <button class="bigplay" onclick="playFrom('imagelist',0)">▶</button>
-  <button class="greenbtn" onclick="downloadList('imagelist')">⬇ Download All</button>
-  <button class="ghostbtn" onclick="saveImagePlaylist()">＋ Save as playlist</button></div>
- <div id="iout"></div></div>`);
- $('drop').onclick=()=>$('file').click();
- $('file').onchange=handleImage;}
-function compressImage(file){return new Promise((resolve,reject)=>{
- const img=new Image();const url=URL.createObjectURL(file);
- img.onload=()=>{URL.revokeObjectURL(url);
-  const max=1600;let w=img.naturalWidth,h=img.naturalHeight;
-  if(Math.max(w,h)>max){const k=max/Math.max(w,h);w=Math.round(w*k);h=Math.round(h*k);}
-  const c=document.createElement('canvas');c.width=w;c.height=h;
-  const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(img,0,0,w,h);
-  resolve(c.toDataURL('image/jpeg',0.85));};
- img.onerror=()=>{URL.revokeObjectURL(url);
-  const fr=new FileReader();fr.onload=()=>resolve(fr.result);fr.onerror=reject;fr.readAsDataURL(file);};
- img.src=url;});}
-async function handleImage(e){const f=e.target.files[0];if(!f)return;
- const st=$('istatus');st.innerHTML='<span class="spin">◌</span> Preparing image…';
- $('iout').innerHTML='';$('iactions').classList.add('hidden');
- try{
-  const dataURI=await compressImage(f);
-  st.innerHTML='<span class="spin">◌</span> AI reading image… (can take up to a minute)';
-  const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),150000);
-  let resp;
-  try{resp=await fetch('/api/ocr',{method:'POST',headers:{'content-type':'application/json'},
-    body:JSON.stringify({image:dataURI}),signal:ctrl.signal});}
-  catch(err){clearTimeout(timer);
-   throw new Error(err.name==='AbortError'?'Reading took too long — try again, or crop the image smaller':'Connection lost while uploading — check internet, reopen latest link, retry');}
-  clearTimeout(timer);
-  const raw=await resp.text();let d={};try{d=JSON.parse(raw);}catch(err){}
-  if(!resp.ok||!d.text)throw new Error(d.error||'Could not read that image — try a clearer screenshot');
-  const {artist,songs}=parseList(d.text);
-  if(!songs.length)throw new Error('No numbered songs found in that image');
-  st.innerHTML=`✅ Found <b>${songs.length}</b> songs${artist?' by <b>'+esc(artist)+'</b>':''}. Matching…`;
-  matched=[];$('iprog').classList.remove('hidden');
-  for(let i=0;i<songs.length;i++){
-   $('iprog').value=Math.round((i+1)/songs.length*100);
-   try{const s=await jget('/api/music/search?q='+encodeURIComponent((artist?artist+' ':'')+songs[i]),30000);
-    const hit=songsFrom([s.topResult,...(s.results||[])])[0];
-    if(hit)matched.push(hit);}catch(err){}
-   $('iout').innerHTML=trackList(matched,'imagelist');}
-  st.innerHTML=`✅ Matched <b>${matched.length}/${songs.length}</b> songs.`;
-  if(matched.length)$('iactions').classList.remove('hidden');
- }catch(err){st.innerHTML='<span class="err">⚠️ '+esc(err.message)+'</span>';}}
-function parseList(text){
- const clean=text.replace(/&amp;/g,'&').replace(/&#0?39;/g,"'").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/\r/g,'');
- let artist='';const m=clean.match(/([A-Z][A-Za-z0-9 .&'-]{1,40}?)[ \n]+Songs?\b/);if(m)artist=m[1].trim();
- const lines=clean.split('\n').map(l=>l.trim()).filter(Boolean);
- const songs=[];
- for(let line of lines){
-  if(/^\d{1,3}[.)]?$/.test(line))continue;
-  line=line.replace(/^\d{1,3}[.)]\s*/,'').replace(/\s+\d{1,3}[.)]?$/,'').trim();
-  if(!line||line.length<2||line.length>80)continue;
-  if(artist&&line.toLowerCase()===artist.toLowerCase())continue;
-  if(/^(songs?|ong\d*)$/i.test(line))continue;
-  songs.push(line);}
- if(songs.length<3){ // fallback: numbered inline format
-  const parts=clean.split(/(?:^|\s)(\d{1,3})[.)]\s*/).filter(Boolean);
-  for(let i=0;i<parts.length;i++){if(/^\d+$/.test(parts[i])&&parts[i+1]){
-   const t=parts[i+1].replace(/\s+/g,' ').trim();if(t.length>1&&t.length<80)songs.push(t);i++;}}}
- return {artist,songs:[...new Set(songs)]};}
-function saveImagePlaylist(){if(!matched.length)return;const name=prompt('Playlist name','Image List');if(!name)return;
- playlists.unshift({name,songs:[...matched]});store.set('beraPlaylists',playlists);renderLib();toast('Saved playlist '+name);}
 // Videos
 function viewVideo(){setContent(`<div class="view"><h1>Videos</h1>
  <input class="f" id="vq" placeholder="Search videos…">
@@ -676,7 +601,6 @@ function runCommand(c){c=c.toLowerCase().trim();toast('🎤 '+c);
  else show('search',c);}
 function openCreate(){const s=$('createsheet');s.className='sheet';
  s.innerHTML=`<button onclick="closeCreate();newPlaylist()">☰ New playlist</button>
- <button onclick="closeCreate();show('image')">▦ Image List — upload song list</button>
  <button onclick="closeCreate();show('video')">▶ Videos</button>
  <button onclick="closeCreate();show('tools')">⚒ Tools</button>
  <button onclick="closeCreate();toggleDJ()">🎙️ AI DJ ${djOn()?'off':'on'}</button>
