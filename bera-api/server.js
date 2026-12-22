@@ -3093,8 +3093,11 @@ async function handler(req,res){
      const segs=pl.split('\n').map(x=>x.trim()).filter(x=>x&&!x.startsWith('#')).map(x=>new URL(x,plUrl).href);
      const durs=[...pl.matchAll(/#EXTINF:([0-9.]+)/g)].map(m=>+m[1]);
      if(segs.length<5)throw new Error('empty playlist');
-     const s0=await fetch(segs[0],{headers:hdrs,signal:AbortSignal.timeout(8000)});if(!s0.ok)throw new Error('seg '+s0.status);
-     const firstSeg=Buffer.from(await s0.arrayBuffer());if(!isVideoSeg(firstSeg))throw new Error('seg not video');
+     // Provider CDN intermittently serves a 72-byte placeholder image
+     // instead of the segment (~5 of 6 requests, 2026-12-22); retry probe.
+     let firstSeg=null;
+     for(let a=0;a<6&&!firstSeg;a++){const s0=await fetch(segs[0],{headers:hdrs,signal:AbortSignal.timeout(8000)});if(!s0.ok)throw new Error('seg '+s0.status);const b=Buffer.from(await s0.arrayBuffer());if(isVideoSeg(b))firstSeg=b;else if(a<5)await new Promise(x=>setTimeout(x,700))}
+     if(!firstSeg)throw new Error('seg not video');
      return{segs,durs,embed:'https://vidrock.net/',server:name,headers:hdrs,firstSeg};
    };
    // Race servers: sequential tries let one hanging server eat the whole
@@ -3136,8 +3139,9 @@ async function handler(req,res){
      const segs=pl.split('\n').map(x=>x.trim()).filter(x=>x&&!x.startsWith('#')).map(x=>new URL(x,plUrl).href);
      const durs=[...pl.matchAll(/#EXTINF:([0-9.]+)/g)].map(m=>+m[1]);
      if(segs.length<5)throw new Error('HLS provider: empty playlist');
-     const s0=await fetch(segs[0],{headers:{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(20000)});if(!s0.ok)throw new Error('segment HTTP '+s0.status);
-     const firstSeg=Buffer.from(await s0.arrayBuffer());if(!isVideoSeg(firstSeg))throw new Error('HLS provider: segment not video');
+     let firstSeg=null;
+     for(let a=0;a<4&&!firstSeg;a++){const s0=await fetch(segs[0],{headers:{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(20000)});if(!s0.ok)throw new Error('segment HTTP '+s0.status);const b=Buffer.from(await s0.arrayBuffer());if(isVideoSeg(b))firstSeg=b;else if(a<3)await new Promise(x=>setTimeout(x,700))}
+     if(!firstSeg)throw new Error('HLS provider: segment not video');
      return{segs,durs,embed,server:sv.name,headers:{'user-agent':UA,referer:embed},firstSeg};
     }catch(e){lastErr=e}
    }
@@ -3223,12 +3227,12 @@ async function handler(req,res){
    const sess=await blobGetJson('hls/'+token+'.json').catch(()=>null);
    if(!sess||!sess.segs||Date.now()>sess.exp||!sess.segs[idx])return json(res,404,{error:'HLS session expired - reload the playlist'});
    let buf=null;
-   for(let attempt=0;attempt<3;attempt++){
+   for(let attempt=0;attempt<6;attempt++){
     const up=await fetch(sess.segs[idx],{headers:sess.headers||{'user-agent':UA},signal:AbortSignal.timeout(30000)});
     if(!up.ok)return json(res,502,{error:'segment HTTP '+up.status});
     buf=stripSeg(Buffer.from(await up.arrayBuffer()));
     if(isVideoSeg(buf))break;
-    if(attempt<2)await new Promise(x=>setTimeout(x,600*(attempt+1)));
+    if(attempt<5)await new Promise(x=>setTimeout(x,500+attempt*300));
    }
    if(!isVideoSeg(buf))return json(res,502,{error:'segment not video'});
    res.writeHead(200,{'content-type':'video/mp2t','content-length':String(buf.length),'cache-control':'private, max-age=600','access-control-allow-origin':'*'});
