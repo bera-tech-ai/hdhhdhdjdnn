@@ -3071,7 +3071,7 @@ async function handler(req,res){
    const apiUrl=r.type==='tv'?`https://vidrock.net/api/tv/${r.tmdbId}/${r.se}/${r.ep}`:`https://vidrock.net/api/movie/${r.tmdbId}`;
    const api=await getJson(apiUrl,{timeout:8000});
    const KEY=Buffer.from('7f3e9c2a8b5d1f4e6a9c3b7d2e5f8a1c4b6d9e2f5a8c1b4d7e9f2a5c8b1d4e7f','hex');
-   const dec=x=>{const e=Buffer.from(x,'base64url');const d=crypto.createDecipheriv('aes-256-gcm',KEY,e.subarray(0,12));d.setAuthTag(e.subarray(e.length-16));return Buffer.concat([d.update(e.subarray(12,e.length-16)),d.final()]).toString('utf8')};
+   const dec=x=>{const e=Buffer.from(x,'base64url');const d=bcrypto.createDecipheriv('aes-256-gcm',KEY,e.subarray(0,12));d.setAuthTag(e.subarray(e.length-16));return Buffer.concat([d.update(e.subarray(12,e.length-16)),d.final()]).toString('utf8')};
    const order=(quality&&+quality<=480)?['Elara','Lyra','Nova','Astra','Atlas']:['Lyra','Elara','Nova','Astra','Atlas'];
    const entries=Object.entries(api).filter(([,v])=>v&&v.url).sort((a,b)=>(order.indexOf(a[0])<0?99:order.indexOf(a[0]))-(order.indexOf(b[0])<0?99:order.indexOf(b[0]))).slice(0,6);
    if(!entries.length)throw new Error('vidrock: no sources');
