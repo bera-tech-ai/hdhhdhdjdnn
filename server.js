@@ -38,7 +38,7 @@ const CACHE=process.env.VERCEL?'/tmp/bera-cache':path.join(__dirname,'.cache'); 
 function safeName(n){return String(n||'song').replace(/[^\w \-().]/g,'').trim().slice(0,80)||'song';}
 function serveFile(req,res,file,type,downloadName){
   const size=fs.statSync(file).size; const range=req.headers.range;
-  const h={'content-type':type,'accept-ranges':'bytes','cache-control':'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400'};
+  const h={'content-type':type,'accept-ranges':'bytes','cache-control':'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400','cdn-cache-control':'public, s-maxage=604800, immutable','vercel-cdn-cache-control':'public, s-maxage=604800, immutable'};
   if(downloadName)h['content-disposition']=`attachment; filename="${safeName(downloadName)}"`;
   if(range){const m=/bytes=(\d*)-(\d*)/.exec(range);let a=m&&m[1]?+m[1]:0;let b=m&&m[2]?+m[2]:size-1;
     if(a>=size){res.writeHead(416,{'content-range':`bytes */${size}`});return res.end();}
@@ -49,9 +49,11 @@ function serveFile(req,res,file,type,downloadName){
 const inflight=new Map();
 // Persistent cache: Vercel Blob (connected store bera-songs-cache). Convert once, play instant forever.
 let blob=null; try{ if(process.env.BLOB_READ_WRITE_TOKEN) blob=require('@vercel/blob'); }catch(e){}
+let blobDead=false; // store suspended (quota) 2026-12-22: stop paying head/put latency per play
 const blobKey=id=>'songs/'+id.replace(/[^\w.-]/g,'_')+'.mp3';
-async function blobUrl(id){ if(!blob)return null; try{ const h=await blob.head(blobKey(id)); return h&&h.size>10000?h.url:null; }catch(e){ return null; } }
-async function blobPut(id,buf){ if(!blob||!buf||buf.length<10000)return; try{ await blob.put(blobKey(id),buf,{access:'public',contentType:'audio/mpeg',addRandomSuffix:false,allowOverwrite:true,cacheControlMaxAge:31536000}); }catch(e){} }
+const blobCap=pr=>Promise.race([pr,new Promise((_,rej)=>setTimeout(()=>rej(new Error('blob timeout')),3000))]);
+async function blobUrl(id){ if(!blob||blobDead)return null; try{ const h=await blobCap(blob.head(blobKey(id))); return h&&h.size>10000?h.url:null; }catch(e){ blobDead=true; return null; } }
+async function blobPut(id,buf){ if(!blob||blobDead||!buf||buf.length<10000)return; try{ await blobCap(blob.put(blobKey(id),buf,{access:'public',contentType:'audio/mpeg',addRandomSuffix:false,allowOverwrite:true,cacheControlMaxAge:31536000})); }catch(e){ blobDead=true; } }
 async function serveBlob(req,res,url,type,downloadName){
   const headers={}; if(req.headers.range)headers.range=req.headers.range;
   const r=await fetch(url,{headers});
@@ -67,7 +69,7 @@ async function serveBlob(req,res,url,type,downloadName){
 // Measured 2026-12-20: ytv mp3 TTFB 11.2s vs ytm 17.4s same song; s1/s2/s3 fail, /player LOGIN_REQUIRED.
 async function raceFetch(urls){
   const ctrls=urls.map(()=>new AbortController());
-  const tries=urls.map((url,i)=>fetch(url,{headers:{'user-agent':'BeraSongs/1.0'},signal:AbortSignal.any([ctrls[i].signal,AbortSignal.timeout(180000)])})
+  const tries=urls.map((url,i)=>fetch(url,{headers:{'user-agent':'BeraSongs/1.0'},signal:AbortSignal.any([ctrls[i].signal,AbortSignal.timeout(45000)])})
     .then(r=>{if(!r.ok||!r.body||!/audio|video|octet/.test(r.headers.get('content-type')||''))throw new Error('upstream '+r.status);return {r,i};}));
   try{const {r,i}=await Promise.any(tries);ctrls.forEach((c,j)=>{if(j!==i)c.abort();});return r;}
   catch(e){throw new Error('all converters busy');}
@@ -83,7 +85,13 @@ async function cachedStream(req,res,urls,cacheKey,type,downloadName){
   try{
     const r=await raceFetch(Array.isArray(urls)?urls:[urls]);
     if(!r.ok||!r.body)throw new Error('upstream '+r.status);
-    const h={'content-type':type,'accept-ranges':'bytes','cache-control':'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400'};
+    const rangeStart=(()=>{const m=/bytes=(\d+)-/.exec(req.headers.range||'');return m?+m[1]:0;})();
+    if(rangeStart>0){ // cold seek: finish conversion to /tmp first so Range is honoured (206), not a 200 restart
+      const buf=Buffer.from(await r.arrayBuffer());
+      if(buf.length>10000){try{fs.writeFileSync(file,buf);}catch(e){} blobPut(songId,buf);
+        if(fs.existsSync(file))return serveFile(req,res,file,type,downloadName);}
+      throw new Error('conversion empty');}
+    const h={'content-type':type,'accept-ranges':'bytes','cache-control':'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400','cdn-cache-control':'public, s-maxage=604800, immutable','vercel-cdn-cache-control':'public, s-maxage=604800, immutable'};
     if(downloadName)h['content-disposition']=`attachment; filename="${safeName(downloadName)}"`;
     const cl=r.headers.get('content-length'); if(cl)h['content-length']=cl;
     res.writeHead(200,h);
@@ -91,7 +99,7 @@ async function cachedStream(req,res,urls,cacheKey,type,downloadName){
     const {Readable}=require('stream');const src=Readable.fromWeb(r.body);
     const chunks=[]; src.on('data',c=>chunks.push(c));
     src.pipe(ws);
-    src.on('end',async()=>{ await blobPut(songId,Buffer.concat(chunks)); try{res.end();}catch(e){} });
+    src.on('end',()=>{ try{res.end();}catch(e){} blobPut(songId,Buffer.concat(chunks)); }); // end first: suspended Blob must never hold the stream open
     src.pipe(res,{end:false});
     ws.on('finish',()=>{try{if(fs.statSync(tmp).size>10000)fs.renameSync(tmp,file);else fs.unlinkSync(tmp);}catch(e){}});
     src.on('error',()=>{try{ws.destroy();fs.unlinkSync(tmp);res.end();}catch(e){}});
@@ -118,6 +126,7 @@ async function handler(req,res){
   res.setHeader('access-control-expose-headers','content-length,content-range,content-disposition');
   if(req.method==='OPTIONS'){res.writeHead(204);return res.end();}
   if(p.startsWith('/api/prewarm/')){const id=p.split('/').pop();const key=id+'.mp3';
+    if(inflight.size>0&&!inflight.has(key)){res.writeHead(202,{'content-type':'application/json'});return res.end(JSON.stringify({success:true,prewarming:'busy-skip',id}));}
     const file=path.join(CACHE,key.replace(/[^\w.-]/g,'_'));
     if(await blobUrl(id)){res.writeHead(202,{'content-type':'application/json'});return res.end(JSON.stringify({success:true,cached:'blob',id}));}
     if(!fs.existsSync(file)&&!inflight.has(key)){

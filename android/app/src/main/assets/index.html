@@ -260,7 +260,6 @@ async function viewHome(){
   let html='';
   if(charts.status==='fulfilled')html+=(charts.value.shelves||[]).slice(0,2).map(shelfHTML).join('');
   if(home.status==='fulfilled')html+=(home.value.shelves||[]).map(shelfHTML).join('');
-  try{const ids=[];[...(charts.status==='fulfilled'?charts.value.shelves||[]:[]),...(home.status==='fulfilled'?home.value.shelves||[]:[])].forEach(sh=>(sh.items||[]).forEach(i=>{if(i.id&&ids.length<3&&!ids.includes(i.id))ids.push(i.id);}));ids.forEach(id=>fetch('/api/prewarm/'+id).catch(()=>{}));}catch(e){}
   $('homebody').innerHTML=html||'<p class="muted">Could not load shelves — search still works.</p>';
  }catch(e){$('homebody').innerHTML='<p class="err">'+esc(e.message)+'</p>';}}
 async function homeSection(kind){loading('Loading…');
@@ -279,7 +278,7 @@ async function viewSearch(q){
 async function doSearch(q){const body=$('searchbody')||$('content');
  try{const d=await jget('/api/music/search?q='+encodeURIComponent(q));
   const all=[...(d.topResult?[d.topResult]:[]),...(d.results||[])];
-  const songs=songsFrom(all);songs.slice(0,5).forEach(x=>fetch('/api/prewarm/'+x.id).catch(()=>{}));const artists=all.filter(i=>i.type==='artist'||i.type==='page');
+  const songs=songsFrom(all);const artists=all.filter(i=>i.type==='artist'||i.type==='page');
   const albums=all.filter(i=>i.type==='album');const pls=all.filter(i=>i.type==='playlist');
   let html='';
   if(artists.length)html+=`<h2>Artists</h2><div class="shelf">${artists.map(cardHTML).join('')}</div>`;
@@ -347,7 +346,12 @@ function playCurrent(){const s=queue[qIndex];if(!s)return;
  toast('▶ '+s.title+' — loading…');
  audio.src=`/api/stream/${s.id}`;
  audio.play().catch(()=>{});
- [queue[qIndex+1],queue[qIndex+2]].forEach((nx,i)=>{if(nx)setTimeout(()=>fetch('/api/prewarm/'+nx.id).catch(()=>{}),1500*(i+1));});
+ clearTimeout(window._stallT);window._stallT=setTimeout(()=>{const cur=queue[qIndex];
+  if(cur&&cur.id===s.id&&audio.paused&&audio.readyState<3&&!audio.dataset.retried){
+   audio.dataset.retried='1';toast('Still loading — retrying stream…');
+   audio.src=`/api/stream/${s.id}`;audio.play().catch(()=>{});}},30000);
+ delete audio.dataset.retried;
+ if(queue[qIndex+1])setTimeout(()=>fetch('/api/prewarm/'+queue[qIndex+1].id).catch(()=>{}),4000);
  preloadLyrics(s);
  recent=[s,...recent.filter(x=>x.id!==s.id)].slice(0,30);store.set('beraRecent',recent);
  if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:s.title,artist:s.artist,artwork:s.thumbnail?[{src:s.thumbnail}]:[]});
