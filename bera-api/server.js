@@ -3066,7 +3066,11 @@ async function handler(req,res){
    const name=safeName(meta.title)+(type==='tv'?` S${String(se).padStart(2,'0')}E${String(ep).padStart(2,'0')}`:'')+'.mp4';
    return{meta,subject:mbItem(subject),se,ep,name,type,tmdbId:id,...play};
   }
-  const isVideoSeg=b=>b&&b.length>100&&(b[0]===0x47||b.subarray(4,8).toString()==='ftyp');
+  // Some providers disguise TS segments behind an image header (PNG/WebP
+  // magic, TS sync byte at offset ~64); detect sync within first 256 bytes.
+  const tsOffset=b=>{if(!b||b.length<376)return -1;if(b.subarray(4,8).toString()==='ftyp')return 0;for(let j=0;j<Math.min(256,b.length-188);j++){if(b[j]===0x47&&b[j+188]===0x47)return j}return -1};
+  const isVideoSeg=b=>tsOffset(b)>=0;
+  const stripSeg=b=>{const o=tsOffset(b);return o>0?b.subarray(o):b};
  async function vidrockSegments(r,quality){
    const apiUrl=r.type==='tv'?`https://vidrock.net/api/tv/${r.tmdbId}/${r.se}/${r.ep}`:`https://vidrock.net/api/movie/${r.tmdbId}`;
    const api=await getJson(apiUrl,{timeout:8000});
@@ -3080,8 +3084,9 @@ async function handler(req,res){
      const hdrs={'user-agent':UA,origin:'https://vidrock.net',referer:'https://vidrock.net/'};
      let pl=await (await fetch(plUrl,{headers:hdrs,signal:AbortSignal.timeout(6000)})).text();
      if(pl.includes('#EXT-X-STREAM-INF')){
-      const lines=pl.split('\n');let best=null,bestH=0;
-      for(let i=0;i<lines.length;i++){if(lines[i].startsWith('#EXT-X-STREAM-INF')){const hm=lines[i].match(/RESOLUTION=\d+x(\d+)/);const hh=hm?+hm[1]:0;const uri=(lines[i+1]||'').trim();const cap=quality?+quality:720;if(uri&&hh<=cap&&hh>=bestH){best=uri;bestH=hh}}}
+      const lines=pl.split('\n');let best=null,bestH=0,low=null,lowH=1e9;
+      for(let i=0;i<lines.length;i++){if(lines[i].startsWith('#EXT-X-STREAM-INF')){const hm=lines[i].match(/RESOLUTION=\d+x(\d+)/);const hh=hm?+hm[1]:0;const uri=(lines[i+1]||'').trim();const cap=quality?+quality:720;if(uri&&hh<=cap&&hh>=bestH){best=uri;bestH=hh}if(uri&&hh<lowH){low=uri;lowH=hh}}}
+      best=best||low; // only variant may exceed requested quality (480 for 360) - play it, never fail
       if(!best)throw new Error('no variant');
       pl=await (await fetch(new URL(best,plUrl),{headers:hdrs,signal:AbortSignal.timeout(6000)})).text();
      }
@@ -3097,9 +3102,15 @@ async function handler(req,res){
    return Promise.any(entries.map(tryServer));
   }
  async function hlsSegments(r,quality){
-   const vr=vidrockSegments(r,quality);
-   const delayedVidem=new Promise((resolve,reject)=>{let done=false;vr.then(()=>{done=true},()=>{done=true});setTimeout(()=>{if(!done)videmSegments(r,quality).then(resolve,reject)},5000);vr.catch(()=>videmSegments(r,quality).then(resolve,reject))});
-   try{return await Promise.any([vr,delayedVidem])}catch(e){throw e.errors?.[0]||e}
+   // Provider source lists are transiently empty (Witcher S1E1 2026-12-22:
+   // vidrock returned zero sources, then Nova minutes later), so retry
+   // vidrock; race videm after 3s. Every promise gets a handler - the old
+   // delayedVidem left a floating rejection that crashed the function
+   // (FUNCTION_INVOCATION_FAILED) instead of returning a clean 502.
+   const tryVidrock=async()=>{let last=null;for(let i=0;i<3;i++){try{return await vidrockSegments(r,quality)}catch(e){last=e;if(i<2)await new Promise(x=>setTimeout(x,1500*(i+1)))}}throw last};
+   const vr=tryVidrock();
+   const delayedVidem=new Promise((resolve,reject)=>{let settled=false;const start=()=>{if(settled)return;settled=true;videmSegments(r,quality).then(resolve,reject)};const t=setTimeout(start,3000);vr.then(()=>{settled=true;clearTimeout(t)},()=>{clearTimeout(t);start()})});
+   try{return await Promise.any([vr,delayedVidem])}catch(e){throw (e&&e.errors&&e.errors[0])||e}
   }
  async function videmSegments(r,quality){
    // Direct HLS provider (videm.buzz embed -> api.php play mint), same class of
@@ -3116,8 +3127,9 @@ async function handler(req,res){
      const plUrl=new URL(j.url,'https://videm.buzz/');
      let pl=await (await fetch(plUrl,{headers:{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(10000)})).text();
      if(pl.includes('#EXT-X-STREAM-INF')){ // master: pick <=720 variant
-      const lines=pl.split('\n');let best=null,bestH=0;
-      for(let i=0;i<lines.length;i++){if(lines[i].startsWith('#EXT-X-STREAM-INF')){const hm=lines[i].match(/RESOLUTION=\d+x(\d+)/);const hh=hm?+hm[1]:0;const uri=(lines[i+1]||'').trim();const cap=quality?+quality:720;if(uri&&hh<=cap&&hh>=bestH){best=uri;bestH=hh}}}
+      const lines=pl.split('\n');let best=null,bestH=0,low=null,lowH=1e9;
+      for(let i=0;i<lines.length;i++){if(lines[i].startsWith('#EXT-X-STREAM-INF')){const hm=lines[i].match(/RESOLUTION=\d+x(\d+)/);const hh=hm?+hm[1]:0;const uri=(lines[i+1]||'').trim();const cap=quality?+quality:720;if(uri&&hh<=cap&&hh>=bestH){best=uri;bestH=hh}if(uri&&hh<lowH){low=uri;lowH=hh}}}
+      best=best||low;
       if(!best)throw new Error('HLS provider: no variant');
       pl=await (await fetch(new URL(best,plUrl),{headers:{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(10000)})).text();
      }
@@ -3133,8 +3145,8 @@ async function handler(req,res){
   }
  async function serveHls(res,r,inline,range,quality,resolved){
    const {segs,embed,headers:segHeaders,firstSeg:preSeg,server}=resolved||await hlsSegments(r,quality);
-   const segFetch=i=>fetch(segs[i],{headers:segHeaders||{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(30000)}).then(async x=>{if(!x.ok)throw new Error('segment HTTP '+x.status);return Buffer.from(await x.arrayBuffer())});
-   const firstSeg=preSeg||await segFetch(0);if(!isVideoSeg(firstSeg))throw new Error('segment not video');
+   const segFetch=i=>fetch(segs[i],{headers:segHeaders||{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(30000)}).then(async x=>{if(!x.ok)throw new Error('segment HTTP '+x.status);return stripSeg(Buffer.from(await x.arrayBuffer()))});
+   const firstSeg=stripSeg(preSeg||await segFetch(0));if(!isVideoSeg(firstSeg))throw new Error('segment not video');
    let start=0,end=Infinity;
    const rm=range&&String(range).match(/bytes=(\d+)-(\d*)/);
    if(rm){start=+rm[1];if(rm[2])end=+rm[2]}
@@ -3210,9 +3222,14 @@ async function handler(req,res){
   async function serveHlsSeg(res,token,idx){
    const sess=await blobGetJson('hls/'+token+'.json').catch(()=>null);
    if(!sess||!sess.segs||Date.now()>sess.exp||!sess.segs[idx])return json(res,404,{error:'HLS session expired - reload the playlist'});
-   const up=await fetch(sess.segs[idx],{headers:sess.headers||{'user-agent':UA},signal:AbortSignal.timeout(30000)});
-   if(!up.ok)return json(res,502,{error:'segment HTTP '+up.status});
-   const buf=Buffer.from(await up.arrayBuffer());
+   let buf=null;
+   for(let attempt=0;attempt<3;attempt++){
+    const up=await fetch(sess.segs[idx],{headers:sess.headers||{'user-agent':UA},signal:AbortSignal.timeout(30000)});
+    if(!up.ok)return json(res,502,{error:'segment HTTP '+up.status});
+    buf=stripSeg(Buffer.from(await up.arrayBuffer()));
+    if(isVideoSeg(buf))break;
+    if(attempt<2)await new Promise(x=>setTimeout(x,600*(attempt+1)));
+   }
    if(!isVideoSeg(buf))return json(res,502,{error:'segment not video'});
    res.writeHead(200,{'content-type':'video/mp2t','content-length':String(buf.length),'cache-control':'private, max-age=600','access-control-allow-origin':'*'});
    return res.end(buf);
