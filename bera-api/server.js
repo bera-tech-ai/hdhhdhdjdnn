@@ -3088,7 +3088,7 @@ async function handler(req,res){
    const name=safeName(meta.title)+(type==='tv'?` S${String(se).padStart(2,'0')}E${String(ep).padStart(2,'0')}`:'')+'.mp4';
    return{meta,subject:mbItem(subject),se,ep,name,type,tmdbId:id,...play};
   }
-  const isVideoSeg=b=>b&&b.length>100&&(b[0]===0x47||b.subarray(4,8).toString()==='ftyp'||tsOffset(b)>=0);
+  const isVideoSeg=b=>b&&b.length>100&&(b[0]===0x47||['ftyp','styp','moof','mdat'].includes(b.subarray(4,8).toString())||tsOffset(b)>=0);
   // Some providers prepend a fake image header to TS segments; find the
   // 0x47 sync repeating every 188 bytes and strip the disguise prefix.
   function tsOffset(b){if(!b||b.length<400)return -1;for(let i=0;i<Math.min(2048,b.length-376);i++){if(b[i]===0x47&&b[i+188]===0x47&&b[i+376]===0x47)return i}return -1}
@@ -3140,11 +3140,55 @@ async function handler(req,res){
    // budget (Wednesday S2E2 download timed out at 25s this way).
    return Promise.any(entries.map(tryServer));
   }
+
+ async function vidnestSegments(r,quality){
+  // VidNest Beta (flixhq): verified 2026-12-22 serving real fMP4 segments
+  // from datacenter IPs while vidrock (empty sources) and videm (403) are
+  // dead. API response is AES-GCM encrypted with a public client secret.
+  const SECRET="K3p8vQ2mX9rL5wZ0fN7bG1sH4tJ6dC9_y8S3wM1nQ5pL2";
+  const hdrs={'user-agent':UA,referer:'https://vidnest.fun/',origin:'https://vidnest.fun'};
+  const path=r.type==='tv'?`tv/${r.tmdbId}/${r.se}/${r.ep}`:`movie/${r.tmdbId}`;
+  let lastErr=null;
+  for(let attempt=0;attempt<3;attempt++){
+   try{
+    const api=await fetch(`https://promox.vidnest.fun/flixhq/${path}?_n=`+bcrypto.randomBytes(16).toString('base64url'),{headers:hdrs,signal:AbortSignal.timeout(15000)});
+    if(!api.ok)throw new Error('vidnest api HTTP '+api.status);
+    const j=await api.json();
+    let dec=j;
+    if(j&&j.v===2&&j.d){
+     const key=bcrypto.createHash('sha256').update(`${j.n}|${SECRET}`).digest();
+     const raw=Buffer.from(j.d,'base64url');
+     const d=bcrypto.createDecipheriv('aes-256-gcm',key,raw.subarray(0,12));d.setAuthTag(raw.subarray(raw.length-16));
+     dec=JSON.parse(Buffer.concat([d.update(raw.subarray(12,raw.length-16)),d.final()]).toString('utf8'));
+    }
+    if(!dec||!dec.url)throw new Error('vidnest: no url');
+    let base=dec.url;
+    let pl=await (await fetch(base,{headers:hdrs,signal:AbortSignal.timeout(30000)})).text();
+    if(!pl.includes('#EXTM3U'))throw new Error('vidnest: not playlist');
+    if(pl.includes('#EXT-X-STREAM-INF')){base=pickVariant(pl,base,quality);pl=await (await fetch(base,{headers:hdrs,signal:AbortSignal.timeout(30000)})).text();if(!pl.includes('#EXTM3U'))throw new Error('vidnest: not variant playlist')}
+    if(pl.includes('#EXT-X-KEY'))throw new Error('vidnest: encrypted playlist');
+    const mapUri=(pl.match(/#EXT-X-MAP:URI="([^"]+)"/)||[])[1];
+    const init=mapUri?new URL(mapUri,base).href:null;
+    const segs=pl.split('\n').map(x=>x.trim()).filter(x=>x&&!x.startsWith('#')).map(x=>new URL(x,base).href);
+    const durs=[...pl.matchAll(/#EXTINF:([0-9.]+)/g)].map(m=>+m[1]);
+    if(segs.length<5)throw new Error('vidnest: empty playlist');
+    const probed=await probeSegs(segs,hdrs);
+    if(init){
+     const ir=await fetch(init,{headers:hdrs,signal:AbortSignal.timeout(15000)});
+     if(!ir.ok)throw new Error('vidnest init HTTP '+ir.status);
+     const ib=Buffer.from(await ir.arrayBuffer());
+     if(!isVideoSeg(ib))throw new Error('vidnest init not video');
+    }
+    return{segs,durs,init,embed:'https://vidnest.fun/',server:'vidnest-beta',headers:hdrs,firstSeg:probed[0]};
+   }catch(e){lastErr=e}
+  }
+  throw lastErr||new Error('vidnest unavailable');
+ }
  async function hlsSegments(r,quality){
-   const vr=vidrockSegments(r,quality);
-   let videmP=null;const startVidem=()=>videmP||(videmP=videmSegments(r,quality));
-   const delayedVidem=new Promise((resolve,reject)=>{let done=false;vr.then(()=>{done=true},()=>{if(!done)startVidem().then(resolve,reject)});setTimeout(()=>{if(!done)startVidem().then(resolve,reject)},4000)});
-   try{return await Promise.any([vr,delayedVidem])}catch(e){throw new Error('HLS providers unavailable: '+(e.errors||[e]).map(x=>x&&x.message||x).join(' | '))}
+   const vn=vidnestSegments(r,quality);
+   let fbP=null;const startFb=()=>fbP||(fbP=(async()=>{try{return await vidrockSegments(r,quality)}catch(e){return videmSegments(r,quality)}})());
+   const delayedFb=new Promise((resolve,reject)=>{let done=false;vn.then(()=>{done=true},()=>{if(!done)startFb().then(resolve,reject)});setTimeout(()=>{if(!done)startFb().then(resolve,reject)},20000)});
+   try{return await Promise.any([vn,delayedFb])}catch(e){throw new Error('HLS providers unavailable: '+(e.errors||[e]).map(x=>x&&x.message||x).join(' | '))}
   }
  async function videmSegments(r,quality){
    // Direct HLS provider (videm.buzz embed -> api.php play mint), same class of
@@ -3245,9 +3289,9 @@ async function handler(req,res){
    })();
    const token=bcrypto.randomBytes(18).toString('hex');
    const durs=resolved.durs&&resolved.durs.length===resolved.segs.length?resolved.durs:resolved.segs.map(()=>10);
-   await blobPutJson('hls/'+token+'.json',{segs:resolved.segs,headers:resolved.headers||{},exp:Date.now()+1800000});
+   await blobPutJson('hls/'+token+'.json',{segs:resolved.segs,init:resolved.init||null,headers:resolved.headers||{},exp:Date.now()+1800000});
    const target=Math.ceil(Math.max(...durs,1));
-   let pl='#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:'+target+'\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n';
+   let pl='#EXTM3U\n#EXT-X-VERSION:'+(resolved.init?'6':'3')+'\n#EXT-X-TARGETDURATION:'+target+'\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n'+(resolved.init?'#EXT-X-MAP:URI="/api/movies/hls-seg/'+token+'/init.ts"\n':'');
    resolved.segs.forEach((_,i)=>{pl+='#EXTINF:'+durs[i].toFixed(3)+',\n/api/movies/hls-seg/'+token+'/'+i+'.ts\n'});
    pl+='#EXT-X-ENDLIST\n';
    res.writeHead(200,{'content-type':'application/vnd.apple.mpegurl','cache-control':'private, no-store','access-control-allow-origin':'*','x-bera-source':'hls-playlist','x-bera-server':String(resolved.server||'')});
@@ -3255,18 +3299,18 @@ async function handler(req,res){
   }
   async function serveHlsSeg(res,token,idx){
    const sess=await blobGetJson('hls/'+token+'.json').catch(()=>null);
-   if(!sess||!sess.segs||Date.now()>sess.exp||!sess.segs[idx])return json(res,404,{error:'HLS session expired - reload the playlist'});
+   if(!sess||!sess.segs||Date.now()>sess.exp||(idx<0?!sess.init:!sess.segs[idx]))return json(res,404,{error:'HLS session expired - reload the playlist'});
    let buf=null,lastErr='';
    for(let attempt=0;attempt<3&&!buf;attempt++){
     try{
-     const up=await fetch(sess.segs[idx],{headers:sess.headers||{'user-agent':UA},signal:AbortSignal.timeout(20000)});
+     const up=await fetch(idx<0?sess.init:sess.segs[idx],{headers:sess.headers||{'user-agent':UA},signal:AbortSignal.timeout(20000)});
      if(!up.ok){lastErr='segment HTTP '+up.status;continue}
      const b=stripSeg(Buffer.from(await up.arrayBuffer()));
      if(isVideoSeg(b))buf=b;else lastErr='segment not video ('+b.length+'B)';
     }catch(e){lastErr=e.message}
    }
    if(!buf)return json(res,502,{error:lastErr||'segment unavailable'});
-   res.writeHead(200,{'content-type':'video/mp2t','content-length':String(buf.length),'cache-control':'private, max-age=600','access-control-allow-origin':'*'});
+   res.writeHead(200,{'content-type':buf[0]===0x47?'video/mp2t':'video/mp4','content-length':String(buf.length),'cache-control':'private, max-age=600','access-control-allow-origin':'*'});
    return res.end(buf);
   }
  async function resolveSubject(id,slug){
@@ -3344,8 +3388,8 @@ async function handler(req,res){
    if(dlm){const r=await resolveMovie(dlm[1],dlm[2],dlm[3],dlm[4],u.searchParams);return await serveMovie(res,r,u.searchParams.get('quality'),false,req.headers.range)}
    const play=sub.match(/^play\/(\d{1,14})$/);
    if(play){const r=await resolveMovie('movie',play[1],null,null,u.searchParams);return await serveMovie(res,r,u.searchParams.get('quality'),true,req.headers.range)}
-   const hlsSeg=sub.match(/^hls-seg\/([a-f0-9]{36})\/(\d+)\.ts$/);
-   if(hlsSeg)return await serveHlsSeg(res,hlsSeg[1],+hlsSeg[2]);
+   const hlsSeg=sub.match(/^hls-seg\/([a-f0-9]{36})\/(\d+|init)\.ts$/);
+   if(hlsSeg)return await serveHlsSeg(res,hlsSeg[1],hlsSeg[2]==='init'?-1:+hlsSeg[2]);
    const hlsSub=sub.match(/^hls\/(\d{15,})$/);
    if(hlsSub){const subj=await resolveSubject(hlsSub[1],u.searchParams.get('detailPath'));
     const isTv=subj.subjectType===2;
