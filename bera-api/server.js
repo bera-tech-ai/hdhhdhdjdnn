@@ -3219,9 +3219,11 @@ async function handler(req,res){
    throw lastErr||new Error('HLS provider unavailable');
   }
  async function serveHls(res,r,inline,range,quality,resolved){
-   const {segs,embed,headers:segHeaders,firstSeg:preSeg,server}=resolved||await hlsSegments(r,quality);
-   const segFetch=i=>fetch(segs[i],{headers:segHeaders||{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(30000)}).then(async x=>{if(!x.ok)throw new Error('segment HTTP '+x.status);return Buffer.from(await x.arrayBuffer())});
-   const firstSeg=preSeg||await segFetch(0);if(!isVideoSeg(firstSeg))throw new Error('segment not video');
+   const {segs,init,embed,headers:segHeaders,firstSeg:preSeg,server}=resolved||await hlsSegments(r,quality);
+   const segFetch=i=>fetch(segs[i],{headers:segHeaders||{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(30000)}).then(async x=>{if(!x.ok)throw new Error('segment HTTP '+x.status);return stripSeg(Buffer.from(await x.arrayBuffer()))});
+   let firstSeg=preSeg||await segFetch(0);if(!isVideoSeg(firstSeg))throw new Error('segment not video');
+   // fMP4 download/play concat needs the EXT-X-MAP init segment first.
+   if(init){const ir=await fetch(init,{headers:segHeaders||{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(15000)});if(ir.ok){const ib=Buffer.from(await ir.arrayBuffer());if(isVideoSeg(ib))firstSeg=Buffer.concat([ib,firstSeg])}}
    let start=0,end=Infinity;
    const rm=range&&String(range).match(/bytes=(\d+)-(\d*)/);
    if(rm){start=+rm[1];if(rm[2])end=+rm[2]}
