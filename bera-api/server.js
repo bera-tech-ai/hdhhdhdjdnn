@@ -3097,7 +3097,8 @@ async function handler(req,res){
      // instead of the segment (~5 of 6 requests, 2026-12-22); retry probe.
      let firstSeg=null;
      for(let a=0;a<6&&!firstSeg;a++){const s0=await fetch(segs[0],{headers:hdrs,signal:AbortSignal.timeout(8000)});if(!s0.ok)throw new Error('seg '+s0.status);const b=Buffer.from(await s0.arrayBuffer());if(isVideoSeg(b))firstSeg=b;else if(a<5)await new Promise(x=>setTimeout(x,700))}
-     if(!firstSeg)throw new Error('seg not video');
+     // Playlist route does not need seg0; player + segment retries handle
+     // placeholder segments. Concatenated route re-fetches and validates.
      return{segs,durs,embed:'https://vidrock.net/',server:name,headers:hdrs,firstSeg};
    };
    // Race servers: sequential tries let one hanging server eat the whole
@@ -3141,7 +3142,7 @@ async function handler(req,res){
      if(segs.length<5)throw new Error('HLS provider: empty playlist');
      let firstSeg=null;
      for(let a=0;a<4&&!firstSeg;a++){const s0=await fetch(segs[0],{headers:{'user-agent':UA,referer:embed},signal:AbortSignal.timeout(20000)});if(!s0.ok)throw new Error('segment HTTP '+s0.status);const b=Buffer.from(await s0.arrayBuffer());if(isVideoSeg(b))firstSeg=b;else if(a<3)await new Promise(x=>setTimeout(x,700))}
-     if(!firstSeg)throw new Error('HLS provider: segment not video');
+     // best-effort probe only, see vidrock note
      return{segs,durs,embed,server:sv.name,headers:{'user-agent':UA,referer:embed},firstSeg};
     }catch(e){lastErr=e}
    }
