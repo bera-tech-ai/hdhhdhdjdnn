@@ -10,7 +10,7 @@
 <title>Bera API — Movies, Music &amp; AI APIs by Bera Tech</title>
 <link rel="canonical" href="https://beratech.loc.cc"><meta property="og:url" content="https://beratech.loc.cc">
 <meta property="og:title" content="BERA API by Bera Tech"><meta property="og:description" content="Movies API (key required), music, video, lyrics, AI and tools. Test key in Try-it: 100 requests/day."><meta property="og:type" content="website"><meta name="twitter:card" content="summary">
-<meta name="description" content="BERA API — Movies + Sports (one API key covers both), music, video, lyrics, AI, downloaders and tools. Tap any endpoint to test it live.">
+<meta name="description" content="BERA API — Movies + Sports + TV (one API key covers both), music, video, lyrics, AI, downloaders and tools. Tap any endpoint to test it live.">
 <style>
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;background:#050914;color:#e8ecf4;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -307,13 +307,13 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <header class="hero"><div class="herogrid"><div>
 <span class="eyebrow"><span class="dot"></span><span id="liveBadge">Checking status</span></span>
 <h1>One API for movies, sports, music and <em>AI tools.</em></h1>
-<p class="strap">Search, stream and download movies and TV, plus live sports scores, fixtures and streams — one paid key covers Movies + Sports unlimited. Music, lyrics, downloaders, AI and tools are free for now, no key needed.</p>
+<p class="strap">Search, stream and download movies and TV, plus live sports scores, fixtures and streams — one paid key covers Movies + Sports + TV unlimited. Music, lyrics, downloaders, AI and tools are free for now, no key needed.</p>
 <div class="ctarow"><a class="cta-primary" data-getkey href="/register?next=%2Fpricing">Get API key — from KES 200/month</a><a class="cta-ghost" data-auth="out" href="/register?next=%2Fpricing">Create account</a><a class="cta-ghost" data-auth="out" href="/login?next=%2Fpricing">Log in</a><a class="cta-ghost" data-auth="in" href="/account">My account</a><button class="cta-ghost" data-auth="in" data-logout>Log out</button></div>
 <p class="ctanote">Unlimited requests · Starter KES 200/month · Yearly KES 1,000/year · Pay with M-Pesa</p>
-<p class="ctanote">Test key: Movies + Sports 100 requests/day · No card required · Refund guarantee</p>
+<p class="ctanote">Test key: Movies + Sports + TV 100 requests/day · No card required · Refund guarantee</p>
 <div class="badges">
 <span class="badge" id="epCount">endpoints</span>
-<span class="badge">One key: Movies + Sports</span><span class="badge">Music/lyrics/downloaders/AI/tools free</span>
+<span class="badge">One key: Movies + Sports + TV</span><span class="badge">Music/lyrics/downloaders/AI/tools free</span>
 
 </div>
 </div>
@@ -337,8 +337,8 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <h2 class="sec" id="tryit">Try it</h2>
 <p class="secsub">Tap any endpoint to test it live and copy the full URL. Edit the URL in the test panel — type any search title you want. Use ☰ for the navigation panel.</p>
 <div class="keybox" id="keybox">
-<h3>Movies + Sports API key — test key active</h3>
-<p>One paid key covers <b>Movies + Sports unlimited</b>. Test key covers <b>Movies + Sports · 100 requests/day per IP</b>. Music, lyrics, downloaders, AI and tools are <b>free for now — no key needed</b>. Every <b>/api/movies/*</b> and <b>/api/sports/*</b> endpoint needs a valid key — direct calls without a key return 401. On this test screen, Try-it runs the <b>real endpoints</b> with the site test key by default. Paste your own <b>BERA-XXXXXX</b> Starter/Yearly key to override with <b>unlimited</b> Movies + Sports requests; it is saved only in this browser (localStorage) and sent automatically as <code>x-api-key</code>. <a href="/pricing">Get a key — Starter KES 200/month or Unlimited KES 1,000/year</a>.</p>
+<h3>Movies + Sports + TV API key — test key active</h3>
+<p>One paid key covers <b>Movies + Sports + TV unlimited</b>. Test key covers <b>Movies + Sports + TV · 100 requests/day per IP</b>. Music, lyrics, downloaders, AI and tools are <b>free for now — no key needed</b>. Every <b>/api/movies/*</b>, <b>/api/sports/*</b> and <b>/api/tv/*</b> endpoint needs a valid key — direct calls without a key return 401. On this test screen, Try-it runs the <b>real endpoints</b> with the site test key by default. Paste your own <b>BERA-XXXXXX</b> Starter/Yearly key to override with <b>unlimited</b> Movies + Sports + TV requests; it is saved only in this browser (localStorage) and sent automatically as <code>x-api-key</code>. <a href="/pricing">Get a key — Starter KES 200/month or Unlimited KES 1,000/year</a>.</p>
 <div class="keyrow">
 <input id="apiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="BERA-XXXXXX" aria-label="Movie API key">
 <button class="btn" id="apiKeySave" type="button">Save key</button>
@@ -351,7 +351,7 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <div id="main"></div>
 <div id="empty" style="display:none;color:#8b98bb;text-align:center;padding:50px">No endpoints match your search.</div>
 <h2 class="sec">Example</h2>
-<div class="example"><code># Movies + Sports endpoints need your key header (one key covers both):
+<div class="example"><code># Movies + Sports + TV endpoints need your key header (one key covers both):
 curl -H "x-api-key: BERA-XXXXXX" <span class="origin"></span>/api/movies/search?q=Wednesday
 GET <span class="origin"></span>/api/movies/search?q=Wednesday
 GET <span class="origin"></span>/api/movies/discover?type=movie&amp;provider=8&amp;page=1
@@ -364,7 +364,7 @@ GET <span class="origin"></span>/api/lyrics?title=Lucid+Dreams&amp;artist=Juice+
 GET <span class="origin"></span>/api/ai/chat?q=Hello</code></div>
 <footer id="footer">
 <a class="wordmark" href="/"><span class="mark">B<i>▶</i></span>Bera API</a>
-<p>Movies, sports, music and more. One key covers Movies + Sports.</p>
+<p>Movies, sports, music and more. One key covers Movies + Sports + TV.</p>
 <div class="cols">
 <div><h4>LEGAL</h4><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/terms">Disclaimer</a></div>
 <div><h4>CONNECT</h4><a href="https://github.com/bera-tech-ai" target="_blank" rel="noopener">GitHub</a><a href="/movies">Movies</a></div>
@@ -408,7 +408,7 @@ const CATS=[
 ['GET','Deezer Search','/api/deezer/search?q=juice+wrld','Deezer catalogue with 30s previews.'],
 ['GET','Deezer Chart','/api/deezer/chart','Deezer top tracks.'],
 ['GET','iTunes Search','/api/itunes/search?q=juice+wrld','Apple catalogue with previews.']]},
-{name:'Movies',icon:'▶',desc:'API key required — same key covers Sports too. Paid: Movies + Sports unlimited. Test key: 100/day. Movies/TV search, stream and download with quality + Range.',eps:[
+{name:'Movies',icon:'▶',desc:'API key required — same key covers Sports too. Paid: Movies + Sports + TV unlimited. Test key: 100/day. Movies/TV search, stream and download with quality + Range.',eps:[
 ['GET','Movie Search','/api/movies/search?q=Tom+and+Jerry','Search movies and TV. Type any title in Playground.'],
 ['GET','Search Suggest','/api/movies/suggest?q=tom','Title suggestions.'],
 ['GET','Movie Home','/api/movies/home','Home rows.'],
@@ -442,7 +442,7 @@ const CATS=[
 ['GET','Drama','/api/movies/drama','Short dramas.'],
 ['GET','K-Drama','/api/movies/kdrama','Korean dramas.'],
 ['GET','Nollywood','/api/movies/nollywood','Nollywood tab.']]},
-{name:'Sports',icon:'⚽',desc:'API key required — same key as Movies. Paid key: Movies + Sports unlimited. Test key: Movies + Sports 100 requests/day. Live scores, fixtures, standings, teams, match events/lineups/stats, news, highlights, replays, sports channels and match streams.',eps:[
+{name:'Sports',icon:'⚽',desc:'API key required — same key as Movies. Paid key: Movies + Sports + TV unlimited. Test key: Movies + Sports + TV 100 requests/day. Live scores, fixtures, standings, teams, match events/lineups/stats, news, highlights, replays, sports channels and match streams.',eps:[
 ['GET','Sports API Index','/api/sports','All sports endpoints and leagues.'],
 ['GET','Live Scores','/api/sports/live','Football matches live right now.'],
 ['GET','Fixtures','/api/sports/fixtures?league=eng.1','Fixtures by league and date.'],
@@ -476,6 +476,17 @@ const CATS=[
 ['GET','Replays','/api/sports/replays?league=eng.1','Full match replays (embed playback).'],
 ['GET','NBA Fixtures','/api/sports/basketball/nba/fixtures','Basketball fixtures.'],
 ['GET','NBA Live','/api/sports/basketball/nba/live','Basketball live scores.']]},
+{name:'TV',icon:'📺',desc:'API key required — same key as Movies + Sports + TV. 10,000+ live TV channels, 180+ countries, news/sports/movies/kids/music categories, Kenya featured. Direct HLS stream URLs.',eps:[
+['GET','TV API Index','/api/tv','Channel, country and category counts.'],
+['GET','TV Countries','/api/tv/countries','All countries with channel counts.'],
+['GET','Kenya Channels','/api/tv/countries/KE/channels','Kenyan channels — K24, Inooro, Kameme, Akili Kids and more.'],
+['GET','TV Categories','/api/tv/categories','News, sports, movies, kids, music and more.'],
+['GET','News Channels','/api/tv/categories/news/channels','News channels worldwide.'],
+['GET','All Channels','/api/tv/channels?limit=50','Filter by country, category, language. Paginated.'],
+['GET','Channel Search','/api/tv/channels/search?q=k24','Search channels by name.'],
+['GET','Channel Detail','/api/tv/channels/K24.ke','One channel with logo and streams.'],
+['GET','Channel Stream','/api/tv/channels/K24.ke/stream','Verified direct HLS stream URL.'],
+['GET','Featured TV','/api/tv/featured','Kenya featured plus world news picks.']]},
 {name:'Video',icon:'•',desc:'Video search, info and MP4 downloads in qualities.',eps:[
 ['GET','Video Search','/api/video/search?q=juice+wrld','Search videos.'],
 ['GET','Video Trending','/api/video/trending','Trending videos.'],

@@ -573,7 +573,7 @@ async function keysRoute(req,res,u,p){
 async function movieGate(req,res,u){
  const k=req.headers['x-api-key']||u.searchParams.get('api_key')||String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
  res.setHeader('x-bera-pricing','https://beratech.loc.cc/pricing');
- if(!k){const tl=await loadTestLimit();json(res,401,{error:'API key required. Every /api/movies/* and /api/sports/* request needs a valid key (one paid key covers Movies + Sports unlimited; test key '+tl+'/day): Starter KES 200/month unlimited requests, Unlimited KES 1000/year unlimited requests. Get a key at https://beratech.loc.cc/pricing',pricing:'https://beratech.loc.cc/pricing',keyFormat:'BERA-XXXXXX',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX)'});return false}
+ if(!k){const tl=await loadTestLimit();json(res,401,{error:'API key required. Every /api/movies/*, /api/sports/* and /api/tv/* request needs a valid key (one paid key covers Movies + Sports + TV unlimited; test key '+tl+'/day): Starter KES 200/month unlimited requests, Unlimited KES 1000/year unlimited requests. Get a key at https://beratech.loc.cc/pricing',pricing:'https://beratech.loc.cc/pricing',keyFormat:'BERA-XXXXXX',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX)'});return false}
  if(invalidKeyLimited(req)){json(res,429,{error:'Too many invalid API key attempts — wait 10 minutes',pricing:'https://beratech.loc.cc/pricing'});return false}
  const blk=await blockCheck(req,{key:k});
  if(blk){json(res,403,{error:'Access blocked ('+blk.type+') — contact support if this is a mistake',pricing:'https://beratech.loc.cc/pricing'});return false}
@@ -747,7 +747,7 @@ async function regionCheck(req,{key,userId,globalOnly}={}){
  if(userId){const d=regionDenied(r.users[userId],country);if(d)return{scope:'user',...d}}
  return null}
 function region403(res,d){return json(res,403,{error:'Access not available in your region ('+d.country+') — contact support if this is a mistake',regionRestricted:true,country:d.country,scope:d.scope,pricing:'https://beratech.loc.cc/pricing'})}
-function categoryOf(p){if(p.startsWith('/api/movies/'))return 'movies';if(p.startsWith('/api/sports/'))return 'sports';if(p.startsWith('/api/music/'))return 'music';if(p.startsWith('/api/keys/'))return 'keys';if(p.startsWith('/api/admin/'))return 'admin';const m=p.match(/^\/api\/([^/]+)/);return m?m[1]:'web'}
+function categoryOf(p){if(p.startsWith('/api/movies/'))return 'movies';if(p.startsWith('/api/sports/'))return 'sports';if(p.startsWith('/api/tv'))return 'tv';if(p.startsWith('/api/music/'))return 'music';if(p.startsWith('/api/keys/'))return 'keys';if(p.startsWith('/api/admin/'))return 'admin';const m=p.match(/^\/api\/([^/]+)/);return m?m[1]:'web'}
 async function loadStats(){
  const d=today();
  if(statsCache&&statsCache.date===d)return statsCache;
@@ -2013,7 +2013,7 @@ async function handler(req,res){
  secHeaders(res);
  const sensitive=p.startsWith('/api/admin/')||p.startsWith('/api/account/')||p.startsWith('/auth/')||p.startsWith('/api/keys/')||p.startsWith('/api/payments/');
  if(!sensitive){res.setHeader('access-control-allow-origin','*');res.setHeader('access-control-allow-headers','content-type,range,x-api-key,authorization')}
- if(p.startsWith('/api/movies')||p.startsWith('/api/sports')||p.startsWith('/api/tryit')||p.startsWith('/api/keys')||p.startsWith('/api/payments')||p.startsWith('/api/account')||p.startsWith('/api/admin'))res.__auth=true;
+ if(p.startsWith('/api/movies')||p.startsWith('/api/sports')||p.startsWith('/api/tv')||p.startsWith('/api/tryit')||p.startsWith('/api/keys')||p.startsWith('/api/payments')||p.startsWith('/api/account')||p.startsWith('/api/admin'))res.__auth=true;
  // CSRF: cookie-authenticated POSTs must come from our own origin when Origin is sent.
  if(req.method==='POST'&&(p.startsWith('/api/account/')||p.startsWith('/api/admin/')||p==='/api/keys/buy'||p==='/api/keys/cancel')){
   const origin=String(req.headers.origin||'');
@@ -2025,7 +2025,7 @@ async function handler(req,res){
    if(!allowed.has(oh))return json(res,403,{error:'cross-origin request blocked'})}}
  // General abuse cap per IP (movies unlimited plans keep a high ceiling).
  if(p.startsWith('/api/')&&p!=='/api/track'){
-  const limit=(p.startsWith('/api/movies/')||p.startsWith('/api/sports/'))?600:180;
+  const limit=(p.startsWith('/api/movies/')||p.startsWith('/api/sports/')||p.startsWith('/api/tv'))?600:180;
   if(rateHit(ipRate,ipHash(ipOf(req))+':'+(p.startsWith('/api/movies/')?'m':'a'),limit,60000))return json(res,429,{error:'rate limit — slow down and retry in a minute'})}
  logRequest(req,res,p,u);
  if(p.startsWith('/api/')&&!p.startsWith('/api/admin/')&&p!=='/api/status'&&p!=='/api/track'&&!p.startsWith('/api/payments/')){
@@ -2067,7 +2067,7 @@ async function handler(req,res){
    if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'GET only'});
    const target=u.searchParams.get('target')||u.searchParams.get('path')||'';
    let tu;try{tu=new URL(target,'http://x')}catch(e){return json(res,400,{error:'bad path'})}
-   if((!tu.pathname.startsWith('/api/movies/')&&!tu.pathname.startsWith('/api/sports/'))||tu.pathname.includes('..'))return json(res,400,{error:'Try-it proxy only serves /api/movies/* and /api/sports/* paths'});
+   if((!tu.pathname.startsWith('/api/movies/')&&!tu.pathname.startsWith('/api/sports/')&&!tu.pathname.startsWith('/api/tv/')&&tu.pathname!=='/api/tv')||tu.pathname.includes('..'))return json(res,400,{error:'Try-it proxy only serves /api/movies/*, /api/sports/* and /api/tv/* paths'});
    const own=req.headers['x-api-key']||'';
    if(!own&&!process.env.BERA_TEST_KEY)return json(res,503,{error:'Test key not configured on server',pricing:'https://beratech.loc.cc/pricing'});
    req.headers['x-api-key']=own||process.env.BERA_TEST_KEY;
@@ -2080,7 +2080,7 @@ async function handler(req,res){
   // from this project instead of via the Cinemax proxy (halves Vercel
   // Fast Origin Transfer: bytes counted once, not in both projects).
   const hlsSegCap=(req.method==='GET'||req.method==='HEAD')&&/^\/api\/movies\/hls-seg\/[a-f0-9]{36}\/(\d+|init)\.ts$/.test(p);
-  if(!hlsSegCap&&(p==='/api/movies'||p.startsWith('/api/movies/')||p==='/api/sports'||p.startsWith('/api/sports/'))){if(!(await movieGate(req,res,u)))return}
+  if(!hlsSegCap&&(p==='/api/movies'||p.startsWith('/api/movies/')||p==='/api/sports'||p.startsWith('/api/sports/')||p==='/api/tv'||p.startsWith('/api/tv/'))){if(!(await movieGate(req,res,u)))return}
   if(p==='/api/health')return json(res,200,{status:'ok',blob:!!blob,uptime_seconds:Math.floor(process.uptime())});
   if(p==='/api/music/search'){const q=u.searchParams.get('q')||'';const d=await cached('s:'+q,600000,()=>innertube('search',{query:q}));const items=parseItems(d);return json(res,200,{query:q,count:items.length,topResult:items[0]||null,results:items})}
   if(p==='/api/music/suggestions'){const q=u.searchParams.get('q')||'';const d=await innertube('music/get_search_suggestions',{input:q});const s=[];(function w(o){if(!o||typeof o!=='object')return;if(o.searchSuggestionRenderer)s.push(runs(o.searchSuggestionRenderer.suggestion));for(const v of Object.values(o))w(v)})(d);return json(res,200,{query:q,suggestions:[...new Set(s)]})}
@@ -2631,9 +2631,104 @@ async function handler(req,res){
       playback:'embed'}});
    });
   }
+  // ---- Bera TV API: public free-to-air channels (iptv-org database, same
+  // public source tv.garden wrapped). Catalogue cached in memory, refreshed
+  // every 6h. NSFW/closed channels excluded. ----
+  let tvCache=null,tvCacheAt=0,tvLoading=null;const tvProbeCache=new Map();
+  async function tvCatalogue(){
+   if(tvCache&&Date.now()-tvCacheAt<6*3600e3)return tvCache;
+   if(tvLoading)return tvLoading;
+   tvLoading=(async()=>{
+    const get=async n=>{const r=await fetch('https://iptv-org.github.io/api/'+n+'.json',{headers:{'user-agent':UA},signal:AbortSignal.timeout(30000)});if(!r.ok)throw new Error('tv catalogue '+n+' '+r.status);return r.json()};
+    const [channels,streams,countries,categories,feeds,logos]=await Promise.all([get('channels'),get('streams'),get('countries'),get('categories'),get('feeds'),get('logos')]);
+    const streamMap=new Map(),logoMap=new Map(),langMap=new Map(),countryMap=new Map(countries.map(c=>[c.code,c.name])),catMap=new Map(categories.map(c=>[c.id,c.name]));
+    for(const s of streams){if(!s.channel||!s.url)continue;if(!streamMap.has(s.channel))streamMap.set(s.channel,[]);streamMap.get(s.channel).push({url:s.url,quality:s.quality||null,referrer:s.referrer||null,userAgent:s.user_agent||null,labels:s.labels||[]})}
+    for(const l of logos){if(l.channel&&l.in_use&&!logoMap.has(l.channel))logoMap.set(l.channel,l.url)}
+    for(const f of feeds){if(f.channel&&f.is_main&&f.languages&&f.languages.length&&!langMap.has(f.channel))langMap.set(f.channel,f.languages)}
+    const list=[];
+    for(const c of channels){
+     const st=streamMap.get(c.id);if(!st||!st.length||c.is_nsfw||c.closed)continue;
+     const cats=(c.categories&&c.categories.length?c.categories:['general']).filter(x=>x!=='xxx');
+     list.push({id:c.id,name:c.name,altNames:c.alt_names||[],logo:logoMap.get(c.id)||null,country:c.country||null,countryName:countryMap.get(c.country)||c.country||null,categories:cats,categoryNames:cats.map(x=>catMap.get(x)||x),languages:langMap.get(c.id)||[],website:c.website||null,streams:st,stream:st[0].url,detail:'/api/tv/channels/'+encodeURIComponent(c.id),play:'/api/tv/channels/'+encodeURIComponent(c.id)+'/stream'});
+    }
+    list.sort((a,b)=>a.name.localeCompare(b.name));
+    const byCountry=new Map(),byCat=new Map();
+    for(const c of list){byCountry.set(c.country,(byCountry.get(c.country)||0)+1);for(const x of c.categories)byCat.set(x,(byCat.get(x)||0)+1)}
+    tvCache={channels:list,byId:new Map(list.map(c=>[c.id.toLowerCase(),c])),
+     countries:[...byCountry.entries()].filter(([code])=>code).map(([code,count])=>({code,name:countryMap.get(code)||code,count,channels:'/api/tv/countries/'+code+'/channels'})).sort((a,b)=>b.count-a.count),
+     categories:[...byCat.entries()].map(([id,count])=>({id,name:catMap.get(id)||id,count,channels:'/api/tv/categories/'+id+'/channels'})).sort((a,b)=>b.count-a.count),
+     loadedAt:new Date().toISOString()};
+    tvCacheAt=Date.now();return tvCache;
+   })().finally(()=>{tvLoading=null});
+   return tvLoading;
+  }
+  function tvPage(req,u,list){
+   const page=Math.max(1,+(u.searchParams.get('page')||1)),limit=Math.min(200,Math.max(1,+(u.searchParams.get('limit')||50)));
+   const total=list.length,pages=Math.max(1,Math.ceil(total/limit));
+   return{count:total,page,pages,limit,channels:list.slice((page-1)*limit,page*limit)};
+  }
+  async function tvProbe(ch){
+   const hit=tvProbeCache.get(ch.id);if(hit&&Date.now()-hit.at<3600e3)return hit;
+   let out={verified:false,status:null,at:Date.now()};
+   for(const s of ch.streams.slice(0,3)){
+    try{const r=await fetch(s.url,{headers:{'user-agent':s.userAgent||UA,...(s.referrer?{referer:s.referrer}:{})},signal:AbortSignal.timeout(8000),redirect:'follow'});
+     const ct=r.headers.get('content-type')||'';let ok=r.ok;
+     if(ok&&/mpegurl|octet|text/.test(ct)){const t=(await r.text()).slice(0,200);ok=t.includes('#EXTM3U')}
+     else if(r.body){try{await r.body.cancel()}catch(e){}}
+     out={verified:ok,status:r.status,stream:s.url,at:Date.now()};if(ok)break;
+    }catch(e){out={verified:false,status:null,error:String(e&&e.message||e).slice(0,120),at:Date.now()}}
+   }
+   tvProbeCache.set(ch.id,out);return out;
+  }
+  if(p==='/api/tv'||p.startsWith('/api/tv/')){
+   const cat=await tvCatalogue();const sub=p.replace(/^\/api\/tv\/?/,'');
+   const tl=await loadTestLimit();
+   if(!sub)return json(res,200,{source:'bera-tv',name:'Bera TV API',
+    coverage:'Paid key: Movies + Sports + TV unlimited. Test key: '+tl+' requests/day per IP. One key covers all three.',
+    channels:cat.channels.length,countries:cat.countries.length,categories:cat.categories.length,loadedAt:cat.loadedAt,
+    categoryList:cat.categories,topCountries:cat.countries.slice(0,20),
+    endpoints:['GET /api/tv','GET /api/tv/countries','GET /api/tv/countries/:code/channels?page=&limit=','GET /api/tv/categories','GET /api/tv/categories/:cat/channels?page=&limit=','GET /api/tv/channels?country=KE&category=news&language=eng&page=&limit=','GET /api/tv/channels/search?q=citizen','GET /api/tv/channels/:id','GET /api/tv/channels/:id/stream','GET /api/tv/featured'],
+    note:'Public free-to-air broadcaster streams; availability varies by channel/region. Streams are direct HLS URLs — play with hls.js/native player.'});
+   if(sub==='countries')return json(res,200,{source:'bera-tv',count:cat.countries.length,countries:cat.countries});
+   if(sub==='categories')return json(res,200,{source:'bera-tv',count:cat.categories.length,categories:cat.categories});
+   if(sub==='featured'){
+    const want=['K24.ke','InooroTV.ke','KamemeTV.ke','AkiliKids.ke','KassTV.ke','GBSTV.ke','AlJazeera.qa','France24.fr','DW.de','SkyNewsArabia.ae','BBCNews.uk','CNN.us'];
+    const featured=want.map(id=>cat.byId.get(id.toLowerCase())).filter(Boolean);
+    const kenya=cat.channels.filter(c=>c.country==='KE');
+    return json(res,200,{source:'bera-tv',featured,kenyaCount:kenya.length,kenya:kenya.slice(0,50),
+     note:'Citizen TV, KTN and NTV Kenya have no free public HLS stream in the catalogue (Citizen live is members-only on YouTube); K24/Inooro/Kameme/Akili Kids streams are included.'})}
+   let m=sub.match(/^countries\/([A-Za-z]{2})\/channels$/);
+   if(m){const code=m[1].toUpperCase();const list=cat.channels.filter(c=>c.country===code);
+    if(!list.length)return json(res,404,{error:'no channels for country '+code,countries:'/api/tv/countries'});
+    return json(res,200,{source:'bera-tv',country:code,countryName:list[0].countryName,...tvPage(req,u,list)})}
+   m=sub.match(/^categories\/([a-z]+)\/channels$/);
+   if(m){const list=cat.channels.filter(c=>c.categories.includes(m[1]));
+    if(!list.length)return json(res,404,{error:'no channels for category '+m[1],categories:'/api/tv/categories'});
+    return json(res,200,{source:'bera-tv',category:m[1],...tvPage(req,u,list)})}
+   if(sub==='channels'){
+    let list=cat.channels;const country=(u.searchParams.get('country')||'').toUpperCase(),category=(u.searchParams.get('category')||'').toLowerCase(),language=(u.searchParams.get('language')||'').toLowerCase();
+    if(country)list=list.filter(c=>c.country===country);
+    if(category)list=list.filter(c=>c.categories.includes(category));
+    if(language)list=list.filter(c=>c.languages.includes(language));
+    return json(res,200,{source:'bera-tv',filters:{country:country||null,category:category||null,language:language||null},...tvPage(req,u,list)})}
+   if(sub==='channels/search'){
+    const q=(u.searchParams.get('q')||'').toLowerCase().trim();if(!q)return json(res,400,{error:'q required, e.g. /api/tv/channels/search?q=k24'});
+    const list=cat.channels.filter(c=>c.name.toLowerCase().includes(q)||c.altNames.some(a=>a.toLowerCase().includes(q)));
+    return json(res,200,{source:'bera-tv',query:q,...tvPage(req,u,list)})}
+   m=sub.match(/^channels\/(.+)\/stream$/);
+   if(m){const ch=cat.byId.get(decodeURIComponent(m[1]).toLowerCase());
+    if(!ch)return json(res,404,{error:'channel not found',search:'/api/tv/channels/search?q='});
+    const probe=await tvProbe(ch);
+    return json(res,200,{source:'bera-tv',id:ch.id,name:ch.name,logo:ch.logo,country:ch.country,verified:probe.verified,probeStatus:probe.status,stream:probe.stream||ch.stream,streams:ch.streams,note:'Direct HLS URL; some channels geo-restrict or need the referrer/userAgent in streams[].'})}
+   m=sub.match(/^channels\/(.+)$/);
+   if(m){const ch=cat.byId.get(decodeURIComponent(m[1]).toLowerCase());
+    if(!ch)return json(res,404,{error:'channel not found',search:'/api/tv/channels/search?q='});
+    return json(res,200,{source:'bera-tv',channel:ch})}
+   return json(res,404,{error:'unknown TV route',docs:'/api/tv'});
+  }
   if(p==='/api/sports'||p==='/api/sports/'){
    return json(res,200,{source:'bera-sports',name:'Bera Sports API',
-    coverage:'Paid key: Movies + Sports unlimited. Test key: Movies + Sports 100 requests/day per IP. Music, lyrics, downloaders, AI and tools are free for now, no key needed.',
+    coverage:'Paid key: Movies + Sports + TV unlimited. Test key: 100 requests/day per IP. Music, lyrics, downloaders, AI and tools are free for now, no key needed.',
     endpoints:['GET /api/sports/live','GET /api/sports/fixtures?date=YYYY-MM-DD&league=eng.1','GET /api/sports/results?date=YYYY-MM-DD&league=eng.1',
      'GET /api/sports/countries','GET /api/sports/countries/:code/leagues','GET /api/sports/categories?date=&country=ESP','GET /api/sports/leagues?country=ESP','GET /api/sports/fixtures?country=ESP&date=','GET /api/sports/standings?league=eng.1','GET /api/sports/teams?league=eng.1',
      'GET /api/sports/team/:id?league=eng.1','GET /api/sports/team/:id/fixtures?league=eng.1','GET /api/sports/team/:id/roster?league=eng.1',

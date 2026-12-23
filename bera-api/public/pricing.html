@@ -9,8 +9,8 @@
 
 <title>Pricing — Bera API</title>
 <link rel="canonical" href="https://beratech.loc.cc/pricing"><meta property="og:url" content="https://beratech.loc.cc/pricing">
-<meta name="description" content="BERA API pricing: one key covers Movies + Sports unlimited. Starter KES 200/month, Unlimited KES 1,000/year. Music, lyrics, downloaders, AI and tools free for now. Pay with M-Pesa.">
-<meta property="og:title" content="BERA API — Pricing"><meta property="og:description" content="One key covers Movies + Sports unlimited: KES 200/month or KES 1,000/year."><meta property="og:type" content="website">
+<meta name="description" content="BERA API pricing: one key covers Movies + Sports + TV unlimited. Starter KES 200/month, Unlimited KES 1,000/year. Music, lyrics, downloaders, AI and tools free for now. Pay with M-Pesa.">
+<meta property="og:title" content="BERA API — Pricing"><meta property="og:description" content="One key covers Movies + Sports + TV unlimited: KES 200/month or KES 1,000/year."><meta property="og:type" content="website">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#07131d;color:#e8eef4;font-family:system-ui,sans-serif}
 .wrap{max-width:960px;margin:0 auto;padding:28px 18px 60px}
@@ -198,16 +198,16 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <nav class="topnav"><a class="wordmark" href="/"><span class="mark">B<i>▶</i></span>Bera API</a><a class="navlink hide-m" href="/movies">Movies</a><a class="navlink hide-m" href="/#tryit">Docs</a><a class="navlink hide-m" href="/pricing">Pricing</a><a class="navlink hide-m" href="/status">Status</a><span class="sp"></span><a class="navlink" data-auth="out" href="/register?next=%2Fpricing">Create account</a><a class="navlink" data-auth="out" href="/login?next=%2Fpricing">Log in</a><a class="navlink" data-auth="in" href="/account">My account</a><button class="navlink" data-auth="in" data-logout>Log out</button><a class="navlink navcta" data-getkey href="/register?next=%2Fpricing">Get API key</a></nav>
 <div style="text-align:center"><h1>Simple pricing, <em>unlimited requests.</em></h1>
 <p class="sub acctline" id="accountState" aria-live="polite"></p>
-<p class="sub" style="max-width:640px;margin:0 auto 8px">One paid key covers <b>Movies + Sports unlimited</b>. Test key covers Movies + Sports 100 requests/day. Music, lyrics, downloaders, AI and tools are free for now — no key needed. Pay with M-Pesa to our Till, key issued instantly.</p></div>
+<p class="sub" style="max-width:640px;margin:0 auto 8px">One paid key covers <b>Movies + Sports + TV unlimited</b>. Test key covers Movies + Sports + TV 100 requests/day. Music, lyrics, downloaders, AI and tools are free for now — no key needed. Pay with M-Pesa to our Till, key issued instantly.</p></div>
 <div class="grid pricegrid">
-<div class="plan hot"><span class="tag">Most popular</span><h2>Starter</h2><div class="price">KES 200 <small>/ month</small></div><ul><li>Unlimited Movies + Sports requests</li><li>Movie search, stream &amp; download</li><li>Live scores, fixtures, standings, sports streams</li><li>30 days · short key BERA-XXXXXX</li><li>Renew or upgrade anytime</li></ul><button class="planBtn" onclick="pick('starter')">Get Starter — KES 200/month</button></div>
-<div class="plan"><h2 style="margin-top:38px">Unlimited</h2><div class="price">KES 1,000 <small>/ year</small></div><ul><li>Everything in Starter — Movies + Sports unlimited</li><li>365 days, one payment</li><li>Save KES 1,400 vs monthly</li><li>Short key BERA-XXXXXX</li></ul><button class="planBtn" onclick="pick('unlimited')">Get Unlimited — KES 1,000/year</button></div>
+<div class="plan hot"><span class="tag">Most popular</span><h2>Starter</h2><div class="price">KES 200 <small>/ month</small></div><ul><li>Unlimited Movies + Sports + TV requests</li><li>Movie search, stream &amp; download</li><li>Live scores, fixtures, standings, sports streams</li><li>10,000+ live TV channels, 180+ countries</li><li>30 days · short key BERA-XXXXXX</li><li>Renew or upgrade anytime</li></ul><button class="planBtn" onclick="pick('starter')">Get Starter — KES 200/month</button></div>
+<div class="plan"><h2 style="margin-top:38px">Unlimited</h2><div class="price">KES 1,000 <small>/ year</small></div><ul><li>Everything in Starter — Movies + Sports + TV unlimited</li><li>365 days, one payment</li><li>Save KES 1,400 vs monthly</li><li>Short key BERA-XXXXXX</li></ul><button class="planBtn" onclick="pick('unlimited')">Get Unlimited — KES 1,000/year</button></div>
 </div>
 <div class="trust">
 <div class="card"><h3>Refer &amp; earn free requests</h3><p>Share your referral link from your account. Friend registers: <b>+100 free request credits</b>. Friend becomes active: <b>+500 credits</b>. 5 referrals = <b>7 days Starter free</b>, 10 = <b>30 days free</b>. Referred friends get <b>10% off</b> their first payment. No payment needed to earn credits. <a href="/account#referrals">Get your link</a></p></div>
 <div class="card"><h3>Refund guarantee</h3><p>Paid but no key? Full refund or key issued — your choice. Long outages earn extension days or pro-rata refunds. <a href="#refund">Read the guarantee</a></p></div>
 <div class="card"><h3>Pay with M-Pesa</h3><p>STK prompt to your phone. Money goes to our Till, key appears on your account instantly.</p></div>
-<div class="card"><h3>Test free first</h3><p>Movies + Sports run on the test key (100 requests/day) before you pay a shilling. Music, lyrics, downloaders, AI and tools are free for now, no key needed. <a href="/#tryit">Try it</a></p></div>
+<div class="card"><h3>Test free first</h3><p>Movies + Sports + TV run on the test key (100 requests/day) before you pay a shilling. Music, lyrics, downloaders, AI and tools are free for now, no key needed. <a href="/#tryit">Try it</a></p></div>
 </div>
 <div class="buy" id="buy" style="display:none">
 <h2 id="buyTitle">Buy</h2>
@@ -245,7 +245,7 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 </div>
 <div id="msg"></div>
 </div>
-<div class="card" style="margin-top:26px"><h3>What does my key cover?</h3><p>One paid key covers <b>Movies + Sports unlimited</b> — Starter KES 200/month or Unlimited KES 1,000/year. The free test key covers Movies + Sports at 100 requests/day per IP. Music, lyrics, downloaders, AI and tools are free for now and need no key.</p></div>
+<div class="card" style="margin-top:26px"><h3>What does my key cover?</h3><p>One paid key covers <b>Movies + Sports + TV unlimited</b> — Starter KES 200/month or Unlimited KES 1,000/year. The free test key covers Movies + Sports + TV at 100 requests/day per IP. Music, lyrics, downloaders, AI and tools are free for now and need no key.</p></div>
 <div class="buy" id="recover" style="margin-top:26px"><h2>Already paid? Recover your key</h2>
 <p class="sub">Paid by M-Pesa but did not get your API key? Log in, paste the full M-Pesa confirmation message, and we will match its code to your Till payment and put the key on your account. Do not pay again.</p>
 <div id="recoverLoggedOut"><a href="/register?next=%2Fpricing%23recover">Create account</a> or <a href="/login?next=%2Fpricing%23recover">log in</a> first, then paste your M-Pesa message here.</div>
