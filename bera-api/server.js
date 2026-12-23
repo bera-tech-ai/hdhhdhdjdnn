@@ -2343,6 +2343,14 @@ async function handler(req,res){
   // this feed carries every league playing that day, grouped by country.
   const LS_COUNTRY_ALIAS={turkiye:'Turkey','korea republic':'South Korea','usa':'USA','england':'England'};
   const LS_FLAGS={cameroon:'🇨🇲',oman:'🇴🇲',vietnam:'🇻🇳',azerbaijan:'🇦🇿',cyprus:'🇨🇾',malta:'🇲🇹',singapore:'🇸🇬','el salvador':'🇸🇻',poland:'🇵🇱',ukraine:'🇺🇦',hungary:'🇭🇺',bulgaria:'🇧🇬',serbia:'🇷🇸',croatia:'🇭🇷',slovakia:'🇸🇰',slovenia:'🇸🇮',estonia:'🇪🇪',latvia:'🇱🇻',lithuania:'🇱🇹',belarus:'🇧🇾',georgia:'🇬🇪',armenia:'🇦🇲',kazakhstan:'🇰🇿',uzbekistan:'🇺🇿',qatar:'🇶🇦','united arab emirates':'🇦🇪',iran:'🇮🇷',iraq:'🇮🇶',jordan:'🇯🇴',lebanon:'🇱🇧',kuwait:'🇰🇼',bahrain:'🇧🇭',egypt:'🇪🇬',morocco:'🇲🇦',tunisia:'🇹🇳',algeria:'🇩🇿',libya:'🇱🇾',sudan:'🇸🇩',ethiopia:'🇪🇹',tanzania:'🇹🇿',mozambique:'🇲🇿',angola:'🇦🇴',mali:'🇲🇱',senegal:'🇸🇳','ivory coast':'🇨🇮',canada:'🇨🇦',panama:'🇵🇦',nicaragua:'🇳🇮','south korea':'🇰🇷','new zealand':'🇳🇿',philippines:'🇵🇭','hong kong':'🇭🇰',iceland:'🇮🇸',albania:'🇦🇱','north macedonia':'🇲🇰',montenegro:'🇲🇪','bosnia and herzegovina':'🇧🇦',moldova:'🇲🇩',luxembourg:'🇱🇺',andorra:'🇦🇩',gibraltar:'🇬🇮',fiji:'🇫🇯'};
+  // LiveScore Eps is like "12'" / "45+2'" / HT; Esd is Europe/Paris wall time.
+  const lsLive=st=>/^\d+(\+\d+)?'?$/.test(st)||['HT','ET','Pen'].includes(st);
+  function lsDate(esd){const m=String(esd||'').match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/);if(!m)return null;
+   const guess=Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6]);
+   const parts=new Intl.DateTimeFormat('en-US',{timeZone:'Europe/Paris',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date(guess));
+   const v={};for(const x of parts)v[x.type]=+x.value;
+   const offset=Date.UTC(v.year,v.month-1,v.day,v.hour,v.minute,v.second)-guess;
+   return new Date(guess-offset).toISOString()}
   async function livescoreStages(date){
    const ymd=String(date||new Date().toISOString().slice(0,10)).replace(/-/g,'');
    return cached('ls-stages:'+ymd,60000,async()=>{
@@ -2354,13 +2362,13 @@ async function handler(req,res){
      return{countryName:cname,leagueName:s.Snm||'League',slug:'ls-'+s.Sid,
       matches:(s.Events||[]).map(m=>{
        const st=String(m.Eps||'');
-       const live=/^\d+$/.test(st)||st==='HT'||st==='ET'||st==='Pen';
+       const live=lsLive(st);
        const hn=m.T1?.[0]?.Nm||'',an=m.T2?.[0]?.Nm||'';
        return{id:'ls-'+m.Eid,name:`${hn} vs ${an}`,
-        date:m.Esd?String(m.Esd).replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/,'$1-$2-$3T$4:$5:$6Z'):null,
+        date:lsDate(m.Esd),
         league:s.Snm||null,leagueSlug:'ls-'+s.Sid,
-        status:{state:st==='FT'||st==='AET'||st==='AP'?'post':live?'in':'pre',detail:st,shortDetail:st,completed:st==='FT',clock:live?st+"'":null},
-        live,finished:st==='FT'||st==='AET'||st==='AP',minute:live?st+"'":null,
+        status:{state:st==='FT'||st==='AET'||st==='AP'?'post':live?'in':'pre',detail:st,shortDetail:st,completed:st==='FT',clock:live?(st.endsWith("'")?st:st+"'"):null},
+        live,finished:st==='FT'||st==='AET'||st==='AP',minute:live?(st.endsWith("'")?st:st+"'"):null,
         home:{id:m.T1?.[0]?.ID||null,name:hn,score:m.Tr1!=null&&m.Tr1!==''?Number(m.Tr1):null,logo:m.T1?.[0]?.Img?'https://storage.livescore.com/images/team/medium/'+m.T1[0].Img:null},
         away:{id:m.T2?.[0]?.ID||null,name:an,score:m.Tr2!=null&&m.Tr2!==''?Number(m.Tr2):null,logo:m.T2?.[0]?.Img?'https://storage.livescore.com/images/team/medium/'+m.T2[0].Img:null},
         detail:`/api/sports/match/ls-${m.Eid}`,streams:`/api/sports/match/ls-${m.Eid}/streams?home=${encodeURIComponent(hn)}&away=${encodeURIComponent(an)}`};
@@ -2935,13 +2943,13 @@ async function handler(req,res){
     const lsTeam=t=>t?{id:t.ID||null,name:t.Nm||null,abbreviation:t.Abr||null,
      logo:t.Img?'https://storage.livescore.com/images/team/medium/'+t.Img:null}:null;
     const st=String(raw.Eps||'');
-    const live=/^\d+$/.test(st)||st==='HT'||st==='ET'||st==='Pen';
+    const live=lsLive(st);
     const match={id:'ls-'+eid,name:`${raw.T1[0]?.Nm||''} vs ${raw.T2[0]?.Nm||''}`,
-     date:raw.Esd?String(raw.Esd).replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/,'$1-$2-$3T$4:$5:$6Z'):null,
+     date:lsDate(raw.Esd),
      league:raw.Stg?.Snm||null,leagueSlug:'ls-'+(raw.Stg?.Sid||''),
      country:raw.Stg?.Cnm||null,
-     status:{state:st==='FT'||st==='AET'||st==='AP'?'post':live?'in':'pre',detail:st,shortDetail:st,completed:st==='FT',clock:live?st+"'":null},
-     live,finished:st==='FT'||st==='AET'||st==='AP',minute:live?st+"'":null,
+     status:{state:st==='FT'||st==='AET'||st==='AP'?'post':live?'in':'pre',detail:st,shortDetail:st,completed:st==='FT',clock:live?(st.endsWith("'")?st:st+"'"):null},
+     live,finished:st==='FT'||st==='AET'||st==='AP',minute:live?(st.endsWith("'")?st:st+"'"):null,
      home:{...lsTeam(raw.T1[0]),score:raw.Tr1!=null&&raw.Tr1!==''?Number(raw.Tr1):null},
      away:{...lsTeam(raw.T2[0]),score:raw.Tr2!=null&&raw.Tr2!==''?Number(raw.Tr2):null},
      detail:`/api/sports/match/ls-${eid}`,streams:`/api/sports/match/ls-${eid}/streams`};
