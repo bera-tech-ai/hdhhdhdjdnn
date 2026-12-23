@@ -202,7 +202,7 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 }
 </style>
 </head><body><div class="pagewrap">
-<nav class="topnav"><a class="wordmark" href="/"><span class="mark">B<i>▶</i></span>Bera API</a><a class="navlink hide-m" href="/movies">Movies</a><a class="navlink hide-m" href="/#tryit">Docs</a><a class="navlink hide-m" href="/pricing">Pricing</a><a class="navlink hide-m" href="/status">Status</a><span class="sp"></span><a class="navlink navcta" href="/pricing">Get API key</a></nav>
+<nav class="topnav"><a class="wordmark" href="/"><span class="mark">B<i>▶</i></span>Bera API</a><a class="navlink hide-m" href="/movies">Movies</a><a class="navlink hide-m" href="/#tryit">Docs</a><a class="navlink hide-m" href="/pricing">Pricing</a><a class="navlink hide-m" href="/status">Status</a><span class="sp"></span><a class="navlink navcta" id="topCta" href="/pricing">Get API key</a></nav>
 <div id="authView" style="display:none">
 <h1 id="authTitle">Log in</h1>
 <p class="sub" id="authSub"></p>
@@ -236,10 +236,11 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <div id="dashView" style="display:none"><div class="dashgrid">
 <aside class="side" aria-label="Account">
 <div class="whoami"><b id="whoEmail">My account</b><span id="whoSub"></span></div>
-<div class="lbl">Account</div><a href="#overview" data-nav="overview"><span class="ic">⌂</span>Overview</a><a href="#key" data-nav="key"><span class="ic">🔑</span>API key</a><a href="#usage" data-nav="usage"><span class="ic">◔</span>Usage</a><a href="#referrals" data-nav="referrals"><span class="ic">👥</span>Referrals</a><a href="#payments" data-nav="payments"><span class="ic">💳</span>Payments</a><a href="#security" data-nav="security"><span class="ic">🛡</span>Security</a><a href="#settings" data-nav="settings"><span class="ic">⚙</span>Settings</a>
+<div class="lbl">Account</div><a href="#overview" data-nav="overview"><span class="ic">⌂</span>Overview</a><a href="#subscription" data-nav="subscription"><span class="ic">★</span>Premium subscription</a><a href="#key" data-nav="key"><span class="ic">🔑</span>API key</a><a href="#usage" data-nav="usage"><span class="ic">◔</span>Usage</a><a href="#referrals" data-nav="referrals"><span class="ic">👥</span>Referrals</a><a href="#payments" data-nav="payments"><span class="ic">💳</span>Payments</a><a href="#security" data-nav="security"><span class="ic">🛡</span>Security</a><a href="#settings" data-nav="settings"><span class="ic">⚙</span>Settings</a>
 <div class="lbl">API</div>
 <a href="/movies"><span class="ic">🎬</span>Movies API</a>
 <a href="/#cat-Sports"><span class="ic">⚽</span>Sports API</a>
+<a href="/#cat-TV"><span class="ic">📺</span>TV API</a>
 <a href="/pricing"><span class="ic">↗</span>Buy / renew</a>
 <a href="/status"><span class="ic">●</span>Status</a>
 </aside>
@@ -253,8 +254,13 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <div class="kpi"><div class="n" id="kpiCredits">—</div><div class="l">Free credits</div></div>
 </div>
 <div class="card"><h2>Quick actions</h2>
-<div class="row"><a class="pill" href="#key">My API key</a><a class="pill" href="/pricing">Buy / renew</a><a class="pill" href="/movies">Movies API</a><a class="pill" href="/#cat-Sports">Sports API</a><a class="pill" href="#referrals">Refer &amp; earn</a><a class="pill" href="/status">Status</a></div>
+<div class="row"><a class="pill" href="#subscription">Premium subscription</a><a class="pill" href="#key">My API key</a><a class="pill" href="/pricing">Buy / renew</a><a class="pill" href="/movies">Movies API</a><a class="pill" href="/#cat-Sports">Sports API</a><a class="pill" href="/#cat-TV">TV API</a><a class="pill" href="#referrals">Refer &amp; earn</a><a class="pill" href="/status">Status</a></div>
 <p class="sub" style="margin-top:14px">One paid key covers <b>Movies + Sports + TV unlimited</b>. Test key covers Movies + Sports + TV 100 requests/day. Music, lyrics, downloaders, AI and tools are free for now — no key needed.</p></div>
+</section>
+<section class="view" data-view="subscription"><h1>Premium subscription</h1><p class="sub">Your plan, status and what your key covers.</p>
+<div class="card"><h2>Subscription</h2><div id="subBox" class="sub">Loading…</div>
+<div class="row" style="margin-top:14px"><a class="pill" href="/pricing">Renew / upgrade</a><a class="pill" href="#key">My API key</a><a class="pill" href="/docs">Docs &amp; Try-it</a></div>
+<p class="sub" style="margin-top:14px">One Premium key covers <b>Movies + Sports + TV</b> — including all 10,000+ live TV channels. When you are logged in, Try-it on the home and docs pages uses this key automatically; you do not need to paste it.</p></div>
 </section>
 <section class="view" data-view="key"><h1>API key</h1><p class="sub">Your key, recovery and regeneration.</p>
 <div class="card"><h2>Your key</h2><p class="sub">One paid key covers <b>Movies + Sports + TV unlimited</b>. Test key covers Movies + Sports + TV 100 requests/day. Music, lyrics, downloaders, AI and tools are free for now — no key needed.</p><div id="keyBox" class="sub">Loading…</div>
@@ -308,7 +314,7 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <div class="card"><h2>Legal</h2><div class="row"><a class="pill" href="/privacy">Privacy Policy</a><a class="pill" href="/terms">Terms of Service</a></div></div>
 </section>
 </div></div>
-<nav class="bottomnav" aria-label="Account"><a href="#overview" data-nav="overview"><span class="ic">⌂</span>Overview</a><a href="#key" data-nav="key"><span class="ic">🔑</span>API key</a><a href="#usage" data-nav="usage"><span class="ic">◔</span>Usage</a><a href="#referrals" data-nav="referrals"><span class="ic">👥</span>Referrals</a><a href="#payments" data-nav="payments"><span class="ic">💳</span>Payments</a><a href="#security" data-nav="security"><span class="ic">🛡</span>Security</a><a href="#settings" data-nav="settings"><span class="ic">⚙</span>Settings</a></nav>
+<nav class="bottomnav" aria-label="Account"><a href="#overview" data-nav="overview"><span class="ic">⌂</span>Overview</a><a href="#subscription" data-nav="subscription"><span class="ic">★</span>Premium</a><a href="#key" data-nav="key"><span class="ic">🔑</span>API key</a><a href="#usage" data-nav="usage"><span class="ic">◔</span>Usage</a><a href="#referrals" data-nav="referrals"><span class="ic">👥</span>Referrals</a><a href="#payments" data-nav="payments"><span class="ic">💳</span>Payments</a><a href="#security" data-nav="security"><span class="ic">🛡</span>Security</a><a href="#settings" data-nav="settings"><span class="ic">⚙</span>Settings</a></nav>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -363,6 +369,9 @@ async function loadMe(){
  $('kpiCredits').textContent=me.referral?me.referral.credits:'—';
  $('whoEmail').textContent=me.user.email;
  $('whoSub').textContent=(kk?kk.plan+' · '+kk.status:'No key yet');
+ const tc=$('topCta');if(tc){if(kk&&kk.status==='active'){tc.textContent='Premium · '+kk.plan;tc.href='#subscription'}else{tc.textContent='Get Premium key';tc.href='/pricing'}}
+ $('subBox').innerHTML=kk?('Plan <b>'+kk.plan+'</b> · status <b>'+kk.status+'</b><br>Expires <b>'+String(kk.expiresAt).slice(0,10)+'</b> ('+kk.daysLeft+' days left)<br>Requests: <b>'+kk.quotaPerDay+'</b>'+(kk.quotaPerDay==='unlimited'?'':' / day')+' · used today <b>'+kk.usedToday+'</b>'+(kk.bonusCredits?'<br>Bonus credits: <b>'+kk.bonusCredits+'</b>':'')+'<br>Covers: <b>Movies + Sports + TV</b> (one key, all three)<br>Key: <span class="mono">'+kk.masked+'</span>')
+  :'No Premium subscription yet. <a href="/pricing">Get Starter KES 200/month or Unlimited KES 1,000/year</a> — one key covers Movies + Sports + TV. Already bought a key? <a href="#key">Claim it on this account</a>.';
  $('usageBox').innerHTML=kk?('Requests today: <b>'+kk.usedToday+'</b> · limit: <b>'+kk.quotaPerDay+'</b><br>Plan <b>'+kk.plan+'</b> · status <b>'+kk.status+'</b> · expires '+String(kk.expiresAt).slice(0,10)+' ('+kk.daysLeft+' days left)'+(kk.bonusCredits?'<br>Bonus credits: <b>'+kk.bonusCredits+'</b>':'')):'No key yet — <a href="/pricing">buy Starter KES 200/month</a> to start.';
  $('secBox').innerHTML='Email: <b>'+me.user.email+'</b><br>Password: <b>'+(me.user.hasPassword?'set':'not set (Google/GitHub login)')+'</b>'+(me.user.providers&&me.user.providers.length?'<br>Connected: <b>'+me.user.providers.join(', ')+'</b>':'');
  $('settingsBox').innerHTML='Email: <b>'+me.user.email+'</b><br>Phone: <b>'+(me.user.phone||'—')+'</b><br>Joined: '+String(me.user.createdAt).slice(0,10);
@@ -415,7 +424,7 @@ const resetToken=new URLSearchParams(location.search).get('reset');
 if(resetToken){mode='login';$('resetBox').style.display='block'}
 $('resetBtn').onclick=async()=>{try{const d=await api('/api/account/reset-password',{method:'POST',body:JSON.stringify({token:resetToken,next:$('resetPw').value})});
  $('resetMsg').textContent=d.message;history.replaceState(null,'','/login')}catch(e){$('resetMsg').innerHTML='<span class="err">'+e.message+'</span>'}};
-const VIEWS=['overview','key','usage','referrals','payments','security','settings'];
+const VIEWS=['overview','subscription','key','usage','referrals','payments','security','settings'];
 function showView(v){
  if(v==='recover')v='key';
  if(!VIEWS.includes(v))v='overview';

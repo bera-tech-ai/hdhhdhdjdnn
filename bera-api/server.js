@@ -937,6 +937,26 @@ function keyView(rec,st){
   expiresAt:rec.expiresAt,daysLeft:Math.max(0,Math.ceil((Date.parse(rec.expiresAt)-now)/864e5)),
   quotaPerDay:effectiveQuota(rec)||'unlimited',usedToday:st?(st.byKey[rec.key]||st.byKey['BERA-••••'+rec.key.slice(-2)]||0):0,
   ipAllowlist:rec.ipAllowlist||[],ipLimit:rec.ipLimit||null,bonusCredits:rec.bonusCredits||0,createdAt:rec.createdAt}}
+// Premium subscription = the account's best usable key. One key covers
+// Movies + Sports + TV (movieGate is category-agnostic), so Try-it and the
+// header/session state all derive from this single source of truth.
+async function bestAccountKey(user){
+ if(!user)return null;
+ const keys=await userKeys(user),now=Date.now();
+ const usable=keys.filter(k=>k&&!k.revoked&&!k.suspended&&(Date.parse(k.expiresAt)>now||k.bonusCredits>0));
+ usable.sort((a,b)=>((b.plan!=='test')-(a.plan!=='test'))||(Date.parse(b.expiresAt)-Date.parse(a.expiresAt)));
+ return usable[0]||null}
+async function subscriptionSummary(user){
+ const coverage=['Movies','Sports','TV'];
+ if(!user)return{active:false,premium:false,coverage};
+ const rec=await bestAccountKey(user);
+ if(!rec)return{active:false,premium:false,hasKey:!!(user.keyHashes&&user.keyHashes.length),coverage};
+ const now=Date.now();
+ return{active:true,premium:rec.plan!=='test',plan:rec.plan,
+  label:rec.plan==='starter'?'Starter':rec.plan==='unlimited'?'Unlimited':rec.plan==='test'?'Test key':rec.plan,
+  status:Date.parse(rec.expiresAt)>now?'active':'credits',expiresAt:rec.expiresAt,
+  daysLeft:Math.max(0,Math.ceil((Date.parse(rec.expiresAt)-now)/864e5)),
+  quotaPerDay:effectiveQuota(rec)||'unlimited',bonusCredits:rec.bonusCredits||0,coverage}}
 
 // ---- Referral system: free credits/days for sharing, no payment needed ----
 // Rules (Bera approved 2026-12-21): valid referred signup +100 credits;
@@ -1249,7 +1269,7 @@ async function accountRoute(req,res,u,p){
  if(!p.startsWith('/api/account/'))return null;
  if(p==='/api/account/session'){
   const u0=await sessionUser(req);
-  return json(res,200,u0?{loggedIn:true,user:{email:u0.email,initial:String(u0.email||'?').charAt(0).toUpperCase()}}:{loggedIn:false})}
+  return json(res,200,u0?{loggedIn:true,user:{email:u0.email,initial:String(u0.email||'?').charAt(0).toUpperCase()},subscription:await subscriptionSummary(u0)}:{loggedIn:false})}
  if(p==='/api/account/register'&&req.method==='POST'){
   if(rateHit(registerHits,ipHash(ipOf(req)),10,3600000))return json(res,429,{error:'too many registrations — wait an hour'});
   const b=await readBody(req),email=String(b.email||'').trim().toLowerCase(),phone=normPhone(b.phone);
@@ -2060,6 +2080,9 @@ async function handler(req,res){
     if(!rec||rec.revoked||Date.now()>Date.parse(rec.expiresAt))return json(res,401,{error:'key not accepted',status:!rec?'invalid':rec.revoked?'revoked':'expired',pricing:'https://beratech.loc.cc/pricing'});
     const quota=effectiveQuota(rec),used=rec.plan==='test'?peekUsage('test:'+ipHash(ipOf(req))):peekUsage('key:'+rec.key);
     return json(res,200,{mode:'own-key',plan:rec.plan,label:rec.plan==='test'?'Test key':rec.plan,limit:quota||'unlimited',usedToday:used,remainingToday:quota?Math.max(0,quota-used):'unlimited',expiresAt:rec.expiresAt})}
+   const sessUser=await sessionUser(req),acctRec=sessUser?await bestAccountKey(sessUser):null;
+   if(acctRec){const quota=effectiveQuota(acctRec),usedA=peekUsage('key:'+acctRec.key);
+    return json(res,200,{mode:'account-key',plan:acctRec.plan,label:'Your account key ('+acctRec.plan+')',testKeyConfigured:true,limit:quota||'unlimited',usedToday:usedA,remainingToday:quota?Math.max(0,quota-usedA):'unlimited',expiresAt:acctRec.expiresAt,coverage:['Movies','Sports','TV'],note:'Try-it uses the key on your logged-in account for Movies + Sports + TV. No need to paste it.'})}
    let used=peekUsage('test:'+ipHash(ipOf(req)));
    if(!used&&blob){const cur=await blobGetJson('usage/test-'+today()+'-'+ipHash(ipOf(req))+'.json');if(cur)used=cur.used||0}
    const tl=await loadTestLimit();return json(res,200,{mode:'test-key',plan:'test',label:'Test key · '+tl+' requests/day',testKeyConfigured:!!process.env.BERA_TEST_KEY,limit:tl,usedToday:used,remainingToday:Math.max(0,tl-used),note:'Try-it uses the site Test key by default ('+tl+' requests/day per IP). Paste a Starter/Yearly key for unlimited.',pricing:'https://beratech.loc.cc/pricing'})}
@@ -2067,11 +2090,13 @@ async function handler(req,res){
    if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'GET only'});
    const target=u.searchParams.get('target')||u.searchParams.get('path')||'';
    let tu;try{tu=new URL(target,'http://x')}catch(e){return json(res,400,{error:'bad path'})}
-   if((!tu.pathname.startsWith('/api/movies/')&&!tu.pathname.startsWith('/api/sports/')&&!tu.pathname.startsWith('/api/tv/')&&tu.pathname!=='/api/tv')||tu.pathname.includes('..'))return json(res,400,{error:'Try-it proxy only serves /api/movies/*, /api/sports/* and /api/tv/* paths'});
+   if((!tu.pathname.startsWith('/api/movies')&&!tu.pathname.startsWith('/api/sports')&&!tu.pathname.startsWith('/api/tv'))||tu.pathname.includes('..'))return json(res,400,{error:'Try-it proxy only serves /api/movies/*, /api/sports/* and /api/tv/* paths'});
    const own=req.headers['x-api-key']||'';
-   if(!own&&!process.env.BERA_TEST_KEY)return json(res,503,{error:'Test key not configured on server',pricing:'https://beratech.loc.cc/pricing'});
-   req.headers['x-api-key']=own||process.env.BERA_TEST_KEY;
-   res.setHeader('x-bera-tryit',own?'own-key':'test-key');
+   let acctKey='';
+   if(!own){const sessUser=await sessionUser(req),acctRec=sessUser?await bestAccountKey(sessUser):null;if(acctRec)acctKey=acctRec.key}
+   if(!own&&!acctKey&&!process.env.BERA_TEST_KEY)return json(res,503,{error:'Test key not configured on server',pricing:'https://beratech.loc.cc/pricing'});
+   req.headers['x-api-key']=own||acctKey||process.env.BERA_TEST_KEY;
+   res.setHeader('x-bera-tryit',own?'own-key':acctKey?'account-key':'test-key');
    req.url=tu.pathname+tu.search;
    return handler(req,res)}
   if(p.startsWith('/api/keys/')||p.startsWith('/api/payments/')){const r=await keysRoute(req,res,u,p);if(r!==null)return r}

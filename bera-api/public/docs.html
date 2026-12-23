@@ -58,7 +58,7 @@ footer{border-top:1px solid #16223f;padding:26px 34px;color:#7f8db3;font-size:13
 @media(max-width:860px){.layout{grid-template-columns:1fr}aside{display:none}main{padding:22px 16px 70px}h1{font-size:27px}.topnav a:not(.cta){display:none}}
 </style></head><body>
 <div class="topbar"><a class="wordmark" href="/"><span class="mark">B<i>▶</i></span>Bera API</a><span style="color:#8fa2c9">Docs</span>
-<nav class="topnav"><a href="/">Home</a><a href="/movies">Movies</a><a href="/pricing">Pricing</a><a href="/status">Status</a><a href="/account">Account</a><a class="cta" href="/pricing">Get API key</a></nav></div>
+<nav class="topnav"><a href="/">Home</a><a href="/movies">Movies</a><a href="/pricing">Pricing</a><a href="/status">Status</a><a href="/account">Account</a><a class="cta" data-getkey href="/pricing">Get API key</a><a class="cta" data-premium-status href="/account#subscription" style="display:none"></a></nav></div>
 <div class="layout">
 <aside id="side">
 <h4>Guide</h4>
@@ -69,7 +69,7 @@ footer{border-top:1px solid #16223f;padding:26px 34px;color:#7f8db3;font-size:13
 </aside>
 <main>
 <h1>Bera API Documentation</h1>
-<p class="sub">One API for <b>Movies, Sports, Music, Lyrics, Video, Downloaders, AI, Search, Tools, Fun and Faith</b>. Every endpoint below can be tested live on this page — tap an endpoint, edit the URL, press <b>Try it</b>.</p>
+<p class="sub">One API for <b>Movies, Sports, TV, Music, Lyrics, Video, Downloaders, AI, Search, Tools, Fun and Faith</b>. Every endpoint below can be tested live on this page — tap an endpoint, edit the URL, press <b>Try it</b>.</p>
 <div><span class="badge" id="epCount">endpoints</span><span class="badge">One key: Movies + Sports + TV unlimited</span><span class="badge">Music / Lyrics / AI / Tools free</span><span class="badge" id="liveBadge">Checking status…</span></div>
 
 <h2 id="start">Getting started</h2>
@@ -86,7 +86,7 @@ footer{border-top:1px solid #16223f;padding:26px 34px;color:#7f8db3;font-size:13
 <p class="sub">All endpoints are <code>GET</code> unless marked <code>POST</code>, and all responses are JSON unless the endpoint streams/downloads a file.</p>
 
 <h2 id="auth">Authentication — how the API key is used</h2>
-<p class="sub">Send your key as a header on <b>every</b> <code>/api/movies/*</code> and <code>/api/sports/*</code> request. One paid key covers <b>both</b>, unlimited.</p>
+<p class="sub">Send your key as a header on <b>every</b> <code>/api/movies/*</code>, <code>/api/sports/*</code> and <code>/api/tv/*</code> request. One paid key covers <b>all three</b>, unlimited. Logged in? Try-it below uses the key on your account automatically.</p>
 <pre><code>x-api-key: BERA-XXXXXX</code></pre>
 <table><tr><th>Method</th><th>How</th><th>Notes</th></tr>
 <tr><td><b>Header (recommended)</b></td><td><code>x-api-key: BERA-XXXXXX</code></td><td>Use this in your server/app code.</td></tr>
@@ -375,7 +375,7 @@ const CATS=[
 ['GET','Bible Verse','/api/faith/bible?ref=john+3:16','Verse by reference.'],
 ['GET','Quran Surah','/api/faith/quran/1','Surah in English.']]}
 ];
-const needsKey=u=>u.includes('/api/movies')||u.includes('/api/sports');
+const needsKey=u=>/\/api\/(movies|sports|tv)(\/|$|\?)/.test(String(u));
 const isBinary=u=>/\/(play|download|stream)\//.test(u)||u.includes('/api/ai/image')||u.includes('/api/tools/qr');
 let total=0;CATS.forEach(c=>total+=c.eps.length);
 document.getElementById('epCount').textContent=total+' endpoints · '+CATS.length+' categories';
@@ -403,7 +403,8 @@ async function refreshKeyState(){
  const el=document.getElementById('keyState'),inp=document.getElementById('apiKeyInput');const k=savedKey();
  if(document.activeElement!==inp)inp.value=k;
  if(!k){try{const r=await fetch('/api/tryit/status');const d=await r.json();
-  el.innerHTML=d.testKeyConfigured?'<b>Test key active</b> — '+d.limit+' requests/day per IP, remaining today: <b>'+d.remainingToday+'</b> / '+d.limit+'. Paste your own key for unlimited.':'Test key not configured — paste your own key or <a href="/pricing">get one</a>.';
+  el.innerHTML=d.mode==='account-key'?'✅ <b>Your account key is connected</b> — plan <b>'+d.plan+'</b>, '+(d.limit==='unlimited'?'unlimited':'limit '+d.limit+'/day')+' for <b>Movies + Sports + TV</b>. Try-it uses it automatically.'
+   :d.testKeyConfigured?'<b>Test key active</b> — '+d.limit+' requests/day per IP, remaining today: <b>'+d.remainingToday+'</b> / '+d.limit+'. Paste your own key for unlimited.':'Test key not configured — paste your own key or <a href="/pricing">get one</a>.';
  }catch(e){el.textContent='Could not check test key status.'}return}
  el.textContent='Checking key…';
  try{const r=await fetch('/api/keys/usage',{headers:{'x-api-key':k}});const d=await r.json().catch(()=>({}));
@@ -452,5 +453,10 @@ document.getElementById('codeTabs').addEventListener('click',e=>{
  document.querySelectorAll('#codeTabs button').forEach(x=>x.classList.toggle('on',x===b));
  document.querySelectorAll('.tabpane').forEach(p=>p.classList.toggle('on',p.id==='tab-'+b.dataset.tab));
 });
+fetch('/api/account/session').then(r=>r.json()).then(d=>{
+ const sub=(d&&d.subscription)||{},active=!!(d&&d.loggedIn&&sub.active);
+ document.querySelectorAll('[data-getkey]').forEach(a=>{a.style.display=active?'none':'';if(d&&d.loggedIn&&!active)a.textContent='Get Premium key'});
+ document.querySelectorAll('[data-premium-status]').forEach(a=>{if(active){a.style.display='';a.textContent='Premium · '+(sub.label||sub.plan||'')}else a.style.display='none'});
+}).catch(()=>{});
 fetch('/api/health').then(r=>r.json()).then(d=>{document.getElementById('liveBadge').textContent=d.status==='ok'?'● API live':'● API down'}).catch(()=>{document.getElementById('liveBadge').textContent='● API down'});
 </script></body></html>

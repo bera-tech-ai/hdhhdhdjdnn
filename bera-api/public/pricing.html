@@ -195,7 +195,7 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 @media(max-width:540px){.cards{grid-template-columns:1fr}}
 .acct-mini{display:none}@media(max-width:640px){.acct-full{display:none}.acct-mini{display:inline}}
 </style></head><body><div class="pagewrap">
-<nav class="topnav"><a class="wordmark" href="/"><span class="mark">B<i>▶</i></span>Bera API</a><a class="navlink hide-m" href="/movies">Movies</a><a class="navlink hide-m" href="/#tryit">Docs</a><a class="navlink hide-m" href="/pricing">Pricing</a><a class="navlink hide-m" href="/status">Status</a><span class="sp"></span><a class="navlink" data-auth="out" href="/register?next=%2Fpricing">Create account</a><a class="navlink" data-auth="out" href="/login?next=%2Fpricing">Log in</a><a class="navlink" data-auth="in" href="/account">My account</a><button class="navlink" data-auth="in" data-logout>Log out</button><a class="navlink navcta" data-getkey href="/register?next=%2Fpricing">Get API key</a></nav>
+<nav class="topnav"><a class="wordmark" href="/"><span class="mark">B<i>▶</i></span>Bera API</a><a class="navlink hide-m" href="/movies">Movies</a><a class="navlink hide-m" href="/#tryit">Docs</a><a class="navlink hide-m" href="/pricing">Pricing</a><a class="navlink hide-m" href="/status">Status</a><span class="sp"></span><a class="navlink" data-auth="out" href="/register?next=%2Fpricing">Create account</a><a class="navlink" data-auth="out" href="/login?next=%2Fpricing">Log in</a><a class="navlink" data-auth="in" href="/account">My account</a><button class="navlink" data-auth="in" data-logout>Log out</button><a class="navlink navcta" data-premium-status href="/account#subscription" style="display:none"></a><a class="navlink navcta" data-getkey href="/register?next=%2Fpricing">Get API key</a></nav>
 <div style="text-align:center"><h1>Simple pricing, <em>unlimited requests.</em></h1>
 <p class="sub acctline" id="accountState" aria-live="polite"></p>
 <p class="sub" style="max-width:640px;margin:0 auto 8px">One paid key covers <b>Movies + Sports + TV unlimited</b>. Test key covers Movies + Sports + TV 100 requests/day. Music, lyrics, downloaders, AI and tools are free for now — no key needed. Pay with M-Pesa to our Till, key issued instantly.</p></div>
@@ -441,7 +441,16 @@ fetch('/api/account/me').then(async r=>{
   var inn=!!(d&&d.loggedIn);
   document.body.classList.remove('auth-out','auth-in');
   document.body.classList.add(inn?'auth-in':'auth-out');
-  document.querySelectorAll('[data-getkey]').forEach(function(a){a.href=inn?'/pricing':'/register?next=%2Fpricing'});
+  var sub=(d&&d.subscription)||{},active=inn&&!!sub.active;
+  document.body.classList.toggle('has-sub',active);
+  document.querySelectorAll('[data-getkey]').forEach(function(a){
+   if(active){a.style.display='none';return}
+   a.style.display='';a.href=inn?'/pricing':'/register?next=%2Fpricing';
+   if(inn)a.textContent=a.classList.contains('cta-primary')?'Get Premium — from KES 200/month':'Get Premium key';});
+  document.querySelectorAll('[data-premium-status]').forEach(function(a){
+   if(active){a.style.display='';a.href='/account#subscription';
+    a.textContent='Premium active · '+(sub.label||sub.plan||'')+(sub.expiresAt?' · expires '+String(sub.expiresAt).slice(0,10):'')+' · Movies + Sports + TV';}
+   else a.style.display='none';});
   document.querySelectorAll('[data-acct-label]').forEach(function(a){
    if(inn){a.href='/account';a.innerHTML='<span class="acct-full">'+(d.user&&d.user.initial?d.user.initial+' · ':'')+'My account</span><span class="acct-mini">'+(d.user&&d.user.initial?d.user.initial:'A')+'</span>'}
    else{a.href='/login?next=%2Faccount';a.textContent='Log in'}});

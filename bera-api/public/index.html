@@ -308,7 +308,7 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <span class="eyebrow"><span class="dot"></span><span id="liveBadge">Checking status</span></span>
 <h1>One API for movies, sports, music and <em>AI tools.</em></h1>
 <p class="strap">Search, stream and download movies and TV, plus live sports scores, fixtures and streams — one paid key covers Movies + Sports + TV unlimited. Music, lyrics, downloaders, AI and tools are free for now, no key needed.</p>
-<div class="ctarow"><a class="cta-primary" data-getkey href="/register?next=%2Fpricing">Get API key — from KES 200/month</a><a class="cta-ghost" data-auth="out" href="/register?next=%2Fpricing">Create account</a><a class="cta-ghost" data-auth="out" href="/login?next=%2Fpricing">Log in</a><a class="cta-ghost" data-auth="in" href="/account">My account</a><button class="cta-ghost" data-auth="in" data-logout>Log out</button></div>
+<div class="ctarow"><a class="cta-primary" data-getkey href="/register?next=%2Fpricing">Get API key — from KES 200/month</a><a class="cta-ghost" data-auth="out" href="/register?next=%2Fpricing">Create account</a><a class="cta-ghost" data-auth="out" href="/login?next=%2Fpricing">Log in</a><a class="cta-ghost" data-premium-status href="/account#subscription" style="display:none"></a><a class="cta-ghost" data-auth="in" href="/account">My account</a><button class="cta-ghost" data-auth="in" data-logout>Log out</button></div>
 <p class="ctanote">Unlimited requests · Starter KES 200/month · Yearly KES 1,000/year · Pay with M-Pesa</p>
 <p class="ctanote">Test key: Movies + Sports + TV 100 requests/day · No card required · Refund guarantee</p>
 <div class="badges">
@@ -551,7 +551,7 @@ PROVIDERS.forEach(([id,name])=>{
  moviesCat.eps.push(['GET','Movies on '+name,`/api/movies/discover?type=movie&provider=${id}&page=1`,'Provider-filtered movie rows.']);
  moviesCat.eps.push(['GET','Series on '+name,`/api/movies/discover?type=tv&provider=${id}&page=1`,'Provider-filtered series rows.']);
 });
-let total=0;CATS.forEach(c=>total+=c.eps.length);
+let total=0;CATS.forEach(c=>total+=c.eps.length);total-=PROVIDERS.length*2;/* provider rows are the same discover endpoint with a filter, not extra endpoints */
 document.getElementById('epCount').textContent=total+' endpoints · '+CATS.length+' categories';
 document.getElementById('main').innerHTML=CATS.map(c=>`
 <section class="catsec" id="cat-${c.name}" data-cat="${c.name}">
@@ -601,7 +601,7 @@ mUrl.addEventListener('input',()=>{mOpen.style.display=isBinary(mUrl.value)?'':'
 /* movie API key (localStorage only, never embedded) */
 const BERA_KEY_LS='beraApiKey';
 function savedKey(){try{return (localStorage.getItem(BERA_KEY_LS)||'').trim().toUpperCase()}catch(_){return ''}}
-function isMovieUrl(u){return String(u).includes('/api/movies/')||String(u).includes('/api/sports/')}
+function isMovieUrl(u){return /\/api\/(movies|sports|tv)(\/|$|\?)/.test(String(u))}
 function keyHeaders(u){const k=savedKey();return k&&isMovieUrl(u)?{'x-api-key':k}:{}}
 function tryitUrl(u){try{const x=new URL(u,ORIGIN);return '/api/tryit?target='+encodeURIComponent(x.pathname+x.search)}catch(_){return u}}
 function openWithKey(u){const k=savedKey();if(!isMovieUrl(u))return u;if(k)return /[?&]api_key=/.test(u)?u:u+(u.includes('?')?'&':'?')+'api_key='+encodeURIComponent(k);return ORIGIN+tryitUrl(u)}
@@ -610,7 +610,8 @@ async function refreshKeyState(){
  const k=savedKey();if(inp&&document.activeElement!==inp)inp.value=k;
  if(!k){
   try{const r=await fetch('/api/tryit/status');const d=await r.json();
-   el.innerHTML=d.testKeyConfigured?'<b>Test key · '+d.limit+' requests/day</b> per IP — remaining today: <b>'+d.remainingToday+'</b> / '+d.limit+'. Real endpoints, no demo. Paste a Starter/Yearly key above for unlimited.':'⚠️ Test key not configured on the server yet. Paste your own key above, or <a href="/pricing">get one at /pricing</a>.';
+   el.innerHTML=d.mode==='account-key'?'✅ <b>Your account key is connected</b> — plan <b>'+d.plan+'</b>, '+(d.limit==='unlimited'?'unlimited':'limit '+d.limit+'/day')+' for <b>Movies + Sports + TV</b>. Try-it uses it automatically, no need to paste it.'
+    :d.testKeyConfigured?'<b>Test key · '+d.limit+' requests/day</b> per IP — remaining today: <b>'+d.remainingToday+'</b> / '+d.limit+'. Real endpoints, no demo. Paste a Starter/Yearly key above for unlimited.':'⚠️ Test key not configured on the server yet. Paste your own key above, or <a href="/pricing">get one at /pricing</a>.';
   }catch(e){el.textContent='⚠️ Could not check Test key status: '+e.message}
   return}
  el.textContent='Checking key…';
@@ -684,7 +685,16 @@ fetch('/api/health').then(r=>r.json()).then(d=>{
   var inn=!!(d&&d.loggedIn);
   document.body.classList.remove('auth-out','auth-in');
   document.body.classList.add(inn?'auth-in':'auth-out');
-  document.querySelectorAll('[data-getkey]').forEach(function(a){a.href=inn?'/pricing':'/register?next=%2Fpricing'});
+  var sub=(d&&d.subscription)||{},active=inn&&!!sub.active;
+  document.body.classList.toggle('has-sub',active);
+  document.querySelectorAll('[data-getkey]').forEach(function(a){
+   if(active){a.style.display='none';return}
+   a.style.display='';a.href=inn?'/pricing':'/register?next=%2Fpricing';
+   if(inn)a.textContent=a.classList.contains('cta-primary')?'Get Premium — from KES 200/month':'Get Premium key';});
+  document.querySelectorAll('[data-premium-status]').forEach(function(a){
+   if(active){a.style.display='';a.href='/account#subscription';
+    a.textContent='Premium active · '+(sub.label||sub.plan||'')+(sub.expiresAt?' · expires '+String(sub.expiresAt).slice(0,10):'')+' · Movies + Sports + TV';}
+   else a.style.display='none';});
   document.querySelectorAll('[data-acct-label]').forEach(function(a){
    if(inn){a.href='/account';a.innerHTML='<span class="acct-full">'+(d.user&&d.user.initial?d.user.initial+' · ':'')+'My account</span><span class="acct-mini">'+(d.user&&d.user.initial?d.user.initial:'A')+'</span>'}
    else{a.href='/login?next=%2Faccount';a.textContent='Log in'}});
