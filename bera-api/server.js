@@ -2990,7 +2990,8 @@ async function handler(req,res){
      const alive=channels.filter(c=>c.alive===true&&!c.drm);
      if(alive.length)return json(res,200,{source:'bera-sports',matchId:match.id,available:true,event:publicEvent(ev),streams:channels,
       note:'Ordered health-probed alive first; try next stream if one fails'});
-     const leagueCh=await leagueChannels(match.league,match.country);
+     let leagueCh=await leagueChannels(match.league,match.country);
+     if(!leagueCh.length){const fb=await channelFallback();leagueCh=fb.map(c=>({...c,url:c.stream,kind:'channel'}))}
      if(leagueCh.length)return json(res,200,{source:'bera-sports',matchId:match.id,available:true,streams:leagueCh,
       channelStreams:await channelFallback(),channels:'/api/sports/channels',
       note:'Live league channel HLS (match feed source empty); channel carries this league live.'});
