@@ -2563,6 +2563,36 @@ async function handler(req,res){
     }catch(e){return[]}
    });
   }
+
+  // League/country sports channels: when match-feed sources are empty,
+  // the league's own channels (KSA Sports for Saudi, On Sport Egypt...)
+  // are the HLS source that carries the match. Probed alive, labelled.
+  const LEAGUE_CHANNEL_TERMS=[
+   [/saudi|super cup/i,['ksa sports','ssc'],'SA'],
+   [/egypt/i,['on sport','on time'],'EG'],
+   [/morocco|botola/i,['arryadia','al aoula'],'MA'],
+   [/turk/i,['bein sports 1 turk','a spor','trt spor'],'TR'],
+   [/greece|greek/i,['nova sports','cosmote'],'GR'],
+   [/uae|emirates/i,['abu dhabi sports','dubai sports'],'AE'],
+   [/premier league|england|championship/i,['sky sports','tnt sports'],'GB'],
+   [/la ?liga|spain/i,['dazn 1 spain','movistar'],'ES'],
+   [/serie a|italy/i,['dazn','sky sport'],'IT'],
+   [/bundesliga|germany/i,['sky sport','dazn'],'DE'],
+   [/ligue 1|france/i,['bein sports 1 france','canal'],'FR'],
+   [/kenya/i,['k24','inooro'],'KE']];
+  async function leagueChannels(league,country){
+   try{
+    const list=await sportsChannels();
+    const hay=(league||'')+' '+(country||'');
+    const rule=LEAGUE_CHANNEL_TERMS.find(([re])=>re.test(hay));
+    let pool=[];
+    if(rule){const[,terms,cc]=rule;
+     pool=list.filter(c=>terms.some(t=>c.name.toLowerCase().includes(t))||c.country===cc);}
+    if(!pool.length&&country)pool=list.filter(c=>String(c.country||'').toLowerCase()===String(country).toLowerCase());
+    const probed=await probedChannels(pool.slice(0,20).map(c=>({name:c.name,stream:c.stream,url:c.stream,format:c.format,headers:{},alive:null,kind:'league-channel',channelId:c.id,country:c.country,logo:c.logo})),20);
+    return probed.filter(c=>c.alive===true).slice(0,8);
+   }catch(e){return[]}
+  }
   function publicEvent(e){const{_channels,...rest}=e;return rest}
   function teamMatch(e,home,away){
    const norm=v=>String(v||'').toLowerCase().replace(/[^a-z0-9 ]/g,'').trim();
@@ -2960,6 +2990,10 @@ async function handler(req,res){
      const alive=channels.filter(c=>c.alive===true&&!c.drm);
      if(alive.length)return json(res,200,{source:'bera-sports',matchId:match.id,available:true,event:publicEvent(ev),streams:channels,
       note:'Ordered health-probed alive first; try next stream if one fails'});
+     const leagueCh=await leagueChannels(match.league,match.country);
+     if(leagueCh.length)return json(res,200,{source:'bera-sports',matchId:match.id,available:true,streams:leagueCh,
+      channelStreams:await channelFallback(),channels:'/api/sports/channels',
+      note:'Live league channel HLS (match feed source empty); channel carries this league live.'});
      return json(res,200,{source:'bera-sports',matchId:match.id,available:false,streams:channels,
       channelStreams:await channelFallback(),channels:'/api/sports/channels',
       note:'No live match stream for this match right now (streams appear at kickoff). Probed sports channel streams included as fallback.'})}
