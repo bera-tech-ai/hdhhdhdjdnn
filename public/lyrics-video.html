@@ -4,9 +4,9 @@
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#07070d;color:#fff}
 header{padding:22px 18px 8px;max-width:980px;margin:auto}h1{margin:0;font-size:30px}h1 span{color:#ffd60a}
 .sub{color:#a7a7bd;margin:6px 0 0}main{max-width:980px;margin:auto;padding:16px 18px 60px}
-.search{display:flex;gap:10px}input[type=text]{flex:1;padding:15px;border-radius:14px;border:1px solid #2a2a3d;background:#12121e;color:#fff;font-size:16px}
+.search{display:flex;gap:10px}input[type=text],input[type=tel],textarea{flex:1;padding:15px;border-radius:14px;border:1px solid #2a2a3d;background:#12121e;color:#fff;font-size:16px;width:100%}
 button{border:0;border-radius:14px;padding:15px 20px;background:#ffd60a;color:#111;font-weight:800;font-size:15px;cursor:pointer}
-button:disabled{opacity:.5}.ghost{background:#1c1c2c;color:#fff}
+button:disabled{opacity:.5}.ghost{background:#1c1c2c;color:#fff}.ghost.sel{background:#ffd60a;color:#111}
 .results{display:grid;gap:10px;margin-top:16px}.song{display:flex;gap:12px;align-items:center;background:#12121e;border:1px solid #232336;border-radius:16px;padding:10px;cursor:pointer;text-align:left;color:#fff;width:100%}
 .song img{width:56px;height:56px;border-radius:10px;object-fit:cover}.song b{display:block}.song small{color:#a7a7bd}
 .song.sel{border-color:#ffd60a}
@@ -16,80 +16,159 @@ button:disabled{opacity:.5}.ghost{background:#1c1c2c;color:#fff}
 .phone video.bg{filter:brightness(.7);width:100%;height:100%;object-fit:cover;transform:none}
 .head{position:absolute;top:26px;left:0;right:0;text-align:center;font-weight:800;text-shadow:0 2px 12px #000;padding:0 16px}
 .head small{display:block;font-weight:500;color:#ddd;margin-top:4px}
-.lyric{position:absolute;left:18px;right:18px;text-align:center;font-weight:800;line-height:1.35;text-shadow:0 2px 14px #000}
+.lyric{position:absolute;left:18px;right:18px;text-align:center;font-weight:800;line-height:1.35;text-shadow:0 2px 14px #000;top:50%;transform:translateY(-50%);font-size:26px}
 .mark{position:absolute;bottom:16px;left:0;right:0;text-align:center;color:#ffffffcc;font-size:13px}
-.tpl-karaoke .lyric,.tpl-emoji .lyric{bottom:110px;font-size:25px}
-.tpl-bigwords .lyric,.tpl-sadnight .lyric,.tpl-glow .lyric{top:50%;transform:translateY(-50%)}
-.tpl-bigwords .lyric{font-size:52px;text-transform:uppercase}
-.tpl-sadnight .lyric{font-size:27px;letter-spacing:1px}
-.tpl-glow .lyric{font-size:24px;letter-spacing:4px;font-weight:500;text-shadow:0 0 18px #fff,0 0 34px #ffd60a}
-.tpl-sadnight .bg{background:linear-gradient(160deg,#0a1028,#1b2a52,#05070f)!important;filter:none}
-.tpl-glow .bg{background:#000!important;filter:none}
-.w{color:#fff}.w.on{color:#ffd60a}.tpl-emoji .w.on{color:#ff9f0a}
+.tpl-bigwords .lyric,.tpl-glitch .lyric{font-size:52px;text-transform:uppercase}
+.tpl-glow .lyric,.tpl-gold .lyric{letter-spacing:4px;font-weight:500;text-shadow:0 0 18px #fff,0 0 34px #ffd60a}
+.tpl-neon .lyric{color:#ff8ae2;text-shadow:0 0 16px #ff4fd8,0 0 34px #4f7cff}
+.tpl-brokenheart .lyric{color:#ffb3b3;text-shadow:0 0 20px #ff3b3b}
+.tpl-spotify .lyric{color:#d8ffd8}.tpl-cinematic .lyric{top:auto;bottom:12%;transform:none;font-size:20px;font-weight:500}
+.w{color:#fff}.w.on{color:#ffd60a}
 .templates{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .tpl{background:#12121e;border:1px solid #232336;border-radius:16px;padding:14px;cursor:pointer;color:#fff;text-align:left}
 .tpl b{display:block;margin-bottom:4px}.tpl small{color:#a7a7bd}.tpl.sel{border-color:#ffd60a;background:#1a1a10}
 label{display:block;margin:18px 0 6px;color:#cfcfe0;font-weight:700}input[type=range]{width:100%}
 .msg{margin-top:14px;color:#ffd60a;min-height:22px}.err{color:#ff6b6b}
 a.dl{display:inline-block;margin-top:14px;background:#30d158;color:#04150a;font-weight:800;padding:15px 22px;border-radius:14px;text-decoration:none}
-.hidden{display:none}
+.hidden{display:none}.plans{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:10px}
+.plan{background:#12121e;border:1px solid #232336;border-radius:16px;padding:16px;text-align:left;color:#fff;cursor:pointer}
+.plan b{font-size:20px;display:block}.plan small{color:#a7a7bd}.plan.sel{border-color:#ffd60a}
+.mode{display:flex;gap:10px;margin:16px 0}
 </style></head><body>
-<header><h1>Lyric <span>Videos</span></h1><p class="sub"><a href="/" style="color:#ffd60a">← Back to Bera Songs</a></p><p class="sub">Turn any song into a lyric video for TikTok, Reels &amp; WhatsApp Status.</p></header>
+<header><h1>Lyric <span>Videos</span></h1><p class="sub"><a href="/" style="color:#ffd60a">← Back to Bera Songs</a></p>
+<p class="sub">14 templates. Free 60s with watermark · Full song HD no watermark from KES 50.</p></header>
 <main>
-<div class="search"><input id="q" type="text" placeholder="Search a song… e.g. Lucid Dreams Juice WRLD"><button id="go">Search</button></div>
-<div id="results" class="results"></div>
+<div class="mode"><button class="ghost sel" id="modeSong">Search song</button><button class="ghost" id="modeCustom">My audio + lyrics</button></div>
+<div id="songBox">
+ <div class="search"><input id="q" type="text" placeholder="Search a song… e.g. Lucid Dreams Juice WRLD"><button id="go">Search</button></div>
+ <div id="results" class="results"></div>
+</div>
+<div id="customBox" class="hidden">
+ <label>Your audio file</label><input type="file" id="audioFile" accept="audio/*">
+ <label>Song title</label><input type="text" id="cTitle" placeholder="Title">
+ <label>Artist</label><input type="text" id="cArtist" placeholder="Artist">
+ <label>Your lyrics (plain lines, or timed LRC)</label>
+ <textarea id="cLyrics" rows="7" placeholder="Paste lyrics, one line per line…"></textarea>
+ <button id="syncBtn" style="margin-top:12px">Sync lyrics (AI)</button>
+ <div id="syncMsg" class="msg"></div>
+</div>
 <div id="studio" class="grid hidden">
  <div>
   <div id="phone" class="phone tpl-karaoke"><div class="bg" id="bg"></div><video class="bg hidden" id="bgv" muted loop playsinline></video>
-   <div class="head" id="phead"></div><div class="lyric" id="plyric">Pick a template, press play</div><div class="mark">Made with Bera Songs</div></div>
+   <div class="head" id="phead"></div><div class="lyric" id="plyric">Pick a template, press play</div><div class="mark" id="mark">Made with Bera Songs</div></div>
   <audio id="audio" controls style="width:100%;margin-top:14px"></audio>
  </div>
  <div>
-  <h3 style="margin-top:0">1. Choose template</h3>
+  <h3 style="margin-top:0">1. Choose template (14)</h3>
   <div class="templates" id="templates"></div>
-  <div id="uploadBox" class="hidden"><label>Your background video (Big Words)</label><input type="file" id="upload" accept="video/*"></div>
+  <div id="uploadBox" class="hidden"><label>Your background video</label><input type="file" id="upload" accept="video/*"></div>
   <label>Start at: <span id="startVal">0s</span></label><input type="range" id="start" min="0" max="180" value="18">
   <label>Length: <span id="durVal">30s</span></label><input type="range" id="dur" min="10" max="60" value="30">
-  <button id="export" style="width:100%;margin-top:22px">Export MP4 (9:16)</button>
+  <h3>2. Export</h3>
+  <div class="plans" id="plans"></div>
+  <div id="payBox" class="hidden">
+   <label>M-Pesa phone number</label>
+   <input type="tel" id="phoneNum" placeholder="07XX XXX XXX" autocomplete="tel">
+   <button id="payBtn" style="width:100%;margin-top:12px">Pay with M-Pesa</button>
+  </div>
+  <div id="passMsg" class="msg"></div>
+  <button id="export" style="width:100%;margin-top:16px">Export MP4 (9:16)</button>
   <div id="msg" class="msg"></div><div id="dl"></div>
  </div>
 </div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
-const TEMPLATES=[['karaoke','Karaoke Cover','Blurred cover, word-by-word highlight'],['bigwords','Big Words','Your own video, huge words pop'],['emoji','Emoji Lyrics','Artist poster + emoji per line'],['sadnight','Sad Night Glow','Dark blue night, glowing words'],['glow','Glow Typewriter','Black, spaced glow, hearts']];
-let song=null,lines=[],template='karaoke',uploadId=null;
-$('templates').innerHTML=TEMPLATES.map(t=>`<button class="tpl ${t[0]==='karaoke'?'sel':''}" data-t="${t[0]}"><b>${t[1]}</b><small>${t[2]}</small></button>`).join('');
-document.querySelectorAll('.tpl').forEach(b=>b.onclick=()=>{template=b.dataset.t;document.querySelectorAll('.tpl').forEach(x=>x.classList.toggle('sel',x===b));
- $('phone').className='phone tpl-'+template;$('uploadBox').classList.toggle('hidden',template!=='bigwords');draw(0);});
+let song=null,lines=[],template='karaoke',uploadId=null,audioUploadId=null,custom=false,songDuration=0;
+let plan='free',passToken=localStorage.getItem('lvPass')||'';
+const PLANS=[['free','Free','60s · watermark · 720p'],['single','KES 50','Single full video · HD · no watermark'],
+ ['monthly','KES 200','Monthly unlimited full · HD'],['yearly','KES 1,000','Yearly unlimited full · HD']];
+$('plans').innerHTML=PLANS.map(p=>`<button class="plan ${p[0]==='free'?'sel':''}" data-p="${p[0]}"><b>${p[1]}</b><small>${p[2]}</small></button>`).join('');
+document.querySelectorAll('.plan').forEach(b=>b.onclick=()=>{plan=b.dataset.p;
+ document.querySelectorAll('.plan').forEach(x=>x.classList.toggle('sel',x===b));
+ $('payBox').classList.toggle('hidden',plan==='free'||!!passToken);
+ $('dur').max=plan==='free'?60:Math.max(60,Math.floor(songDuration||600));
+ if(plan!=='free'&&songDuration)$('dur').value=Math.floor(songDuration);
+ $('durVal').textContent=$('dur').value+'s'+(plan!=='free'?' (full)':'');
+ $('mark').classList.toggle('hidden',plan!=='free');checkPass();});
+async function checkPass(){if(!passToken)return;
+ const d=await(await fetch('/api/lyric-video/pass?token='+encodeURIComponent(passToken))).json();
+ $('passMsg').textContent=d.valid?('Paid pass active: '+d.plan):'Saved pass expired — pay again for full export.';
+ if(!d.valid){passToken='';localStorage.removeItem('lvPass');}
+ else $('payBox').classList.add('hidden');}
+checkPass();
+$('payBtn').onclick=async()=>{const phone=$('phoneNum').value.trim();
+ if(!phone){$('passMsg').textContent='Enter your M-Pesa number first.';return;}
+ $('payBtn').disabled=true;$('passMsg').textContent='Sending STK prompt…';
+ try{const d=await(await fetch('/api/lyric-video/pay',{method:'POST',headers:{'content-type':'application/json'},
+   body:JSON.stringify({plan,phone})})).json();
+  if(d.error)throw new Error(d.error);
+  $('passMsg').textContent=d.message;
+  const poll=setInterval(async()=>{const o=await(await fetch('/api/lyric-video/order/'+d.orderId)).json();
+   if(o.status==='paid'){clearInterval(poll);passToken=o.token;localStorage.setItem('lvPass',passToken);
+    $('passMsg').textContent='Paid! Full export unlocked.';$('payBox').classList.add('hidden');$('payBtn').disabled=false;}
+   if(o.status==='failed'){clearInterval(poll);$('passMsg').textContent=o.error;$('payBtn').disabled=false;}},3000);
+ }catch(e){$('passMsg').textContent=e.message;$('payBtn').disabled=false;}};
+fetch('/api/lyric-video/templates').then(r=>r.json()).then(d=>{
+ $('templates').innerHTML=d.templates.map(t=>`<button class="tpl ${t.id==='karaoke'?'sel':''}" data-t="${t.id}" data-v="${t.video?1:0}"><b>${t.name}</b><small>${t.desc}</small></button>`).join('');
+ document.querySelectorAll('.tpl').forEach(b=>b.onclick=()=>{template=b.dataset.t;
+  document.querySelectorAll('.tpl').forEach(x=>x.classList.toggle('sel',x===b));
+  $('phone').className='phone tpl-'+template;$('uploadBox').classList.toggle('hidden',b.dataset.v!=='1');draw(0);});});
+$('modeSong').onclick=()=>{custom=false;$('songBox').classList.remove('hidden');$('customBox').classList.add('hidden');
+ $('modeSong').classList.add('sel');$('modeCustom').classList.remove('sel');};
+$('modeCustom').onclick=()=>{custom=true;$('customBox').classList.remove('hidden');$('songBox').classList.add('hidden');
+ $('modeCustom').classList.add('sel');$('modeSong').classList.remove('sel');};
+$('audioFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+ $('syncMsg').textContent='Uploading audio…';$('audio').src=URL.createObjectURL(f);
+ $('audio').onloadedmetadata=()=>{songDuration=$('audio').duration;};
+ const d=await(await fetch('/api/lyric-video/upload?kind=audio',{method:'POST',body:f})).json();
+ audioUploadId=d.uploadId;$('syncMsg').textContent='Audio ready. Paste lyrics and sync.';};
+$('syncBtn').onclick=async()=>{$('syncBtn').disabled=true;$('syncMsg').textContent='Syncing lyrics…';
+ try{const d=await(await fetch('/api/lyric-video/sync',{method:'POST',headers:{'content-type':'application/json'},
+   body:JSON.stringify({audioUploadId,lyrics:$('cLyrics').value,duration:songDuration||180})})).json();
+  if(d.error)throw new Error(d.error);lines=d.lines;
+  song={id:null,title:$('cTitle').value||'My Song',artist:$('cArtist').value||'',thumb:''};
+  $('studio').classList.remove('hidden');$('phead').innerHTML=`${song.title}<small>${song.artist}</small>`;
+  $('plyric').textContent='Press play ▶';$('syncMsg').textContent='Synced ('+d.method+'), '+lines.length+' lines.';
+  if(songDuration)$('start').max=Math.max(0,Math.floor(songDuration-15));
+ }catch(e){$('syncMsg').textContent=e.message;}$('syncBtn').disabled=false;};
 async function search(){const q=$('q').value.trim();if(!q)return;$('results').innerHTML='<p>Searching…</p>';
  const d=await(await fetch('/api/lyric-video/search?q='+encodeURIComponent(q))).json();
  $('results').innerHTML=(d.results||[]).map((r,i)=>`<button class="song" data-i="${i}"><img src="${r.thumb}"><span><b>${r.title}</b><small>${r.artist}</small></span></button>`).join('')||'<p>No songs found.</p>';
  document.querySelectorAll('.song').forEach((el,i)=>el.onclick=()=>pick(d.results[i],el));}
 $('go').onclick=search;$('q').onkeydown=e=>{if(e.key==='Enter')search();};
-async function pick(r,el){song=r;document.querySelectorAll('.song').forEach(x=>x.classList.toggle('sel',x===el));
+async function pick(r,el){song=r;audioUploadId=null;document.querySelectorAll('.song').forEach(x=>x.classList.toggle('sel',x===el));
  $('studio').classList.remove('hidden');$('phead').innerHTML=`${r.title}<small>${r.artist}</small>`;
  $('bg').style.backgroundImage=`url(${r.thumb})`;$('plyric').textContent='Loading synced lyrics…';
  $('audio').src='/api/stream/'+r.id;
  try{const d=await(await fetch(`/api/lyric-video/lyrics?title=${encodeURIComponent(r.title)}&artist=${encodeURIComponent(r.artist)}`)).json();
-  if(d.error)throw new Error(d.error);lines=d.lines;$('plyric').textContent='Press play ▶';
+  if(d.error)throw new Error(d.error);lines=d.lines;songDuration=d.duration||0;$('plyric').textContent='Press play ▶';
   if(d.duration)$('start').max=Math.max(0,Math.floor(d.duration-15));
- }catch(e){lines=[];$('plyric').textContent='No synced lyrics for this song — try another version.';}}
+ }catch(e){lines=[];$('plyric').textContent='No synced lyrics — use My audio + lyrics mode.';}}
 function draw(t){if(!lines.length)return;let cur=null,next=null;
  for(let i=0;i<lines.length;i++){if(lines[i].t<=t){cur=lines[i];next=lines[i+1];}else break;}
  if(!cur)return;const end=next?next.t:cur.t+4,words=cur.text.split(/\s+/);
  const done=Math.floor((t-cur.t)/(end-cur.t)*words.length);
- if(template==='bigwords'){$('plyric').textContent=words[Math.min(done,words.length-1)]||'';return;}
+ if(template==='bigwords'||template==='glitch'){$('plyric').textContent=words[Math.min(done,words.length-1)]||'';return;}
  $('plyric').innerHTML=words.map((w,i)=>`<span class="w ${i<=done?'on':''}">${w}</span>`).join(' ');}
 $('audio').ontimeupdate=()=>draw($('audio').currentTime);
-$('start').oninput=e=>{$('startVal').textContent=e.target.value+'s';if(song){$('audio').currentTime=+e.target.value;draw(+e.target.value);}};
+$('start').oninput=e=>{$('startVal').textContent=e.target.value+'s';$('audio').currentTime=+e.target.value;draw(+e.target.value);};
 $('dur').oninput=e=>$('durVal').textContent=e.target.value+'s';
 $('upload').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('msg').textContent='Uploading video…';
  $('bgv').src=URL.createObjectURL(f);$('bgv').classList.remove('hidden');$('bg').classList.add('hidden');$('bgv').play();
  const d=await(await fetch('/api/lyric-video/upload',{method:'POST',body:f})).json();uploadId=d.uploadId;$('msg').textContent='Video ready.';};
-$('export').onclick=async()=>{if(!song)return;$('export').disabled=true;$('dl').innerHTML='';$('msg').className='msg';$('msg').textContent='Rendering your video…';
- const d=await(await fetch('/api/lyric-video/render',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({songId:song.id,title:song.title,artist:song.artist,thumb:song.thumb,template,start:+$('start').value,duration:+$('dur').value,uploadId,lines})})).json();
+$('export').onclick=async()=>{if(!song)return;
+ if(plan!=='free'&&!passToken){$('msg').textContent='Pay first to unlock full export, or choose Free.';return;}
+ $('export').disabled=true;$('dl').innerHTML='';$('msg').className='msg';$('msg').textContent='Rendering… (queue: one at a time)';
+ const full=plan!=='free';
+ const d=await(await fetch('/api/lyric-video/render',{method:'POST',headers:{'content-type':'application/json'},
+  body:JSON.stringify({songId:song.id,title:song.title,artist:song.artist,thumb:song.thumb,template,
+   start:full?0:+$('start').value,duration:+$('dur').value,full,hd:full,noWatermark:full,
+   passToken:full?passToken:null,uploadId,audioUploadId,lines})})).json();
+ if(d.error){$('msg').className='msg err';$('msg').textContent=d.error;$('export').disabled=false;return;}
  const poll=setInterval(async()=>{const j=await(await fetch('/api/lyric-video/job/'+d.jobId)).json();
-  if(j.status==='done'){clearInterval(poll);$('export').disabled=false;$('msg').textContent='Done!';$('dl').innerHTML=`<a class="dl" href="${j.file}">⬇ Download MP4</a>`;}
+  $('msg').textContent=j.status==='queued'?'In queue…':'Rendering…';
+  if(j.status==='done'){clearInterval(poll);$('export').disabled=false;$('msg').textContent='Done!';
+   $('dl').innerHTML=`<a class="dl" href="${j.file}">⬇ Download MP4</a>`;checkPass();}
   if(j.status==='error'){clearInterval(poll);$('export').disabled=false;$('msg').className='msg err';$('msg').textContent=j.error;}},2000);};
 </script></body></html>

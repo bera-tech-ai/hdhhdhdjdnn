@@ -1,83 +1,217 @@
 'use strict';
-// Lyric Videos — feature inside Bera Songs. Search via own /api/music/search upstream,
-// synced lyrics LRCLIB, 5 templates, FFmpeg 9:16 MP4 export with watermark.
+// Lyric Videos inside Bera Songs: 14 templates, custom audio+lyrics (Groq Whisper AI sync,
+// LRC, or manual even-split), Free 60s watermark 720p, paid full song HD no watermark
+// (Single KES50 / Monthly KES200 / Yearly KES1000 via Daraja STK). Render queue: 1 at a time.
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
 const {spawn}=require('child_process');
 const jobs={},enc=encodeURIComponent;
 const DATA=process.env.VERCEL?'/tmp/bera-lyric-videos':path.join(__dirname,'.lyric-videos');
+const PLANS={single:{price:50,label:'Single full video',days:0,uses:1},
+ monthly:{price:200,label:'Monthly unlimited',days:30,uses:0},
+ yearly:{price:1000,label:'Yearly unlimited',days:365,uses:0}};
 function send(res,code,body){res.writeHead(code,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(body));}
 function readRaw(req,limit){return new Promise((ok,no)=>{let s=0;const c=[];req.on('data',d=>{s+=d.length;if(s>limit){no(new Error('too large'));req.destroy();}c.push(d);});req.on('end',()=>ok(Buffer.concat(c)));req.on('error',no);});}
 async function jget(url){const r=await fetch(url,{headers:{'user-agent':'BeraSongs/1.0'},signal:AbortSignal.timeout(25000)});if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}
 function parseLRC(lrc){const out=[];for(const line of (lrc||'').split('\n')){const m=line.match(/\[(\d+):([\d.]+)\](.*)/);if(m&&m[3].trim())out.push({t:+m[1]*60+ +m[2],text:m[3].trim()});}return out.sort((a,b)=>a.t-b.t);}
-// Symbols DejaVu renders in ASS (colour emoji does not render in libass)
 const SYM=[[/dream|sleep|night|moon/i,'☾'],[/love|heart/i,'♥'],[/plane|fly|gone|leave/i,'✈'],[/wake|morning|sun/i,'☀'],[/fire|burn/i,'♨'],[/cry|tears|sad/i,'☂'],[/star|shine/i,'★'],[/rain/i,'☂'],[/phone|call/i,'☎']];
 function symFor(t){for(const[r,e]of SYM)if(r.test(t))return e;return '♪';}
 function assTime(s){s=Math.max(0,s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),sec=(s%60).toFixed(2).padStart(5,'0');return `${h}:${String(m).padStart(2,'0')}:${sec}`;}
-function esc(t){return String(t).replace(/[{}]/g,'').replace(/\n/g,' ');}
-const STYLES={
- karaoke:{size:54,primary:'&H0000FFFF',secondary:'&H00FFFFFF',align:2,marginV:420,bold:1,spacing:0},
- bigwords:{size:92,primary:'&H00FFFFFF',secondary:'&H00FFFFFF',align:5,marginV:0,bold:1,spacing:0},
- emoji:{size:52,primary:'&H0000D7FF',secondary:'&H00FFFFFF',align:2,marginV:380,bold:1,spacing:0},
- sadnight:{size:56,primary:'&H00FFFFFF',secondary:'&H00AAAAAA',align:5,marginV:0,bold:1,spacing:1},
- glow:{size:50,primary:'&H00FFFFFF',secondary:'&H00888888',align:5,marginV:0,bold:0,spacing:4}};
-function buildASS(lines,tpl,start,dur,title,artist){
- const s=STYLES[tpl]||STYLES.karaoke;
- let a=`[Script Info]\nScriptType: v4.00+\nPlayResX: 720\nPlayResY: 1280\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n`;
- a+=`Style: Main,DejaVu Sans,${s.size},${s.primary},${s.secondary},&H00000000,&H64000000,${s.bold},0,0,0,100,100,${s.spacing},0,1,3,2,${s.align},40,40,${s.marginV},1\n`;
- a+=`Style: Head,DejaVu Sans,40,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,1,0,0,0,100,100,0,0,1,2,1,8,40,40,70,1\n`;
- a+=`Style: Mark,DejaVu Sans,30,&H99FFFFFF,&H99FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,1,0,2,40,40,36,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n`;
- a+=`Dialogue: 0,${assTime(0)},${assTime(dur)},Head,,0,0,0,,${esc(title)}\\N{\\fs30}${esc(artist)}\n`;
- a+=`Dialogue: 0,${assTime(0)},${assTime(dur)},Mark,,0,0,0,,Made with Bera Songs\n`;
+function esc(t){return String(t||'').replace(/[{}]/g,'').replace(/\n/g,' ');}
+// 14 templates: style + background. bg: cover|video|gradient colors|black ; deco prefix/suffix symbols
+const TEMPLATES={
+ karaoke:{name:'Karaoke Cover',desc:'Blurred cover, word-by-word highlight',size:54,primary:'&H0000FFFF',secondary:'&H00FFFFFF',align:2,marginV:420,bold:1,spacing:0,bg:'cover'},
+ bigwords:{name:'Big Words',desc:'Your own video, huge words pop',size:92,primary:'&H00FFFFFF',secondary:'&H00FFFFFF',align:5,marginV:0,bold:1,spacing:0,bg:'video',wordsOnly:1},
+ emoji:{name:'Emoji Lyrics',desc:'Artist poster + emoji per line',size:52,primary:'&H0000D7FF',secondary:'&H00FFFFFF',align:2,marginV:380,bold:1,spacing:0,bg:'cover',emoji:1},
+ sadnight:{name:'Sad Night Glow',desc:'Dark blue night, glowing words',size:56,primary:'&H00FFFFFF',secondary:'&H00AAAAAA',align:5,marginV:0,bold:1,spacing:1,bg:['0x0a1028','0x1b2a52','0x05070f']},
+ glow:{name:'Glow Typewriter Hearts',desc:'Black, spaced glow, hearts',size:50,primary:'&H00FFFFFF',secondary:'&H00888888',align:5,marginV:0,bold:0,spacing:4,bg:'black',deco:'♥'},
+ spotify:{name:'Spotify Player',desc:'Player card, cover, progress feel',size:50,primary:'&H0059D130',secondary:'&H00FFFFFF',align:2,marginV:300,bold:1,spacing:0,bg:'cover',deco:'♪'},
+ neon:{name:'Neon Sign',desc:'Pink/blue neon glow on dark',size:58,primary:'&H00FF4FD8',secondary:'&H00FFE14F',align:5,marginV:0,bold:1,spacing:2,bg:['0x12001f','0x2b0057','0x000814'],deco:'★'},
+ rain:{name:'Rain Window',desc:'Rainy night, soft white text',size:52,primary:'&H00FFFFFF',secondary:'&H00BBBBBB',align:5,marginV:0,bold:0,spacing:1,bg:['0x0b1622','0x1d3448','0x060b12'],deco:'☂'},
+ brokenheart:{name:'Broken Heart',desc:'Red glow, heartbreak songs',size:58,primary:'&H003B3BFF',secondary:'&H00FFFFFF',align:5,marginV:0,bold:1,spacing:1,bg:['0x1a0005','0x3d0010','0x0d0002'],deco:'♥'},
+ moonlight:{name:'Moonlight Drive',desc:'Night drive, city lights',size:54,primary:'&H00FFE9A8',secondary:'&H00FFFFFF',align:2,marginV:360,bold:1,spacing:1,bg:['0x050914','0x14264d','0x02040a'],deco:'☾'},
+ gold:{name:'Gold Luxury',desc:'Black + gold shimmer text',size:56,primary:'&H0000C8FF',secondary:'&H00FFFFFF',align:5,marginV:0,bold:1,spacing:3,bg:'black',deco:'★'},
+ slowmo:{name:'Slow Motion Sad',desc:'Your video slowed, glowing center',size:56,primary:'&H00FFFFFF',secondary:'&H00AAAAAA',align:5,marginV:0,bold:1,spacing:1,bg:'video',slow:1},
+ cinematic:{name:'Cinematic Bars',desc:'Movie bars, film subtitles',size:46,primary:'&H00FFFFFF',secondary:'&H00FFD60A',align:2,marginV:170,bold:0,spacing:0,bg:'video',bars:1},
+ glitch:{name:'Glitch Rap',desc:'Bold shaking words, rap energy',size:76,primary:'&H00FFFFFF',secondary:'&H0000FFFF',align:5,marginV:0,bold:1,spacing:0,bg:'video',wordsOnly:1,shake:1}};
+function buildASS(lines,tpl,start,dur,title,artist,W,H,watermark){
+ const s=TEMPLATES[tpl]||TEMPLATES.karaoke,k=W/720;
+ let a=`[Script Info]\nScriptType: v4.00+\nPlayResX: ${W}\nPlayResY: ${H}\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n`;
+ a+=`Style: Main,DejaVu Sans,${Math.round(s.size*k)},${s.primary},${s.secondary},&H00000000,&H64000000,${s.bold},0,0,0,100,100,${s.spacing},0,1,3,2,${s.align},40,40,${Math.round(s.marginV*k)},1\n`;
+ a+=`Style: Head,DejaVu Sans,${Math.round(40*k)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,1,0,0,0,100,100,0,0,1,2,1,8,40,40,${Math.round(70*k)},1\n`;
+ a+=`Style: Mark,DejaVu Sans,${Math.round(30*k)},&H99FFFFFF,&H99FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,1,0,2,40,40,${Math.round(36*k)},1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n`;
+ a+=`Dialogue: 0,${assTime(0)},${assTime(dur)},Head,,0,0,0,,${esc(title)}\\N{\\fs${Math.round(30*k)}}${esc(artist)}\n`;
+ if(watermark)a+=`Dialogue: 0,${assTime(0)},${assTime(dur)},Mark,,0,0,0,,Made with Bera Songs\n`;
  const sel=lines.filter(l=>l.t>=start-0.1&&l.t<start+dur);
  sel.forEach((l,i)=>{
   const t0=Math.max(0,l.t-start),next=sel[i+1]?sel[i+1].t-start:dur,t1=Math.min(dur,Math.max(t0+0.8,next));
   let text=esc(l.text);
-  if(tpl==='glow')text='♥ '+text+' ♥';
-  if(tpl==='bigwords'){
+  if(s.wordsOnly){
     const words=text.split(/\s+/),wd=(t1-t0)/words.length;
-    words.forEach((w,j)=>{a+=`Dialogue: 0,${assTime(t0+j*wd)},${assTime(t0+(j+1)*wd)},Main,,0,0,0,,${w.toUpperCase()}\n`;});
+    words.forEach((w,j)=>{a+=`Dialogue: 0,${assTime(t0+j*wd)},${assTime(t0+(j+1)*wd)},Main,,0,0,0,,${s.shake?'{\\fscx115\\fscy115}':''}${w.toUpperCase()}\n`;});
     return;
   }
   const words=text.split(/\s+/),per=Math.max(10,Math.round((t1-t0)*100/words.length));
-  let k=words.map(w=>`{\\k${per}}${w}`).join(' ');
-  if(tpl==='emoji')k=symFor(text)+' '+k;
-  a+=`Dialogue: 0,${assTime(t0)},${assTime(t1)},Main,,0,0,0,,${k}\n`;
+  let kk=words.map(w=>`{\\k${per}}${w}`).join(' ');
+  if(s.emoji)kk=symFor(text)+' '+kk;
+  if(s.deco)kk=`${s.deco} ${kk} ${s.deco}`;
+  a+=`Dialogue: 0,${assTime(t0)},${assTime(t1)},Main,,0,0,0,,${kk}\n`;
  });
  return a;
 }
-async function render(job,port){
- const {id,title,artist,thumb,template,start,duration,uploadId}=job;
- const dir=path.join(DATA,'exports');fs.mkdirSync(dir,{recursive:true});
- const tmp=path.join(dir,id);fs.mkdirSync(tmp,{recursive:true});
- let lines=job.lines;
- if(!lines){const d=await jget(`https://lrclib.net/api/get?track_name=${enc(title)}&artist_name=${enc(artist)}`);lines=parseLRC(d.syncedLyrics);}
- if(!lines||!lines.length)throw new Error('No synced lyrics for this song');
- const ass=path.join(tmp,'lyrics.ass');fs.writeFileSync(ass,buildASS(lines,template,start,duration,title,artist));
- const audioUrl=`http://127.0.0.1:${port}/api/stream/${enc(job.songId)}`;
- const out=path.join(dir,id+'.mp4');
- let inputs=[],vf='';
- if(template==='bigwords'&&uploadId){
-   inputs=['-stream_loop','-1','-i',path.join(DATA,'uploads',path.basename(uploadId))];
-   vf='scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,eq=brightness=-0.25';
- }else if((template==='karaoke'||template==='emoji')&&thumb){
-   const img=path.join(tmp,'cover.jpg');
-   const r=await fetch(thumb);fs.writeFileSync(img,Buffer.from(await r.arrayBuffer()));
-   inputs=['-loop','1','-i',img];
-   vf='scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,boxblur=18:2,eq=brightness=-0.35:saturation=1.2';
- }else if(template==='sadnight'){
-   inputs=['-f','lavfi','-i','gradients=s=720x1280:c0=0x0a1028:c1=0x1b2a52:c2=0x05070f:c3=0x0a1028:speed=0.01'];vf='null';
- }else{
-   inputs=['-f','lavfi','-i','color=c=black:s=720x1280:r=30'];vf='null';
- }
- const args=['-y',...inputs,'-ss',String(start),'-t',String(duration),'-i',audioUrl,
-  '-filter_complex',`[0:v]${vf},ass=${ass.replace(/:/g,'\\:')}[v]`,
-  '-map','[v]','-map','1:a','-t',String(duration),'-r','30','-c:v','libx264','-preset','veryfast','-crf','23','-pix_fmt','yuv420p','-c:a','aac','-b:a','160k','-shortest',out];
- await new Promise((ok,no)=>{const p=spawn('ffmpeg',args);let err='';p.stderr.on('data',d=>err+=d);p.on('error',no);p.on('close',c=>c===0?ok():no(new Error('Render failed, try again')));});
- job.file='/api/lyric-video/file/'+id+'.mp4';job.status='done';
+// ---- persistent orders/passes (JSON file, atomic-ish) ----
+function storeFile(n){fs.mkdirSync(DATA,{recursive:true});return path.join(DATA,n);}
+function loadJSON(n,d){try{return JSON.parse(fs.readFileSync(storeFile(n),'utf8'));}catch(e){return d;}}
+function saveJSON(n,v){const f=storeFile(n);fs.writeFileSync(f+'.tmp',JSON.stringify(v));fs.renameSync(f+'.tmp',f);}
+const hash=t=>crypto.createHash('sha256').update(String(t)).digest('hex');
+function issuePass(plan){
+ const token='LV-'+crypto.randomBytes(12).toString('hex').toUpperCase();
+ const passes=loadJSON('passes.json',{});
+ passes[hash(token)]={plan,usesLeft:PLANS[plan].uses||0,
+  expiresAt:PLANS[plan].days?Date.now()+PLANS[plan].days*864e5:Date.now()+90*864e5,createdAt:Date.now()};
+ saveJSON('passes.json',passes);return token;
 }
-// returns true if handled
+function checkPass(token,consume){
+ if(!token)return null;
+ const passes=loadJSON('passes.json',{}),p=passes[hash(token)];
+ if(!p||p.expiresAt<Date.now())return null;
+ if(p.plan==='single'&&p.usesLeft<=0)return null;
+ if(consume&&p.plan==='single'){p.usesLeft--;saveJSON('passes.json',passes);}
+ return p;
+}
+function refundPass(token){if(!token)return;const passes=loadJSON('passes.json',{}),p=passes[hash(token)];
+ if(p&&p.plan==='single'){p.usesLeft++;saveJSON('passes.json',passes);}}
+// ---- Daraja (same pattern as Bera API) ----
+const darajaConfigured=()=>!!(process.env.DARAJA_CONSUMER_KEY&&process.env.DARAJA_CONSUMER_SECRET&&process.env.DARAJA_PASSKEY);
+const dShort=()=>String(process.env.DARAJA_SHORTCODE||'8727875');
+const dTill=()=>String(process.env.DARAJA_TILL_NUMBER||'6520888');
+const dBase=()=>String(process.env.DARAJA_BASE_URL||'https://api.safaricom.co.ke').replace(/\/$/,'');
+const dTs=()=>new Date(Date.now()+3*3600e3).toISOString().replace(/[-:T.Z]/g,'').slice(0,14);
+let dTok=null;
+async function darajaToken(){
+ if(dTok&&Date.now()<dTok.exp)return dTok.token;
+ const auth='Basic '+Buffer.from(process.env.DARAJA_CONSUMER_KEY+':'+process.env.DARAJA_CONSUMER_SECRET).toString('base64');
+ const r=await fetch(dBase()+'/oauth/v1/generate?grant_type=client_credentials',{headers:{authorization:auth},signal:AbortSignal.timeout(30000)});
+ const d=await r.json();if(!d.access_token)throw new Error('Daraja auth failed');
+ dTok={token:d.access_token,exp:Date.now()+Math.max(60,(+d.expires_in||3599)-120)*1000};return dTok.token;
+}
+async function darajaPost(p,body){
+ const token=await darajaToken();
+ const r=await fetch(dBase()+p,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
+ return r.json();
+}
+function normPhone(p){p=String(p||'').replace(/\D/g,'');
+ if(/^0[17]\d{8}$/.test(p))return '254'+p.slice(1);
+ if(/^254[17]\d{8}$/.test(p))return p;
+ if(/^[17]\d{8}$/.test(p))return '254'+p;
+ return null;}
+async function createOrder(plan,phone){
+ if(!PLANS[plan])throw new Error('Unknown plan');
+ const ph=normPhone(phone);if(!ph)throw new Error('Enter a valid M-Pesa number');
+ if(!darajaConfigured()){const e=new Error('Payments not configured yet');e.code=503;throw e;}
+ const id=crypto.randomBytes(10).toString('hex');
+ const orders=loadJSON('orders.json',{});
+ orders[id]={id,plan,amount:PLANS[plan].price,phone:ph,status:'pending',createdAt:Date.now()};
+ saveJSON('orders.json',orders);
+ const ts=dTs(),ref=('LV'+id.slice(-8)).toUpperCase();
+ const cb=(process.env.LV_CALLBACK_URL||((process.env.PUBLIC_URL||'https://songs.beratech.loc.cc')+'/api/lyric-video/daraja/callback'));
+ const d=await darajaPost('/mpesa/stkpush/v1/processrequest',{
+  BusinessShortCode:dShort(),Password:Buffer.from(dShort()+process.env.DARAJA_PASSKEY+ts).toString('base64'),
+  Timestamp:ts,TransactionType:'CustomerBuyGoodsOnline',Amount:PLANS[plan].price,
+  PartyA:ph,PartyB:dTill(),PhoneNumber:ph,CallBackURL:cb,AccountReference:ref,
+  TransactionDesc:'Bera Songs Lyric Video '+plan});
+ if(!d.CheckoutRequestID){orders[id].status='failed';saveJSON('orders.json',orders);
+  throw new Error(d.errorMessage||d.ResponseDescription||'STK push failed');}
+ orders[id].checkoutId=d.CheckoutRequestID;saveJSON('orders.json',orders);
+ return {orderId:id,amount:PLANS[plan].price,message:'Check your phone and enter M-Pesa PIN'};
+}
+function handleCallback(body){
+ const cb=body&&body.Body&&body.Body.stkCallback;if(!cb)return false;
+ const orders=loadJSON('orders.json',{});
+ const order=Object.values(orders).find(o=>o.checkoutId===cb.CheckoutRequestID);
+ if(!order||order.status==='paid')return !!order;
+ if(cb.ResultCode!==0){order.status='failed';order.failReason=cb.ResultDesc||'';saveJSON('orders.json',orders);return true;}
+ const items={};((cb.CallbackMetadata||{}).Item||[]).forEach(i=>items[i.Name]=i.Value);
+ if(+items.Amount!==order.amount||normPhone(items.PhoneNumber)!==order.phone){
+  order.status='review';saveJSON('orders.json',orders);return true;}
+ order.status='paid';order.receipt=items.MpesaReceiptNumber||'';order.paidAt=Date.now();
+ order.token=issuePass(order.plan);saveJSON('orders.json',orders);return true;
+}
+// ---- AI sync: Groq Whisper, else LRC/manual ----
+async function syncLyrics(audioPath,lyricsText,duration){
+ const lrc=parseLRC(lyricsText);
+ if(lrc.length)return{lines:lrc,method:'lrc'};
+ const plain=(lyricsText||'').split('\n').map(s=>s.trim()).filter(Boolean);
+ if(process.env.GROQ_API_KEY&&audioPath){
+  try{
+   const fd=new FormData();
+   fd.append('file',new Blob([fs.readFileSync(audioPath)]),path.basename(audioPath));
+   fd.append('model',process.env.GROQ_WHISPER_MODEL||'whisper-large-v3-turbo');
+   fd.append('response_format','verbose_json');
+   const r=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',
+    {method:'POST',headers:{authorization:'Bearer '+process.env.GROQ_API_KEY},body:fd,signal:AbortSignal.timeout(120000)});
+   const d=await r.json();
+   const segs=(d.segments||[]).filter(s=>s.text&&s.text.trim());
+   if(segs.length){
+    if(plain.length&&Math.abs(plain.length-segs.length)<=Math.max(4,segs.length*0.5))
+     return{lines:segs.map((s,i)=>({t:s.start,text:plain[Math.min(i,plain.length-1)]})),method:'ai-aligned'};
+    return{lines:segs.map(s=>({t:s.start,text:s.text.trim()})),method:'ai-transcribed'};
+   }
+  }catch(e){/* fall through to manual */}
+ }
+ if(!plain.length)throw new Error('Paste your lyrics or add a Groq key for AI sync');
+ const dur=Math.max(10,+duration||180),step=dur/plain.length;
+ return{lines:plain.map((text,i)=>({t:+(i*step).toFixed(2),text})),method:'manual-even'};
+}
+// ---- render queue: strictly 1 at a time ----
+let queueChain=Promise.resolve();
+function enqueue(job,port){
+ job.status='queued';
+ queueChain=queueChain.then(async()=>{job.status='rendering';
+  try{await render(job,port);}catch(e){job.status='error';job.error=e.message;refundPass(job.passToken);}});
+}
+async function render(job,port){
+ const{template,start,duration,uploadId,audioUploadId,paid}=job;
+ const W=paid?1080:720,H=paid?1920:1280;
+ const dir=path.join(DATA,'exports');fs.mkdirSync(dir,{recursive:true});
+ const tmp=path.join(dir,job.id);fs.mkdirSync(tmp,{recursive:true});
+ let lines=job.lines;
+ if(!lines){const d=await jget(`https://lrclib.net/api/get?track_name=${enc(job.title)}&artist_name=${enc(job.artist)}`);lines=parseLRC(d.syncedLyrics);}
+ if(!lines||!lines.length)throw new Error('No synced lyrics for this song');
+ const ass=path.join(tmp,'lyrics.ass');
+ fs.writeFileSync(ass,buildASS(lines,template,start,duration,job.title,job.artist,W,H,!paid));
+ const audioInput=audioUploadId?path.join(DATA,'uploads',path.basename(audioUploadId))
+  :`http://127.0.0.1:${port}/api/stream/${enc(job.songId)}`;
+ const s=TEMPLATES[template]||TEMPLATES.karaoke;
+ let inputs=[],vf='';
+ const scaleCrop=`scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`;
+ if(s.bg==='video'&&uploadId){
+   inputs=['-stream_loop','-1','-i',path.join(DATA,'uploads',path.basename(uploadId))];
+   vf=scaleCrop+',eq=brightness=-0.25'+(s.slow?',setpts=1.6*PTS':'')+(s.bars?`,drawbox=y=0:h=${Math.round(H*0.09)}:color=black:t=fill,drawbox=y=${Math.round(H*0.91)}:h=${Math.round(H*0.09)}:color=black:t=fill`:'');
+ }else if(s.bg==='cover'&&job.thumb){
+   const img=path.join(tmp,'cover.jpg');
+   const r=await fetch(job.thumb);fs.writeFileSync(img,Buffer.from(await r.arrayBuffer()));
+   inputs=['-loop','1','-i',img];
+   vf=scaleCrop+',boxblur=18:2,eq=brightness=-0.35:saturation=1.2';
+ }else if(Array.isArray(s.bg)){
+   inputs=['-f','lavfi','-i',`gradients=s=${W}x${H}:c0=${s.bg[0]}:c1=${s.bg[1]}:c2=${s.bg[2]}:c3=${s.bg[0]}:speed=0.01`];vf='null';
+ }else{
+   inputs=['-f','lavfi','-i',`color=c=black:s=${W}x${H}:r=30`];vf='null';
+ }
+ const out=path.join(dir,job.id+'.mp4');
+ const args=['-y',...inputs,'-ss',String(start),'-t',String(duration),'-i',audioInput,
+  '-filter_complex',`[0:v]${vf},ass=${ass.replace(/:/g,'\\:')}[v]`,
+  '-map','[v]','-map','1:a','-t',String(duration),'-r','30','-c:v','libx264','-preset','veryfast',
+  '-crf',paid?'20':'23','-pix_fmt','yuv420p','-c:a','aac','-b:a','160k','-shortest',out];
+ await new Promise((ok,no)=>{const p=spawn('ffmpeg',args);let err='';p.stderr.on('data',d=>err+=d);
+  p.on('error',no);p.on('close',c=>c===0?ok():no(new Error('Render failed, try again')));});
+ job.file='/api/lyric-video/file/'+job.id+'.mp4';job.status='done';
+}
 async function handle(req,res,p,u,port){
  try{
+  if(p==='/api/lyric-video/templates'){
+    send(res,200,{templates:Object.entries(TEMPLATES).map(([id,t])=>({id,name:t.name,desc:t.desc,video:t.bg==='video'})),
+     plans:{free:{price:0,maxSeconds:60,watermark:true,hd:false},...PLANS},
+     paymentsConfigured:darajaConfigured(),aiSync:!!process.env.GROQ_API_KEY});return true;}
   if(p==='/api/lyric-video/search'){
     const d=await jget(`https://ytm.xcasper.tech/api/search?q=${enc(u.searchParams.get('q')||'')}`);
     const results=(d.results||[]).filter(r=>r.videoId&&r.type==='song').map(r=>({id:r.videoId,title:r.title,artist:(r.artists||[]).map(a=>a.name).join(', ')||'',thumb:r.thumbnail}));
@@ -89,19 +223,55 @@ async function handle(req,res,p,u,port){
     catch(e){const s=await jget(`https://lrclib.net/api/search?track_name=${enc(title)}&artist_name=${enc(artist)}`);d=(s||[]).find(x=>x.syncedLyrics);if(!d)throw new Error('No synced lyrics found');}
     send(res,200,{lines:parseLRC(d.syncedLyrics),duration:d.duration});return true;}
   if(p==='/api/lyric-video/upload'&&req.method==='POST'){
+    const kind=u.searchParams.get('kind')==='audio'?'audio':'video';
+    const ext=kind==='audio'?'.mp3':'.mp4';
     const buf=await readRaw(req,80*1024*1024);
-    const id=crypto.randomBytes(8).toString('hex')+'.mp4';
+    const id=crypto.randomBytes(8).toString('hex')+ext;
     fs.mkdirSync(path.join(DATA,'uploads'),{recursive:true});fs.writeFileSync(path.join(DATA,'uploads',id),buf);
-    send(res,200,{uploadId:id});return true;}
+    send(res,200,{uploadId:id,kind});return true;}
+  if(p==='/api/lyric-video/sync'&&req.method==='POST'){
+    const b=JSON.parse(await readRaw(req,512*1024));
+    const audioPath=b.audioUploadId?path.join(DATA,'uploads',path.basename(b.audioUploadId)):null;
+    if(audioPath&&!fs.existsSync(audioPath))throw new Error('Audio upload not found');
+    const out=await syncLyrics(audioPath,b.lyrics||'',b.duration);
+    send(res,200,out);return true;}
+  if(p==='/api/lyric-video/pay'&&req.method==='POST'){
+    const b=JSON.parse(await readRaw(req,64*1024));
+    try{send(res,200,await createOrder(b.plan,b.phone));}
+    catch(e){send(res,e.code||400,{error:e.message});}
+    return true;}
+  if(p==='/api/lyric-video/daraja/callback'&&req.method==='POST'){
+    const b=JSON.parse(await readRaw(req,256*1024).catch(()=>Buffer.from('{}')));
+    handleCallback(b);send(res,200,{ResultCode:0,ResultDesc:'Accepted'});return true;}
+  if(p.startsWith('/api/lyric-video/order/')){
+    const orders=loadJSON('orders.json',{}),o=orders[p.split('/').pop()];
+    if(!o){send(res,404,{error:'order not found'});return true;}
+    send(res,200,{status:o.status,plan:o.plan,amount:o.amount,token:o.status==='paid'?o.token:null,
+     error:o.status==='failed'?'Payment not completed. Try again.':null});return true;}
+  if(p==='/api/lyric-video/pass'){
+    const pass=checkPass(u.searchParams.get('token'),false);
+    send(res,200,pass?{valid:true,plan:pass.plan,usesLeft:pass.usesLeft,expiresAt:pass.expiresAt}:{valid:false});return true;}
   if(p==='/api/lyric-video/render'&&req.method==='POST'){
     const b=JSON.parse(await readRaw(req,2*1024*1024));
+    const duration=Math.min(600,Math.max(10,+b.duration||30));
+    const wantsPaid=duration>60||b.full||b.hd||b.noWatermark;
+    let pass=null;
+    if(wantsPaid){
+      pass=checkPass(b.passToken,true);
+      if(!pass){send(res,402,{error:'Full song / HD / no watermark needs a paid pass. Free is 60s with watermark.',
+        plans:PLANS});return true;}
+    }
     const id=crypto.randomBytes(8).toString('hex');
-    const job={id,status:'rendering',songId:b.songId,title:b.title||'Song',artist:b.artist||'',thumb:b.thumb||'',template:b.template||'karaoke',start:Math.max(0,+b.start||0),duration:Math.min(60,Math.max(10,+b.duration||30)),uploadId:b.uploadId||null,lines:b.lines||null};
-    jobs[id]=job;render(job,port).catch(e=>{job.status='error';job.error=e.message;});
-    send(res,200,{jobId:id});return true;}
+    const job={id,status:'queued',songId:b.songId,title:b.title||'Song',artist:b.artist||'',
+     thumb:b.thumb||'',template:TEMPLATES[b.template]?b.template:'karaoke',
+     start:Math.max(0,+b.start||0),duration:wantsPaid?duration:Math.min(60,duration),
+     uploadId:b.uploadId||null,audioUploadId:b.audioUploadId||null,lines:b.lines||null,
+     paid:!!pass,passToken:pass?b.passToken:null};
+    jobs[id]=job;enqueue(job,port);
+    send(res,200,{jobId:id,paid:job.paid,duration:job.duration});return true;}
   if(p.startsWith('/api/lyric-video/job/')){
     const j=jobs[p.split('/').pop()];if(!j){send(res,404,{error:'job not found'});return true;}
-    send(res,200,{status:j.status,file:j.file||null,error:j.error||null});return true;}
+    send(res,200,{status:j.status,file:j.file||null,error:j.error||null,paid:!!j.paid});return true;}
   if(p.startsWith('/api/lyric-video/file/')){
     const f=path.join(DATA,'exports',path.basename(p));
     if(!fs.existsSync(f)){send(res,404,{error:'not found'});return true;}
@@ -110,4 +280,4 @@ async function handle(req,res,p,u,port){
  }catch(e){send(res,500,{error:e.message});return true;}
  return false;
 }
-module.exports={handle};
+module.exports={handle,_internals:{TEMPLATES,PLANS,parseLRC,syncLyrics,issuePass,checkPass,handleCallback,normPhone,buildASS}};
