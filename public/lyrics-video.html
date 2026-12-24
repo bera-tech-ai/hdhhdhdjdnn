@@ -1,19 +1,19 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Lyric Videos — Bera Songs</title>
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#07070d;color:#fff}
+*{box-sizing:border-box}html,body{overflow-x:hidden;max-width:100%}img,video{max-width:100%}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#07070d;color:#fff}
 header{padding:22px 18px 8px;max-width:980px;margin:auto}h1{margin:0;font-size:30px}h1 span{color:#ffd60a}
 .sub{color:#a7a7bd;margin:6px 0 0}main{max-width:980px;margin:auto;padding:16px 18px 60px}
-.search{display:flex;gap:10px}input[type=text],input[type=tel],textarea{flex:1;padding:15px;border-radius:14px;border:1px solid #2a2a3d;background:#12121e;color:#fff;font-size:16px;width:100%}
+.search{display:flex;gap:10px}.search input{min-width:0}.search button{flex:0 0 auto}input[type=text],input[type=tel],textarea{flex:1;min-width:0;padding:15px;border-radius:14px;border:1px solid #2a2a3d;background:#12121e;color:#fff;font-size:16px;width:100%}
 button{border:0;border-radius:14px;padding:15px 20px;background:#ffd60a;color:#111;font-weight:800;font-size:15px;cursor:pointer}
 button:disabled{opacity:.5}.ghost{background:#1c1c2c;color:#fff}.ghost.sel{background:#ffd60a;color:#111}
 .results{display:grid;gap:10px;margin-top:16px}.song{display:flex;gap:12px;align-items:center;background:#12121e;border:1px solid #232336;border-radius:16px;padding:10px;cursor:pointer;text-align:left;color:#fff;width:100%}
 .song img{width:56px;height:56px;border-radius:10px;object-fit:cover}.song b{display:block}.song small{color:#a7a7bd}
 .song.sel{border-color:#ffd60a}
 .grid{display:block;margin-top:10px}
-.previewWrap{position:sticky;top:0;z-index:30;background:#07070d;padding:8px 0 10px}
-.phone{height:min(46vh,520px);width:auto;margin:auto}
-@media(min-width:820px){.grid{display:grid;grid-template-columns:360px 1fr;gap:20px}.previewWrap{top:12px}.phone{height:auto;width:min(100%,360px)}}
+.previewWrap{position:sticky;top:0;z-index:30;background:#07070d;padding:8px 0 10px;max-width:100%}
+.phone{width:min(88vw,300px,calc(52dvh*9/16));margin:auto}
+@media(min-width:820px){.grid{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:20px}.previewWrap{top:12px;align-self:start}.phone{width:min(100%,340px,calc(72dvh*9/16))}}@media(max-width:480px){.sliders{grid-template-columns:1fr}header,main{padding-left:14px;padding-right:14px}h1{font-size:26px}button{padding:13px 14px}}
 .phone{aspect-ratio:9/16;border-radius:26px;overflow:hidden;position:relative;background:#000;border:1px solid #2a2a3d}
 .phone .bg{position:absolute;inset:0;background-size:cover;background-position:center;filter:blur(6px) brightness(.55);transform:scale(1.1)}
 .phone video.bg{filter:brightness(.7);width:100%;height:100%;object-fit:cover;transform:none}
@@ -35,7 +35,7 @@ button:disabled{opacity:.5}.ghost{background:#1c1c2c;color:#fff}.ghost.sel{backg
 .tpl-brokenheart .lyric{color:#ffb3b3;text-shadow:0 0 20px #ff3b3b}
 .tpl-spotify .lyric{color:#d8ffd8}.tpl-cinematic .lyric{top:auto;bottom:12%;transform:none;font-size:20px;font-weight:500}
 .w{color:#fff}.w.on{color:#ffd60a}
-.templates{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 12px;scroll-snap-type:x mandatory}
+.templates{display:flex;gap:10px;overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding:4px 2px 12px;scroll-snap-type:x mandatory}
 .tpl{flex:0 0 148px;scroll-snap-align:start}
 .sliders{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}
 .sliders label{margin:10px 0 2px;font-size:14px}
@@ -45,7 +45,7 @@ button:disabled{opacity:.5}.ghost{background:#1c1c2c;color:#fff}.ghost.sel{backg
 label{display:block;margin:18px 0 6px;color:#cfcfe0;font-weight:700}input[type=range]{width:100%}
 .msg{margin-top:14px;color:#ffd60a;min-height:22px}.err{color:#ff6b6b}
 a.dl{display:inline-block;margin-top:14px;background:#30d158;color:#04150a;font-weight:800;padding:15px 22px;border-radius:14px;text-decoration:none}
-.hidden{display:none}.plans{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:10px}
+.hidden{display:none}.plans{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(160px,100%),1fr));gap:10px;margin-top:10px}
 .plan{background:#12121e;border:1px solid #232336;border-radius:16px;padding:16px;text-align:left;color:#fff;cursor:pointer}
 .plan b{font-size:20px;display:block}.plan small{color:#a7a7bd}.plan.sel{border-color:#ffd60a}
 .mode{display:flex;gap:10px;margin:16px 0}
@@ -56,7 +56,7 @@ a.dl{display:inline-block;margin-top:14px;background:#30d158;color:#04150a;font-
 <div class="mode"><button class="ghost sel" id="modeSong">Search song</button><button class="ghost" id="modeCustom">My audio + lyrics</button></div>
 <div id="songBox">
  <div class="search"><input id="q" type="text" placeholder="Search a song… e.g. Lucid Dreams Juice WRLD"><button id="go">Search</button></div>
- <div id="results" class="results"></div>
+ <div id="results" class="results"></div><div id="picked" class="hidden" style="margin-top:14px;display:flex;gap:10px;align-items:center"><b id="pickedName" style="flex:1;min-width:0"></b><button class="ghost" id="changeSong">Change song</button></div>
 </div>
 <div id="customBox" class="hidden">
  <label>Your audio file</label><input type="file" id="audioFile" accept="audio/*">
@@ -94,7 +94,7 @@ a.dl{display:inline-block;margin-top:14px;background:#30d158;color:#04150a;font-
    <b id="offsetVal" style="flex:1;text-align:center">0.0s</b>
    <button class="ghost" id="offPlus">+0.5s</button></div>
   <small style="color:#a7a7bd">Words too fast/early → press + . Words late → press − . Preview and download match.</small>
-  <label>Start at: <span id="startVal">0s</span></label><input type="range" id="start" min="0" max="180" value="18">
+  <label>Start at: <span id="startVal">18s</span></label><input type="range" id="start" min="0" max="180" value="18">
   <label>Length: <span id="durVal">30s</span></label><input type="range" id="dur" min="10" max="60" value="30">
   <h3>2. Export</h3>
   <div class="plans" id="plans"></div>
@@ -159,8 +159,8 @@ $('payBtn').onclick=async()=>{const phone=$('phoneNum').value.trim();
  }catch(e){$('passMsg').textContent=e.message;$('payBtn').disabled=false;}};
 fetch('/api/lyric-video/templates').then(r=>r.json()).then(d=>{
  $('templates').innerHTML=d.templates.map(t=>`<button class="tpl ${t.id==='karaoke'?'sel':''}" data-t="${t.id}" data-v="${t.video?1:0}"><b>${t.name}</b><small>${t.desc}</small></button>`).join('');
- document.querySelectorAll('.tpl').forEach(b=>b.onclick=()=>{template=b.dataset.t;
-  document.querySelectorAll('.tpl').forEach(x=>x.classList.toggle('sel',x===b));
+ document.querySelectorAll('#templates .tpl').forEach(b=>b.onclick=()=>{template=b.dataset.t;
+  document.querySelectorAll('#templates .tpl').forEach(x=>x.classList.toggle('sel',x===b));
   $('phone').className='phone tpl-'+template+' fx-'+bgFilter;draw($('audio').currentTime||0);});});
 $('modeSong').onclick=()=>{custom=false;$('songBox').classList.remove('hidden');$('customBox').classList.add('hidden');
  $('modeSong').classList.add('sel');$('modeCustom').classList.remove('sel');};
@@ -179,16 +179,22 @@ $('syncBtn').onclick=async()=>{$('syncBtn').disabled=true;$('syncMsg').textConte
   $('studio').classList.remove('hidden');$('phead').innerHTML=`${song.title}<small>${song.artist}</small>`;
   $('plyric').textContent='Press play ▶';$('syncMsg').textContent='Synced ('+d.method+'), '+lines.length+' lines.';
   if(songDuration)$('start').max=Math.max(0,Math.floor(songDuration-15));
+  setTimeout(()=>$('studio').scrollIntoView({behavior:'smooth',block:'start'}),60);
  }catch(e){$('syncMsg').textContent=e.message;}$('syncBtn').disabled=false;};
 async function search(){const q=$('q').value.trim();if(!q)return;$('results').innerHTML='<p>Searching…</p>';
  const d=await(await fetch('/api/lyric-video/search?q='+encodeURIComponent(q))).json();
- $('results').innerHTML=(d.results||[]).map((r,i)=>`<button class="song" data-i="${i}"><img src="${r.thumb}"><span><b>${r.title}</b><small>${r.artist}</small></span></button>`).join('')||'<p>No songs found.</p>';
- document.querySelectorAll('.song').forEach((el,i)=>el.onclick=()=>pick(d.results[i],el));}
+ const seen=new Set();const uniq=(d.results||[]).filter(r=>{const k=(r.title+'|'+r.artist).toLowerCase().replace(/[^a-z0-9]/g,'');if(seen.has(k))return false;seen.add(k);return true;});
+ $('results').innerHTML=uniq.map((r,i)=>`<button class="song" data-i="${i}"><img src="${r.thumb}"><span><b>${r.title}</b><small>${r.artist}</small></span></button>`).join('')||'<p>No songs found.</p>';
+ document.querySelectorAll('.song').forEach((el,i)=>el.onclick=()=>pick(uniq[i],el));}
+$('changeSong').onclick=()=>{$('results').classList.remove('hidden');$('picked').classList.add('hidden');$('q').focus();};
 $('go').onclick=search;$('q').onkeydown=e=>{if(e.key==='Enter')search();};
 async function pick(r,el){song=r;audioUploadId=null;document.querySelectorAll('.song').forEach(x=>x.classList.toggle('sel',x===el));
+ $('results').classList.add('hidden');$('picked').classList.remove('hidden');$('pickedName').textContent=r.title+' — '+r.artist;
  $('studio').classList.remove('hidden');$('phead').innerHTML=`${r.title}<small>${r.artist}</small>`;
  $('bg').style.backgroundImage=`url(${r.thumb})`;$('plyric').textContent='Loading synced lyrics…';
- $('audio').src='/api/stream/'+r.id;$('audio').onloadedmetadata=()=>{$('audio').currentTime=+$('start').value;};
+ const a=$('audio');a.preload='auto';a.src='/api/stream/'+r.id;a.load();
+ seekWhenReady(+$('start').value);
+ setTimeout(()=>$('studio').scrollIntoView({behavior:'smooth',block:'start'}),60);
  try{const d=await(await fetch(`/api/lyric-video/lyrics?title=${encodeURIComponent(r.title)}&artist=${encodeURIComponent(r.artist)}`)).json();
   if(d.error)throw new Error(d.error);lines=d.lines;songDuration=d.duration||0;$('plyric').textContent='Press play ▶';
   if(d.duration)$('start').max=Math.max(0,Math.floor(d.duration-15));
@@ -201,8 +207,27 @@ function draw(t){if(!lines.length)return;let cur=null,next=null;
  const done=Math.min(words.length-1,Math.floor(Math.max(0,t-cur.t-offset)/(end-cur.t-offset)*words.length));
  if(template==='bigwords'||template==='glitch'){$('plyric').textContent=words[Math.min(done,words.length-1)]||'';return;}
  $('plyric').innerHTML=words.map((w,i)=>`<span class="w ${i<=done?'on':''}">${w}</span>`).join(' ');}
-$('audio').ontimeupdate=()=>draw($('audio').currentTime);
-$('start').oninput=e=>{$('startVal').textContent=e.target.value+'s';$('audio').currentTime=+e.target.value;draw(+e.target.value);};
+let seeking=false,rafId=null;
+function endAt(){return (+$('start').value)+(+$('dur').value);}
+function tick(){const a=$('audio');if(a.paused||a.ended){rafId=null;return;}
+ if(!seeking)draw(a.currentTime);
+ if(a.currentTime>=endAt()){a.pause();a.currentTime=+$('start').value;draw(a.currentTime);
+  $('msg').textContent='Preview length ended ('+$('dur').value+'s). Press play to replay, or change Length.';rafId=null;return;}
+ rafId=requestAnimationFrame(tick);}
+$('audio').addEventListener('play',()=>{const a=$('audio');
+ if(a.currentTime>=endAt()-0.2||a.currentTime<+$('start').value-0.5)a.currentTime=+$('start').value;
+ if(!rafId)rafId=requestAnimationFrame(tick);});
+$('audio').addEventListener('playing',()=>{seeking=false;draw($('audio').currentTime);if(!rafId)rafId=requestAnimationFrame(tick);});
+$('audio').addEventListener('seeking',()=>{seeking=true;});
+$('audio').addEventListener('seeked',()=>{seeking=false;draw($('audio').currentTime);});
+['waiting','stalled'].forEach(ev=>$('audio').addEventListener(ev,()=>{if(!$('audio').paused)$('plyric').textContent='Buffering…';}));
+function seekWhenReady(t){const a=$('audio');const go=()=>{try{
+  const sk=a.seekable;const ok=sk&&sk.length&&t>=sk.start(0)&&t<=sk.end(sk.length-1);
+  if(ok||a.readyState>=2){a.currentTime=t;draw(t);}
+  else{a.addEventListener('canplay',()=>{a.currentTime=t;draw(t);},{once:true});}
+ }catch(e){}};if(a.readyState>=1)go();else a.addEventListener('loadedmetadata',go,{once:true});}
+$('start').oninput=e=>{$('startVal').textContent=e.target.value+'s';seekWhenReady(+e.target.value);};
+$('startVal').textContent=$('start').value+'s';$('durVal').textContent=$('dur').value+'s';
 $('dur').oninput=e=>$('durVal').textContent=e.target.value+'s';
 $('upload').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('msg').textContent='Uploading video…';
  $('bgv').src=URL.createObjectURL(f);$('bgv').classList.remove('hidden');$('bg').classList.add('hidden');$('bgv').play();

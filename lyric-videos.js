@@ -249,7 +249,8 @@ async function handle(req,res,p,u,port){
     const d=await jget(`https://ytm.xcasper.tech/api/search?q=${enc(u.searchParams.get('q')||'')}`);
     const results=(d.results||[]).filter(r=>r.videoId&&r.type==='song').map(r=>({id:r.videoId,title:r.title,artist:(r.artists||[]).map(a=>a.name).join(', ')||'',thumb:r.thumbnail}));
     if(d.topResult)results.unshift({id:d.topResult.videoId,title:d.topResult.title,artist:(d.topResult.subtitle||'').split('•')[1]?.trim()||'',thumb:d.topResult.thumbnail});
-    send(res,200,{results:[...new Map(results.map(r=>[r.id,r])).values()].slice(0,15)});return true;}
+    const seen=new Set();const uniq=results.filter(r=>{const k=(r.title+'|'+r.artist).toLowerCase().replace(/[^a-z0-9]/g,'');if(seen.has(r.id)||seen.has(k))return false;seen.add(r.id);seen.add(k);return true;});
+    send(res,200,{results:uniq.slice(0,15)});return true;}
   if(p==='/api/lyric-video/lyrics'){
     const title=u.searchParams.get('title')||'',artist=u.searchParams.get('artist')||'';
     let d;try{d=await jget(`https://lrclib.net/api/get?track_name=${enc(title)}&artist_name=${enc(artist)}`);}
