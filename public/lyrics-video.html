@@ -52,6 +52,17 @@ button:disabled{opacity:.5}.ghost{background:#1c1c2c;color:#fff}.ghost.sel{backg
 .tpl-nightwalk .lyric{font-weight:500;letter-spacing:1px}
 .tpl-massred .lyric{color:#ff5b5b;font-size:40px;letter-spacing:2px;text-transform:uppercase;text-shadow:0 0 22px #ff0000,0 0 44px #ff0000}
 .tpl-moonmask .fxOverlay{box-shadow:inset 0 0 140px 50px rgba(0,0,0,.95);border-radius:50%}
+.tpl-y2kchrome .lyric{color:#e0f7ff;text-shadow:0 0 14px #7dd3fc,0 0 30px #f0abfc;letter-spacing:2px}
+.tpl-loveletter .lyric{font-family:Georgia,serif;font-style:italic;color:#fff1f2}
+.tpl-concertstage .lyric{text-shadow:0 0 22px #facc15}
+.tpl-galaxystars .fxOverlay{background-image:radial-gradient(#fff 1px,transparent 1.6px);background-size:28px 36px;opacity:.8}
+.tpl-beachsunset .lyric{color:#fff7ed;text-shadow:0 2px 18px #ea580c}
+.tpl-snowwinter .fxOverlay{background-image:radial-gradient(#fff 2px,transparent 2.6px);background-size:42px 54px;opacity:.85}
+.tpl-graffiti .lyric{color:#fde047;text-shadow:3px 3px 0 #db2777,-2px -2px 0 #2563eb;transform:rotate(-2deg)}
+.tpl-comicpop .lyric{background:#fff;color:#111;border-radius:22px;padding:14px;box-shadow:6px 6px 0 #facc15}
+.tpl-vinyl .lyric{letter-spacing:2px}.tpl-matrix .lyric{color:#4ade80;font-family:monospace;text-shadow:0 0 16px #22c55e}
+.tpl-splitduet .fxOverlay{background:linear-gradient(90deg,transparent 49.6%,#fff 50%,transparent 50.4%)}
+.tpl-vhsretro .lyric{font-family:monospace;text-shadow:2px 0 #f00,-2px 0 #0ff}
 .templates{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:12px;padding:4px 2px 14px}
 .tpl{padding:8px!important}
 .thumb{display:flex;align-items:center;justify-content:center;aspect-ratio:9/16;border-radius:12px;margin-bottom:8px;position:relative;overflow:hidden;background:linear-gradient(160deg,#23233a,#0a0a14);text-align:center}
@@ -346,7 +357,7 @@ $('payBtn').onclick=async()=>{const phone=$('phoneNum').value.trim();
    if(o.status==='failed'){clearInterval(poll);$('passMsg').textContent=o.error;$('payBtn').disabled=false;}},3000);
  }catch(e){$('passMsg').textContent=e.message;$('payBtn').disabled=false;}};
 fetch('/api/lyric-video/templates').then(r=>r.json()).then(d=>{
- const SCENE={karaoke:'🎤',bigwords:'💥',emoji:'😍',sadnight:'🌙',glow:'✨',spotify:'🎧',neon:'💜',rain:'🌧️',brokenheart:'💔',moonlight:'🚗',gold:'👑',slowmo:'🐌',cinematic:'🎬',glitch:'⚡',velocity:'🏎️',zoom3d:'🔍',beatflash:'💡',photodump:'📸',triplesplit:'🪟',moodyframe:'🖼️',butterfly:'🦋',playerfloat:'🎵',fairylight:'🧚',nightwalk:'🚶',massred:'🔥',moonmask:'🌕'};
+ const SCENE={karaoke:'🎤',bigwords:'💥',emoji:'😍',sadnight:'🌙',glow:'✨',spotify:'🎧',neon:'💜',rain:'🌧️',brokenheart:'💔',moonlight:'🚗',gold:'👑',slowmo:'🐌',cinematic:'🎬',glitch:'⚡',velocity:'🏎️',zoom3d:'🔍',beatflash:'💡',photodump:'📸',triplesplit:'🪟',moodyframe:'🖼️',butterfly:'🦋',playerfloat:'🎵',fairylight:'🧚',nightwalk:'🚶',massred:'🔥',moonmask:'🌕',y2kchrome:'🪩',loveletter:'💌',concertstage:'🎤',galaxystars:'🌌',beachsunset:'🌅',snowwinter:'❄️',graffiti:'🎨',comicpop:'💬',vinyl:'💿',matrix:'💚',splitduet:'👥',vhsretro:'📼'};
  $('templates').innerHTML=d.templates.map(t=>`<button class="tpl ${t.id==='karaoke'?'sel':''}" data-t="${t.id}" data-v="${t.video?1:0}"><span class="thumb thumb-${t.id}"><span class="scene">${SCENE[t.id]||'🎵'}</span><span class="play">▶</span><em>I still <b>see</b> your shadows</em></span><b>${t.name}</b><small>${t.desc}</small></button>`).join('');
  document.querySelectorAll('#templates .tpl').forEach(b=>b.onclick=()=>{template=b.dataset.t;
   document.querySelectorAll('#templates .tpl').forEach(x=>x.classList.toggle('sel',x===b));
@@ -470,10 +481,11 @@ function wordTimes(line,nextT){
  return{words:words.map((w,i)=>{const t=acc;acc+=span*weights[i]/total;return{t,text:w};}),end};
 }
 
-const EMOJI_WORDS=[[/love|heart|baby|kiss|beautiful|girl|forever|darling/i,'❤️'],[/happy|smile|joy|dance|party|good|shine|sun|bright/i,'😊'],[/sad|cry|tears|hurt|pain|alone|lost|miss|broken|goodbye|leave/i,'😢'],[/fire|burn|hot|flame|lit/i,'🔥'],[/dream|sleep|night|moon|star/i,'🌙'],[/money|rich|gold|king|queen|boss/i,'👑'],[/rain|storm|cold|winter/i,'🌧️'],[/fly|sky|angel|heaven|high/i,'🕊️'],[/die|death|grave|ghost/i,'💀'],[/drink|wine|drunk|club/i,'🍷'],[/car|drive|road|ride/i,'🚗'],[/phone|call|text/i,'📱'],[/time|wait|forever|always/i,'⏰'],[/home|house/i,'🏠'],[/eyes|see|look|watch/i,'👀'],[/shadow|dark|fear|scared/i,'🌑']];
-function emojiFor(text){for(const [re,e] of EMOJI_WORDS)if(re.test(text))return e;return '🎵';}
+const EMOJI_MAP={love:'❤️',heart:'❤️',baby:'❤️',kiss:'❤️',beautiful:'❤️',girl:'❤️',darling:'❤️',happy:'😊',smile:'😊',joy:'😊',sad:'😢',cry:'😢',tears:'😢',hurt:'😢',pain:'😢',alone:'😢',lost:'😢',broken:'💔',heartbreak:'💔',fire:'🔥',hot:'🔥',burn:'🔥',dream:'🌙',night:'🌙',moon:'🌙',sleep:'😴',home:'🏠',house:'🏠',king:'👑',queen:'👑',money:'💰',rain:'🌧️',shadow:'🌑',dark:'🌑',star:'⭐',fly:'✈️',plane:'✈️',car:'🚗',drive:'🚗',ocean:'🌊',waves:'🌊',sun:'☀️',cold:'❄️',snow:'❄️',rose:'🥀',diamond:'💎',shine:'💎',pray:'🙏',god:'🙏',angel:'👼',devil:'😈',party:'🍾',drink:'🍾',pills:'💊',gun:'🔫',death:'⚰️',die:'⚰️',eyes:'👁️',see:'👁️',mind:'🧠',head:'🧠',think:'💭',time:'⏰',wake:'⏰',phone:'📱',call:'📱',leave:'🚪',run:'🏃',dance:'💃',music:'🎵',song:'🎵'};
+function emojiForWord(text){const w=String(text||'').toLowerCase().replace(/[^a-z']/g,'');return EMOJI_MAP[w]||null;}
+function emojiFor(text){return emojiForWord(text);}
 let lastWordKey='';
-function popEmoji(text){const el=$('floatEmoji');el.textContent=emojiFor(text);el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');}
+function popEmoji(text){const e=emojiForWord(text);if(!e)return;const el=$('floatEmoji');el.textContent=e;el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');}
 function draw(t){
  // Beat pulse for beat templates: scale/flash on the detected beat grid.
  if(beat&&['velocity','beatflash','brokenheart','massred','glitch'].includes(template)){
@@ -493,12 +505,15 @@ function draw(t){
   if(textAnim==='pop')ly.classList.add('anim-pop');
   else if(textAnim==='fade'||textAnim==='typewriter')ly.classList.add('anim-fade');
   else if(textAnim==='slide')ly.classList.add('anim-slide');}
- if(template==='bigwords'||template==='glitch'){$('plyric').textContent=(wt.words[Math.max(0,done)]||wt.words[0]||{}).text?.toUpperCase()||'';return;}
+ if(template==='bigwords'||template==='glitch'){const bw=(wt.words[Math.max(0,done)]||wt.words[0]||{}).text||'';const be=textAnim==='emoji'?emojiForWord(bw):null;$('plyric').textContent=be?(' '+be+' '):bw.toUpperCase();return;}
  const wk=cur.t+'|'+done+'|'+textAnim+'|'+template;
  if(wk!==lastWordKey){const prev=lastWordKey;lastWordKey=wk;
-  const showEmo=(textAnim==='emoji'||textAnim==='pop');
-  $('plyric').innerHTML=wt.words.map((w,i)=>`<span class="w ${i<done?'on':''} ${i===done?'now jump':''}">${escH(w.text)}${showEmo&&i===done?`<span class="emo">${emojiFor(w.text+' '+cur.text)}</span>`:''}</span>`).join(' ');
-  if(showEmo&&done>=0)popEmoji(wt.words[done].text+' '+cur.text);}
+  const showEmo=(textAnim==='emoji'||template==='emoji');
+  const bump=(textAnim==='emoji'||textAnim==='pop');
+  $('plyric').innerHTML=wt.words.map((w,i)=>{const e=showEmo?emojiForWord(w.text):null;
+   const label=e?`<span class="emoWord" aria-label="${escH(w.text)}"> ${e} </span>`:escH(w.text);
+   return `<span class="w ${i<done?'on':''} ${i===done?'now':''} ${i===done&&bump?'jump':''}">${label}</span>`;}).join(' ');
+  if(showEmo&&done>=0)popEmoji(wt.words[done].text);}
 }let seeking=false,rafId=null;
 function endAt(){return (+$('start').value)+(+$('dur').value);}
 function tick(){const a=$('audio');if(a.paused||a.ended){rafId=null;return;}

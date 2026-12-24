@@ -72,11 +72,12 @@ function wordTimes(line,nextT){
  const ws=words.map((w,i)=>{const t=acc;acc+=span*weights[i]/total;return{t:+t.toFixed(3),text:w};});
  return{words:ws,end};
 }
-const SYM=[[/dream|sleep|night|moon/i,'☾'],[/love|heart/i,'♥'],[/plane|fly|gone|leave/i,'✈'],[/wake|morning|sun/i,'☀'],[/fire|burn/i,'♨'],[/cry|tears|sad/i,'☂'],[/star|shine/i,'★'],[/rain/i,'☂'],[/phone|call/i,'☎']];
-function symFor(t){for(const[r,e]of SYM)if(r.test(t))return e;return '♪';}
+const SYM={love:'♥',heart:'♥',baby:'♥',kiss:'♥',beautiful:'♥',girl:'♥',darling:'♥',happy:'☺',smile:'☺',joy:'☺',sad:'☂',cry:'☂',tears:'☂',hurt:'☂',pain:'☂',alone:'☂',lost:'☂',broken:'♥',heartbreak:'♥',fire:'♨',hot:'♨',burn:'♨',dream:'☾',night:'☾',moon:'☾',sleep:'☾',home:'⌂',house:'⌂',king:'♛',queen:'♛',money:'$',rain:'☂',shadow:'●',dark:'●',star:'★',fly:'✈',plane:'✈',car:'✿',drive:'✿',ocean:'≈',waves:'≈',sun:'☀',cold:'❄',snow:'❄',rose:'✿',diamond:'◆',shine:'◆',pray:'✞',god:'✞',angel:'✞',devil:'♠',party:'♪',drink:'♪',pills:'✚',gun:'♠',death:'✞',die:'✞',eyes:'◉',see:'◉',mind:'☁',head:'☁',think:'☁',time:'◷',wake:'◷',phone:'☎',call:'☎',leave:'➜',run:'➜',dance:'♪',music:'♪',song:'♪'};
+function symForWord(t){const w=String(t||'').toLowerCase().replace(/[^a-z']/g,'');return SYM[w]||null;}
+function symFor(t){return symForWord(t);}
 function assTime(s){s=Math.max(0,s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),sec=(s%60).toFixed(2).padStart(5,'0');return `${h}:${String(m).padStart(2,'0')}:${sec}`;}
 function esc(t){return String(t||'').replace(/[{}]/g,'').replace(/\n/g,' ');}
-// 26 templates: style + background. bg: cover|video|gradient colors|black ; deco prefix/suffix symbols
+// 38 templates: style + background. bg: cover|video|gradient colors|black ; deco prefix/suffix symbols
 const TEMPLATES={
  karaoke:{name:'Karaoke Cover',desc:'Bright cover, word-by-word highlight',size:54,primary:'&H0000FFFF',secondary:'&H00FFFFFF',align:2,marginV:420,bold:1,spacing:0,bg:'cover'},
  bigwords:{name:'Big Words',desc:'Your own video, huge words pop',size:92,primary:'&H00FFFFFF',secondary:'&H00FFFFFF',align:5,marginV:0,bold:1,spacing:0,bg:'video',wordsOnly:1},
@@ -103,7 +104,19 @@ const TEMPLATES={
  fairylight:{name:'Fairy Light',desc:'Twinkling warm fairy lights',size:54,primary:'&H00FFE9A8',secondary:'&H00FFFFFF',align:5,marginV:0,bold:1,spacing:1,bg:['0x1a1200','0x3a2a00','0x070400'],fx:'fairylight',deco:'★'},
  nightwalk:{name:'Night Walk Quote',desc:'Night street lyric quote',size:56,primary:'&H00FFFFFF',secondary:'&H00AAAAAA',align:5,marginV:0,bold:0,spacing:1,bg:['0x02040a','0x0a1830','0x010204'],fx:'nightwalk'},
  massred:{name:'Mass Glowing Red',desc:'Attitude red glow, rap/mass edit',size:72,primary:'&H003B3BFF',secondary:'&H00FFFFFF',align:5,marginV:0,bold:1,spacing:2,bg:'black',fx:'massred'},
- moonmask:{name:'Moon Mask Cinematic',desc:'Moon circle cinematic frame',size:54,primary:'&H00FFFFFF',secondary:'&H00FFE9A8',align:2,marginV:320,bold:1,spacing:1,bg:['0x02040f','0x10204a','0x000000'],fx:'moonmask',deco:'☾'}};
+ moonmask:{name:'Moon Mask Cinematic',desc:'Moon circle cinematic frame',size:54,primary:'&H00FFFFFF',secondary:'&H00FFE9A8',align:2,marginV:320,bold:1,spacing:1,bg:['0x02040f','0x10204a','0x000000'],fx:'moonmask',deco:'☾'},
+ y2kchrome:{name:'Y2K Chrome',desc:'CapCut Y2K chrome shine',size:58,primary:'&H00FFFFFF',secondary:'&H00FFE14F',align:5,marginV:0,bold:1,spacing:2,bg:['0x0f172a','0x581c87','0x020617'],fx:'y2kchrome',deco:'★'},
+ loveletter:{name:'Love Letter',desc:'Handwritten love letter',size:54,primary:'&H00FFFFFF',secondary:'&H00FFB6E8',align:5,marginV:0,bold:0,spacing:1,bg:['0x2a0a1a','0x5b1230','0x12040c'],fx:'loveletter',deco:'♥'},
+ concertstage:{name:'Concert Stage',desc:'Stage lights, crowd energy',size:62,primary:'&H00FFFFFF',secondary:'&H0000D7FF',align:5,marginV:0,bold:1,spacing:1,bg:'video',fx:'concertstage'},
+ galaxystars:{name:'Galaxy Stars',desc:'Dreamy galaxy stars',size:54,primary:'&H00FFFFFF',secondary:'&H00FFB6E8',align:5,marginV:0,bold:1,spacing:2,bg:['0x020617','0x1e1b4b','0x000000'],fx:'galaxystars',deco:'★'},
+ beachsunset:{name:'Beach Sunset',desc:'Waves and orange sunset',size:54,primary:'&H00FFFFFF',secondary:'&H00FFE9A8',align:2,marginV:360,bold:1,spacing:1,bg:['0x431407','0x9a3412','0x111827'],fx:'beachsunset'},
+ snowwinter:{name:'Snow Winter',desc:'Falling snow, soft sad',size:54,primary:'&H00FFFFFF',secondary:'&H00FFB24F',align:5,marginV:0,bold:0,spacing:2,bg:['0x0f172a','0x334155','0x020617'],fx:'snowwinter',deco:'❄'},
+ graffiti:{name:'Graffiti Wall',desc:'Spray-paint bold words',size:68,primary:'&H0000FFFF',secondary:'&H00FF4FD8',align:5,marginV:0,bold:1,spacing:1,bg:'video',fx:'graffiti'},
+ comicpop:{name:'Comic Pop',desc:'Comic bubble fun lyrics',size:56,primary:'&H00000000',secondary:'&H003B3BFF',align:5,marginV:0,bold:1,spacing:0,bg:['0xfacc15','0xf472b6','0x2563eb'],fx:'comicpop'},
+ vinyl:{name:'Vinyl Record',desc:'Retro vinyl spinning feel',size:54,primary:'&H00FFFFFF',secondary:'&H00FFE9A8',align:2,marginV:340,bold:1,spacing:3,bg:'black',fx:'vinyl',deco:'♪'},
+ matrix:{name:'Matrix Code',desc:'Green code rain rap',size:56,primary:'&H0059D130',secondary:'&H00FFFFFF',align:5,marginV:0,bold:1,spacing:2,bg:'black',fx:'matrix'},
+ splitduet:{name:'Split Duet',desc:'Split-screen duet style',size:54,primary:'&H00FFFFFF',secondary:'&H0000FFFF',align:5,marginV:0,bold:1,spacing:1,bg:'video',fx:'splitduet'},
+ vhsretro:{name:'VHS Retro',desc:'Old camera VHS date feel',size:54,primary:'&H00FFFFFF',secondary:'&H0000FFFF',align:2,marginV:300,bold:1,spacing:2,bg:'video',fx:'vhsretro'}};
 function fxChain(s,W,H,beat){if(!s.fx)return '';const bpm=Math.min(200,Math.max(50,(beat&&beat.bpm)||120)),bo=(beat&&beat.offset)||0,bf=(bpm/60).toFixed(4);
  const b=Math.max(8,Math.round(18*W/720));
  switch(s.fx){
@@ -117,6 +130,18 @@ function fxChain(s,W,H,beat){if(!s.fx)return '';const bpm=Math.min(200,Math.max(
   case 'nightwalk':return `,eq=brightness=-0.08:saturation=0.8,vignette=PI/3.9`;
   case 'massred':return `,eq=saturation=1.1,drawbox=x=0:y=ih*0.42:w=iw:h=ih*0.16:color=red@0.18:t=fill,vignette=PI/4`;
   case 'moonmask':return `,vignette=PI/3.2,eq=brightness=-0.04`;
+  case 'y2kchrome':return `,eq=saturation=1.35:contrast=1.1,hue=h=12,vignette=PI/4.5`;
+  case 'loveletter':return `,eq=saturation=1.15:brightness=0.03,vignette=PI/4.2`;
+  case 'concertstage':return `,eq=saturation=1.3:contrast=1.12,drawbox=x=0:y=ih*0.82:w=iw:h=ih*0.18:color=black@0.65:t=fill`;
+  case 'galaxystars':return `,noise=alls=28:allf=u,eq=brightness=0.02,vignette=PI/4`;
+  case 'beachsunset':return `,colorbalance=rs=0.22:gs=0.05:bs=-0.18,eq=saturation=1.25`;
+  case 'snowwinter':return `,noise=alls=22:allf=u,eq=saturation=0.75:brightness=0.04`;
+  case 'graffiti':return `,eq=saturation=1.45:contrast=1.15`;
+  case 'comicpop':return `,eq=saturation=1.35:contrast=1.08`;
+  case 'vinyl':return `,noise=alls=10:allf=t,vignette=PI/3.6`;
+  case 'matrix':return `,hue=h=90:s=1.4,eq=contrast=1.2:brightness=-0.05,noise=alls=14:allf=t`;
+  case 'splitduet':return `,drawbox=x=iw/2-2:y=0:w=4:h=ih:color=white@0.85:t=fill`;
+  case 'vhsretro':return `,noise=alls=18:allf=t,eq=saturation=0.8:contrast=0.95,rgbashift=rh=3:bh=-3`;
   default:return '';}}
 // Background filters: preview CSS mirrors these FFmpeg chains.
 const FILTERS={
@@ -167,15 +192,14 @@ function buildASS(lines,tpl,start,dur,title,artist,W,H,watermark,offset,opts){of
      const ws=Math.max(0,w.t-start);
      const we=Math.min(dur,j+1<wt.words.length?wt.words[j+1].t-start:t1);
      if(we<=0||ws>=dur)return;
-     a+=`Dialogue: 0,${assTime(ws)},${assTime(Math.max(ws+0.15,we))},Main,,0,0,0,,${s.shake?'{\\fscx115\\fscy115}':animTag}${esc(w.text).toUpperCase()}\n`;});
+     const _sym=(anim==='emoji')?symForWord(w.text):null;a+=`Dialogue: 0,${assTime(ws)},${assTime(Math.max(ws+0.15,we))},Main,,0,0,0,,${s.shake?'{\\fscx115\\fscy115}':animTag}${_sym?(' '+_sym+' '):esc(w.text).toUpperCase()}\n`;});
     return;
   }
   // \k durations from real word starts (centiseconds), first word may start after line t.
   let kk=wt.words.map((w,j)=>{
    const ws=w.t, we=j+1<wt.words.length?wt.words[j+1].t:wt.end;
    const lead=j===0?Math.max(0,ws-l.t):0;
-   return `{\\kf${Math.max(5,Math.round((we-ws+lead)*100))}}${esc(w.text)}`;}).join(' ');
-  if(s.emoji||anim==='emoji'||anim==='pop')kk='{\\fs'+Math.round(s.size*k*textScale*0.9)+'}'+symFor(text)+'\\N'+kk;
+   const _sym=(anim==='emoji'||s.emoji)?symForWord(w.text):null;return `{\\kf${Math.max(5,Math.round((we-ws+lead)*100))}}${_sym?(' '+_sym+' '):esc(w.text)}`;}).join(' ');
   if(s.deco)kk=`${s.deco} ${kk} ${s.deco}`;
   a+=`Dialogue: 0,${assTime(t0)},${assTime(t1)},Main,,0,0,0,,${animTag}${kk}\n`;
  });
