@@ -4,6 +4,7 @@
 // (Single KES50 / Monthly KES200 / Yearly KES1000 via Daraja STK). Render queue: 1 at a time.
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
 const {spawn}=require('child_process');
+const EMOJI_PNGS=require('./emoji-pngs');
 const jobs={},enc=encodeURIComponent;
 const DATA=process.env.VERCEL?'/tmp/bera-lyric-videos':path.join(__dirname,'.lyric-videos');
 const PLANS={single:{price:50,label:'Single full video',days:0,uses:1},
@@ -72,9 +73,16 @@ function wordTimes(line,nextT){
  const ws=words.map((w,i)=>{const t=acc;acc+=span*weights[i]/total;return{t:+t.toFixed(3),text:w};});
  return{words:ws,end};
 }
-const SYM={love:'♥',heart:'♥',baby:'♥',kiss:'♥',beautiful:'♥',girl:'♥',darling:'♥',happy:'☺',smile:'☺',joy:'☺',sad:'☂',cry:'☂',tears:'☂',hurt:'☂',pain:'☂',alone:'☂',lost:'☂',broken:'♥',heartbreak:'♥',fire:'♨',hot:'♨',burn:'♨',dream:'☾',night:'☾',moon:'☾',sleep:'☾',home:'⌂',house:'⌂',king:'♛',queen:'♛',money:'$',rain:'☂',shadow:'●',dark:'●',star:'★',fly:'✈',plane:'✈',car:'✿',drive:'✿',ocean:'≈',waves:'≈',sun:'☀',cold:'❄',snow:'❄',rose:'✿',diamond:'◆',shine:'◆',pray:'✞',god:'✞',angel:'✞',devil:'♠',party:'♪',drink:'♪',pills:'✚',gun:'♠',death:'✞',die:'✞',eyes:'◉',see:'◉',mind:'☁',head:'☁',think:'☁',time:'◷',wake:'◷',phone:'☎',call:'☎',leave:'➜',run:'➜',dance:'♪',music:'♪',song:'♪'};
-function symForWord(t){const w=String(t||'').toLowerCase().replace(/[^a-z']/g,'');return SYM[w]||null;}
-function symFor(t){return symForWord(t);}
+const EMOJI_MAP={love:'❤️',heart:'❤️',baby:'❤️',kiss:'❤️',beautiful:'❤️',girl:'❤️',darling:'❤️',happy:'😊',smile:'😊',joy:'😊',sad:'😢',cry:'😢',tears:'😢',hurt:'😢',pain:'😢',alone:'😢',lost:'😢',broken:'💔',heartbreak:'💔',fire:'🔥',hot:'🔥',burn:'🔥',dream:'🌙',night:'🌙',moon:'🌙',sleep:'😴',home:'🏠',house:'🏠',king:'👑',queen:'👑',money:'💰',rain:'🌧️',shadow:'🌑',dark:'🌑',star:'⭐',fly:'✈️',plane:'✈️',car:'🚗',drive:'🚗',ocean:'🌊',waves:'🌊',sun:'☀️',cold:'❄️',snow:'❄️',rose:'🥀',diamond:'💎',shine:'💎',pray:'🙏',god:'🙏',angel:'👼',devil:'😈',party:'🍾',drink:'🍾',pills:'💊',gun:'🔫',death:'⚰️',die:'⚰️',eyes:'👁️',see:'👁️',mind:'🧠',head:'🧠',think:'💭',time:'⏰',wake:'⏰',phone:'📱',call:'📱',leave:'🚪',run:'🏃',dance:'💃',music:'🎵',song:'🎵'};
+function emojiForWord(t){const w=String(t||'').toLowerCase().replace(/[^a-z']/g,'');return EMOJI_MAP[w]||null;}
+// DejaVu advance widths (per 1000em, ASCII 32-126) to place emoji PNG overlays
+// inline exactly where the preview shows the emoji replacing the word.
+const FONT_W={"sans": [318, 401, 460, 838, 636, 950, 780, 275, 390, 390, 500, 838, 318, 361, 318, 337, 636, 636, 636, 636, 636, 636, 636, 636, 636, 636, 337, 337, 838, 838, 838, 531, 1000, 684, 686, 698, 770, 632, 575, 775, 752, 295, 295, 656, 557, 863, 748, 787, 603, 787, 695, 635, 611, 732, 684, 989, 685, 611, 685, 390, 337, 390, 838, 500, 500, 613, 635, 550, 635, 615, 352, 635, 634, 278, 278, 579, 278, 974, 634, 612, 635, 635, 411, 521, 392, 634, 592, 818, 592, 592, 525, 636, 337, 636, 838], "sansB": [348, 456, 521, 838, 696, 1002, 872, 306, 457, 457, 523, 838, 380, 415, 380, 365, 696, 696, 696, 696, 696, 696, 696, 696, 696, 696, 400, 400, 838, 838, 838, 580, 1000, 774, 762, 734, 830, 683, 683, 821, 837, 372, 372, 775, 637, 995, 837, 850, 733, 850, 770, 720, 682, 812, 774, 1103, 771, 724, 725, 457, 365, 457, 838, 500, 500, 675, 716, 593, 716, 678, 435, 716, 712, 343, 343, 665, 343, 1042, 712, 687, 716, 716, 493, 595, 478, 712, 652, 924, 645, 652, 582, 712, 365, 712, 838], "serif": [318, 402, 460, 838, 636, 950, 890, 275, 390, 390, 500, 838, 318, 338, 318, 337, 636, 636, 636, 636, 636, 636, 636, 636, 636, 636, 337, 337, 838, 838, 838, 536, 1000, 722, 735, 765, 802, 730, 694, 799, 872, 395, 401, 747, 664, 1024, 875, 820, 673, 820, 753, 685, 667, 843, 722, 1028, 712, 660, 695, 390, 337, 390, 838, 500, 500, 596, 640, 560, 640, 592, 370, 640, 644, 320, 310, 606, 320, 948, 644, 602, 640, 640, 478, 513, 402, 644, 565, 856, 564, 565, 527, 636, 337, 636, 838], "serifB": [348, 439, 521, 838, 696, 950, 903, 306, 473, 473, 523, 838, 348, 415, 348, 365, 696, 696, 696, 696, 696, 696, 696, 696, 696, 696, 369, 369, 838, 838, 838, 586, 1000, 776, 845, 796, 867, 762, 710, 854, 945, 468, 473, 869, 703, 1107, 914, 871, 752, 871, 831, 722, 744, 872, 776, 1123, 776, 714, 730, 473, 365, 473, 838, 500, 500, 648, 699, 609, 699, 636, 430, 699, 727, 380, 362, 693, 380, 1058, 727, 667, 699, 699, 527, 563, 462, 727, 581, 861, 596, 581, 568, 643, 364, 643, 838], "mono": [602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602], "monoB": [602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602, 602]};
+function textWidth(text,font,bold,size,spacing){
+ const table=FONT_W[(font==='serif'?'serif':font==='mono'?'mono':'sans')+(bold?'B':'')]||FONT_W.sans;
+ let w=0;for(const ch of String(text)){const c=ch.codePointAt(0);
+  w+=(c>=32&&c<=126?table[c-32]:600)/1000*size+(spacing||0);}
+ return w*0.88;} // libass renders ~0.88x nominal advance at PlayRes scale (frame-measured)
 function assTime(s){s=Math.max(0,s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),sec=(s%60).toFixed(2).padStart(5,'0');return `${h}:${String(m).padStart(2,'0')}:${sec}`;}
 function esc(t){return String(t||'').replace(/[{}]/g,'').replace(/\n/g,' ');}
 // 38 templates: style + background. bg: cover|video|gradient colors|black ; deco prefix/suffix symbols
@@ -158,7 +166,7 @@ const FILTERS={
 function filterChain(name,W){const f=FILTERS[name];if(!f||!f.ffmpeg)return '';
  const t=Math.max(10,Math.round(30*W/720));
  return ','+f.ffmpeg.replace('FRAME',`drawbox=x=0:y=0:w=iw:h=ih:color=black@0.92:t=${t}`);}
-const TEXT_COLORS={yellow:'&H0000D7FF',white:'&H00FFFFFF',pink:'&H00E88AFF',green:'&H0059D130',red:'&H003B3BFF',blue:'&H00FFB24F'};
+const TEXT_COLORS={yellow:'&H000AD6FF',white:'&H00FFFFFF',pink:'&H00E28AFF',green:'&H0060D71E',red:'&H005B5BFF',blue:'&H00FFB24F'};
 const TEXT_FONTS={sans:'DejaVu Sans',serif:'DejaVu Serif',mono:'DejaVu Sans Mono',condensed:'DejaVu Sans Condensed'};
 const TEXT_ANIMS=['none','pop','fade','typewriter','slide','emoji'];
 const TEXT_POS={top:8,center:5,bottom:2};
@@ -168,42 +176,78 @@ function buildASS(lines,tpl,start,dur,title,artist,W,H,watermark,offset,opts){of
  const outlineW=Math.min(10,Math.max(0,opts.outline==null?3:+opts.outline||0));
  const glowW=Math.min(10,Math.max(0,+opts.glow||0));
  const s=TEMPLATES[tpl]||TEMPLATES.karaoke,k=W/720;
+ const fontSize=Math.round(s.size*k*textScale);
+ const bold=opts.bold==null?s.bold:(opts.bold?1:0);
  const align=TEXT_POS[opts.position]||s.align;
  const marginV=opts.position==='top'?Math.round(150*k):opts.position==='bottom'?Math.round(300*k):Math.round(s.marginV*k);
  const anim=TEXT_ANIMS.includes(opts.animation)?opts.animation:'none';
- const animTag=anim==='emoji'?'{\\fscx55\\fscy55\\t(0,200,\\fscx112\\fscy112)\\t(200,340,\\fscx100\\fscy100)}':anim==='fade'?'{\\fad(250,250)}':anim==='pop'?'{\\fscx60\\fscy60\\t(0,220,\\fscx100\\fscy100)}':
+ const showEmo=(anim==='emoji'||!!s.emoji);
+ const animTag=anim==='emoji'?'':anim==='fade'||anim==='typewriter'?'{\\fad(250,250)}':anim==='pop'?'{\\fscx60\\fscy60\\t(0,220,\\fscx100\\fscy100)}':
   anim==='slide'?'{\\fad(180,180)\\fscx92\\fscy92\\t(0,260,\\fscx100\\fscy100)}':
   glowW>0?`{\\blur${(glowW*0.7).toFixed(1)}}`:'';
- let a=`[Script Info]\nScriptType: v4.00+\nPlayResX: ${W}\nPlayResY: ${H}\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n`;
- a+=`Style: Main,${fontName},${Math.round(s.size*k*textScale)},${TEXT_COLORS[opts.textColor]||s.primary},${s.secondary},&H00000000,${glowW>0?(TEXT_COLORS[opts.textColor]||s.primary):'&H64000000'},${opts.bold==null?s.bold:(opts.bold?1:0)},${opts.italic?1:0},0,0,100,100,${s.spacing},0,1,${outlineW},${glowW>0?Math.round(glowW*k):2},${align},40,40,${marginV},1\n`;
+ let a=`[Script Info]\nScriptType: v4.00+\nPlayResX: ${W}\nPlayResY: ${H}\nWrapStyle: 2\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n`;
+ a+=`Style: Main,${fontName},${fontSize},${TEXT_COLORS[opts.textColor]||s.primary},${s.secondary},&H00000000,${glowW>0?(TEXT_COLORS[opts.textColor]||s.primary):'&H64000000'},${bold},${opts.italic?1:0},0,0,100,100,${s.spacing},0,1,${outlineW},${glowW>0?Math.round(glowW*k):2},${align},40,40,${marginV},1\n`;
  a+=`Style: Head,DejaVu Sans,${Math.round(40*k)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,1,0,0,0,100,100,0,0,1,2,1,8,40,40,${Math.round(70*k)},1\n`;
  a+=`Style: Mark,DejaVu Sans,${Math.round(30*k)},&H99FFFFFF,&H99FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,1,0,2,40,40,${Math.round(36*k)},1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n`;
  a+=`Dialogue: 0,${assTime(0)},${assTime(dur)},Head,,0,0,0,,${esc(title)}\\N{\\fs${Math.round(30*k)}}${esc(artist)}\n`;
  if(watermark)a+=`Dialogue: 0,${assTime(0)},${assTime(dur)},Mark,,0,0,0,,Made with Bera Songs\n`;
- const sel=lines.map(l=>({t:l.t+offset,end:l.end?l.end+offset:undefined,text:l.text,words:l.words?l.words.map(w=>({t:w.t+offset,text:w.text})):undefined})).filter(l=>l.t>=start-0.1&&l.t<start+dur);
+ const emojis=[]; // {emoji,t0,t1,x,y,h} colour PNG overlays, inline replacing the word
+ const emoH=Math.round(fontSize*1.02),emoBoxW=Math.round(fontSize*1.02);
+ const spaceW=textWidth(' ',opts.font,bold,fontSize,s.spacing);
+ // Include a line already singing at `start` (preview shows it; export dropped it).
+ const sel=lines.map(l=>({t:l.t+offset,end:l.end?l.end+offset:undefined,text:l.text,words:l.words?l.words.map(w=>({t:w.t+offset,text:w.text})):undefined}))
+  .filter((l,i,arr)=>l.t<start+dur&&((arr[i+1]?arr[i+1].t:l.t+4)>start));
  sel.forEach((l,i)=>{
   const nextAbs=sel[i+1]?sel[i+1].t:null;
   const wt=wordTimes(l,nextAbs);
   const t0=Math.max(0,l.t-start);
   const t1=Math.min(dur,Math.max(t0+0.5,wt.end-start));
-  let text=esc(l.text);
+  if(t1<=0)return;
   if(s.wordsOnly){
     wt.words.forEach((w,j)=>{
      const ws=Math.max(0,w.t-start);
      const we=Math.min(dur,j+1<wt.words.length?wt.words[j+1].t-start:t1);
      if(we<=0||ws>=dur)return;
-     const _sym=(anim==='emoji')?symForWord(w.text):null;a+=`Dialogue: 0,${assTime(ws)},${assTime(Math.max(ws+0.15,we))},Main,,0,0,0,,${s.shake?'{\\fscx115\\fscy115}':animTag}${_sym?(' '+_sym+' '):esc(w.text).toUpperCase()}\n`;});
+     const emo=showEmo?emojiForWord(w.text):null;
+     if(emo){const dim=EMOJI_PNGS.dim[emo]||[96,96],h=Math.round(fontSize*1.5),wpx=Math.round(h*dim[0]/dim[1]);
+      emojis.push({emoji:emo,t0:ws,t1:Math.max(ws+0.15,we),x:Math.round((W-wpx)/2),y:Math.round((H-h)/2),h});
+      a+=`Dialogue: 0,${assTime(ws)},${assTime(Math.max(ws+0.15,we))},Main,,0,0,0,,${animTag}\\h\n`;return;}
+     a+=`Dialogue: 0,${assTime(ws)},${assTime(Math.max(ws+0.15,we))},Main,,0,0,0,,${s.shake?'{\\fscx115\\fscy115}':animTag}${esc(w.text).toUpperCase()}\n`;});
     return;
   }
-  // \k durations from real word starts (centiseconds), first word may start after line t.
-  let kk=wt.words.map((w,j)=>{
-   const ws=w.t, we=j+1<wt.words.length?wt.words[j+1].t:wt.end;
+  // Tokens with measured widths; we wrap ourselves (WrapStyle 2) so emoji
+  // overlay x/y is known exactly, matching the preview's inline emoji.
+  const tokens=wt.words.map((w,j)=>{
+   const ws=w.t,we=j+1<wt.words.length?wt.words[j+1].t:wt.end;
    const lead=j===0?Math.max(0,ws-l.t):0;
-   const _sym=(anim==='emoji'||s.emoji)?symForWord(w.text):null;return `{\\kf${Math.max(5,Math.round((we-ws+lead)*100))}}${_sym?(' '+_sym+' '):esc(w.text)}`;}).join(' ');
-  if(s.deco)kk=`${s.deco} ${kk} ${s.deco}`;
+   const emo=showEmo?emojiForWord(w.text):null;
+   return{emo,text:w.text,kf:Math.max(5,Math.round((we-ws+lead)*100)),
+    width:emo?emoBoxW:textWidth(w.text,opts.font,bold,fontSize,s.spacing)};});
+  if(s.deco){const dw=textWidth(s.deco,opts.font,bold,fontSize,s.spacing);
+   tokens.unshift({deco:1,text:s.deco,kf:0,width:dw});
+   tokens.push({deco:1,text:s.deco,kf:0,width:dw});}
+  const maxW=W-80,visual=[];let cur=[],curW=0;
+  for(const tok of tokens){
+   const add=(cur.length?spaceW:0)+tok.width;
+   if(cur.length&&curW+add>maxW){visual.push({toks:cur,width:curW});cur=[tok];curW=tok.width;}
+   else{cur.push(tok);curW+=add;}}
+  if(cur.length)visual.push({toks:cur,width:curW});
+  const lineH=Math.round(fontSize*1.32),totalH=lineH*visual.length;
+  const topY=align===5?Math.round((H-totalH)/2):align===8?marginV:H-marginV-totalH;
+  const kk=visual.map((vl,vi)=>{
+   let x=(W-vl.width)/2;
+   const parts=vl.toks.map(tok=>{
+    const tx=x;x+=tok.width+spaceW;
+    if(tok.emo){const dim=EMOJI_PNGS.dim[tok.emo]||[96,96],wpx=Math.round(emoH*dim[0]/dim[1]);
+     emojis.push({emoji:tok.emo,t0,t1,x:Math.round(tx+(emoBoxW-wpx)/2),
+      y:Math.round(topY+vi*lineH+(lineH-emoH)/2),h:emoH});
+     // hard spaces reserve the emoji's slot in the ASS line
+     return `{\\kf${tok.kf}}`+'\\h'.repeat(Math.max(1,Math.round(emoBoxW/Math.max(1,spaceW))));}
+    return tok.deco?esc(tok.text):`{\\kf${tok.kf}}${esc(tok.text)}`;});
+   return parts.join(' ');}).join('\\N');
   a+=`Dialogue: 0,${assTime(t0)},${assTime(t1)},Main,,0,0,0,,${animTag}${kk}\n`;
  });
- return a;
+ return{ass:a,emojis};
 }
 // ---- persistent orders/passes (JSON file, atomic-ish) ----
 function storeFile(n){fs.mkdirSync(DATA,{recursive:true});return path.join(DATA,n);}
@@ -429,7 +473,8 @@ async function render(job,port){
  if(!lines){lines=(await fetchLyrics(job.title,job.artist)).lines;}
  if(!lines||!lines.length)throw new Error('No synced lyrics for this song');
  const ass=path.join(tmp,'lyrics.ass');
- fs.writeFileSync(ass,buildASS(lines,template,start,duration,job.title,job.artist,W,H,!paid,offset,{textScale:job.textScale,textColor:job.textColor,font:job.font,bold:job.bold,italic:job.italic,outline:job.outline,glow:job.glow,animation:job.animation,position:job.position}));
+ const built=buildASS(lines,template,start,duration,job.title,job.artist,W,H,!paid,offset,{textScale:job.textScale,textColor:job.textColor,font:job.font,bold:job.bold,italic:job.italic,outline:job.outline,glow:job.glow,animation:job.animation,position:job.position});
+ fs.writeFileSync(ass,built.ass);
  const audioInput=audioUploadId?path.join(DATA,'uploads',path.basename(audioUploadId))
   :`http://127.0.0.1:${port}/api/stream/${enc(job.songId)}`;
  const s=TEMPLATES[template]||TEMPLATES.karaoke;
@@ -451,40 +496,61 @@ async function render(job,port){
    if(!fs.existsSync(img))throw new Error('Uploaded image not found on server — upload it again');
    inputs=['-loop','1','-framerate','30','-i',img];
    vf=bgFx+filterChain(bg.filter,W)+fxChain(s,W,H,job.beat)+(s.bars?`,drawbox=y=0:h=${Math.round(H*0.09)}:color=black:t=fill,drawbox=y=${Math.round(H*0.91)}:h=${Math.round(H*0.09)}:color=black:t=fill`:'');
- }else if(s.bg==='cover'&&job.thumb){
+ }else if((s.bg==='cover'||bg.filter==='photoframe')&&job.thumb){
    const img=path.join(tmp,'cover.jpg');
    const r=await fetch(job.thumb);fs.writeFileSync(img,Buffer.from(await r.arrayBuffer()));
    inputs=['-loop','1','-framerate','30','-i',img];
    vf='COVERFILL';
  }else if(Array.isArray(s.bg)){
-   inputs=['-f','lavfi','-i',`gradients=s=${W}x${H}:c0=${s.bg[0]}:c1=${s.bg[1]}:c2=${s.bg[2]}:c3=${s.bg[0]}:speed=0.01`];vf=bgFx+filterChain(bg.filter,W)+fxChain(s,W,H,job.beat);
+   inputs=['-f','lavfi','-i',`gradients=s=${W}x${H}:c0=${s.bg[0]}:c1=${s.bg[1]}:c2=${s.bg[2]}:c3=${s.bg[0]}:speed=0.002`];vf=bgFx+filterChain(bg.filter,W)+fxChain(s,W,H,job.beat);
  }else{
    inputs=['-f','lavfi','-i',`color=c=black:s=${W}x${H}:r=30`];vf=bgFx+filterChain(bg.filter,W)+fxChain(s,W,H,job.beat);
  }
  const out=path.join(dir,job.id+'.mp4');
  const assF='ass='+ass.replace(/:/g,'\\:');
+ const scrim=`,drawbox=x=0:y=0:w=iw:h=${Math.round(H*0.18)}:color=black@0.45:t=fill,drawbox=x=0:y=${Math.round(H*0.82)}:w=iw:h=${Math.round(H*0.18)}:color=black@0.45:t=fill`;
+ const adjFx=(blurPx>0?`,boxblur=${blurPx}:2`:'')+`,lutrgb=r='min(255,val*${mult.toFixed(3)})':g='min(255,val*${mult.toFixed(3)})':b='min(255,val*${mult.toFixed(3)})',eq=saturation=${sat.toFixed(2)}`;
  // Photo Frame: black grain background, uploaded media inset centre with white border, B&W.
- const fc=(vf==='COVERFILL')
-  ? `[0:v]split=2[bgs][fgs];[bgs]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=24:2,eq=brightness=-0.18:saturation=1.2[bg2];[fgs]scale=${W}:${H}:force_original_aspect_ratio=decrease[fg2];[bg2][fg2]overlay=(W-w)/2:(H-h)/2,drawbox=x=0:y=0:w=iw:h=${Math.round(H*0.18)}:color=black@0.45:t=fill,drawbox=x=0:y=${Math.round(H*0.82)}:w=iw:h=${Math.round(H*0.18)}:color=black@0.45:t=fill${filterChain(bg.filter,W)}${fxChain(s,W,H,job.beat)},${assF}[v]`
-  :(bg.filter==='photoframe'&&(uploadId||imageId))
-  ? `[0:v]${bgFx},split=2[bgs][fgs];[bgs]hue=s=0,eq=brightness=-0.94:contrast=1.3,noise=alls=26:allf=t+u[bg2];[fgs]scale=${Math.round(W*0.84)}:${Math.round(H*0.84)}:force_original_aspect_ratio=increase,crop=${Math.round(W*0.84)}:${Math.round(H*0.84)},hue=s=0,eq=contrast=1.15,pad=iw+14:ih+14:7:7:white[fg2];[bg2][fg2]overlay=(W-w)/2:(H-h)/2${s.slow?',setpts=1.6*PTS':''},${assF}[v]`
-  : `[0:v]${vf},${assF}[v]`;
+ const fc=(vf==='COVERFILL'&&bg.filter==='photoframe')
+  ? `[0:v]split=2[bgs][fgs];[bgs]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},hue=s=0,eq=brightness=-0.94:contrast=1.3,noise=alls=26:allf=t+u[bg2];[fgs]scale=${Math.round(W*0.84)}:${Math.round(H*0.84)}:force_original_aspect_ratio=increase,crop=${Math.round(W*0.84)}:${Math.round(H*0.84)}${adjFx},hue=s=0,eq=contrast=1.15,pad=iw+14:ih+14:7:7:white[fg2];[bg2][fg2]overlay=(W-w)/2:(H-h)/2${fxChain(s,W,H,job.beat)}${scrim},${assF}[v]`
+  :(vf==='COVERFILL')
+  ? `[0:v]split=2[bgs][fgs];[bgs]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=24:2,eq=brightness=-0.18:saturation=1.2[bg2];[fgs]scale=${Math.round(W*zoom)}:${Math.round(H*zoom)}:force_original_aspect_ratio=decrease${adjFx}[fg2];[bg2][fg2]overlay=(W-w)/2:(H-h)/2${scrim}${filterChain(bg.filter,W)}${fxChain(s,W,H,job.beat)},${assF}[v]`
+  :(bg.filter==='photoframe'&&vf!=='COVERFILL')
+  ? `[0:v]${bgFx},split=2[bgs][fgs];[bgs]hue=s=0,eq=brightness=-0.94:contrast=1.3,noise=alls=26:allf=t+u[bg2];[fgs]scale=${Math.round(W*0.84)}:${Math.round(H*0.84)}:force_original_aspect_ratio=increase,crop=${Math.round(W*0.84)}:${Math.round(H*0.84)},hue=s=0,eq=contrast=1.15,pad=iw+14:ih+14:7:7:white[fg2];[bg2][fg2]overlay=(W-w)/2:(H-h)/2${s.slow?',setpts=1.6*PTS':''}${fxChain(s,W,H,job.beat)}${scrim},${assF}[v]`
+  : `[0:v]${vf}${scrim},${assF}[v]`;
  let fcFinal=fc,inputsFinal=inputs,audioIdx=1;
- if(s.fx==='triplesplit'&&uploadId){
+ if(s.fx==='triplesplit'&&vf!=='COVERFILL'&&bg.filter!=='photoframe'){
   const ph=Math.floor(H/3);
-  fcFinal=`[0:v]${bgFx},split=3[a][b][c];[a]crop=${W}:${ph}:0:0[p1];[b]crop=${W}:${ph}:0:${ph}[p2];[c]crop=${W}:${ph}:0:${2*ph}[p3];[p1][p2][p3]vstack=inputs=3,${assF}[v]`;
+  fcFinal=`[0:v]${bgFx},split=3[a][b][c];[a]crop=${W}:${ph}:0:0[p1];[b]crop=${W}:${ph}:0:${ph}[p2];[c]crop=${W}:${ph}:0:${2*ph}[p3];[p1][p2][p3]vstack=inputs=3${scrim},${assF}[v]`;
  }
  if(s.fx==='photodump'&&Array.isArray(photoIds)&&photoIds.length){
   const ids=photoIds.slice(0,20).map(id=>path.join(DATA,'uploads',path.basename(id))).filter(f=>fs.existsSync(f));
   if(ids.length){
    inputsFinal=[];ids.forEach(f=>inputsFinal.push('-loop','1','-t',String(Math.max(1.2,duration/ids.length)),'-i',f));
-   const parts=ids.map((_,i)=>`[${i}:v]${bgFx},fps=30,format=yuv420p[v${i}]`).join(';');
-   fcFinal=parts+';'+ids.map((_,i)=>`[v${i}]`).join('')+`concat=n=${ids.length}:v=1:a=0,loop=loop=-1:size=32767,trim=duration=${duration},${assF}[v]`;
+   const parts=ids.map((_,i)=>`[${i}:v]${bgFx}${filterChain(bg.filter,W)},fps=30,format=yuv420p[v${i}]`).join(';');
+   fcFinal=parts+';'+ids.map((_,i)=>`[v${i}]`).join('')+`concat=n=${ids.length}:v=1:a=0,loop=loop=-1:size=32767,trim=duration=${duration}${scrim},${assF}[v]`;
    audioIdx=ids.length;
   }
  }
- const args=['-y',...inputsFinal,'-ss',String(start),'-t',String(duration),'-i',audioInput,
-  '-filter_complex',fcFinal,
+ // Colour emoji overlays: one input per unique emoji, enabled per line timing.
+ let fcOut=fcFinal;const emojiInputs=[];
+ if(built.emojis.length){
+  const uniq=[...new Set(built.emojis.map(e=>e.emoji))];
+  const idx={};
+  uniq.forEach((e,i)=>{const f=path.join(tmp,'emo'+i+'.png');
+   fs.writeFileSync(f,Buffer.from(EMOJI_PNGS.png[e],'base64'));
+   idx[e]=audioIdx+1+i;emojiInputs.push('-loop','1','-framerate','30','-i',f);});
+  let cur='v';const chains=[];
+  built.emojis.forEach((e,i)=>{
+   const dim=EMOJI_PNGS.dim[e.emoji]||[96,96],wpx=Math.round(e.h*dim[0]/dim[1]);
+   chains.push(`[${idx[e.emoji]}:v]scale=${wpx}:${e.h}[emo${i}]`);
+   chains.push(`[${cur}][emo${i}]overlay=${e.x}:${e.y}:enable='between(t,${e.t0.toFixed(2)},${e.t1.toFixed(2)})'[v${i}]`);
+   cur='v'+i;});
+  fcOut=fcFinal.replace(/\[v\]$/,'[vbase]')+';'+chains.join(';').replace('[v][emo0]','[vbase][emo0]');
+  fcOut=fcOut.replace(new RegExp('\\[v'+(built.emojis.length-1)+'\\]$'),'[v]');
+ }
+ const args=['-y',...inputsFinal,'-ss',String(start),'-t',String(duration),'-i',audioInput,...emojiInputs,
+  '-filter_complex',fcOut,
   '-map','[v]','-map',audioIdx+':a','-t',String(duration),'-r','30','-c:v','libx264','-preset','veryfast',
   '-crf',paid?'20':'23','-pix_fmt','yuv420p','-c:a','aac','-b:a','160k','-shortest',out];
  await new Promise((ok,no)=>{const p=spawn('ffmpeg',args);let err='';p.stderr.on('data',d=>err+=d);
@@ -589,7 +655,10 @@ async function searchSongs(q,continuation){
 async function handle(req,res,p,u,port){
  try{
   if(p==='/api/lyric-video/templates'){
-    send(res,200,{templates:Object.entries(TEMPLATES).map(([id,t])=>({id,name:t.name,desc:t.desc,video:t.bg==='video'})),
+    send(res,200,{templates:Object.entries(TEMPLATES).map(([id,t])=>({id,name:t.name,desc:t.desc,video:t.bg==='video',
+     bg:Array.isArray(t.bg)?t.bg:(t.bg||'black'),size:t.size,primary:t.primary,secondary:t.secondary,
+     align:t.align,marginV:t.marginV,bold:t.bold,spacing:t.spacing,deco:t.deco||'',emoji:!!t.emoji,
+     wordsOnly:!!t.wordsOnly,slow:!!t.slow,bars:!!t.bars})),
      filters:Object.entries(FILTERS).map(([id,f])=>({id,name:f.name,desc:f.desc})),
      plans:{free:{price:0,maxSeconds:60,watermark:true,hd:false},...PLANS},
      paymentsConfigured:darajaConfigured(),aiSync:!!process.env.GROQ_API_KEY});return true;}

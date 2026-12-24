@@ -194,6 +194,24 @@ input[type=range]{accent-color:#ff4fd8}
  .tabbarIn{max-width:760px}
  .results{grid-template-columns:1fr 1fr}
 }
+
+/* Preview = download parity fixes */
+.phone{container-type:inline-size}
+.lyric{font-size:calc(var(--tplsize,7.5)*1cqw*var(--tscale,1));line-height:1.65;padding-top:.35em}
+.tpl-bigwords .lyric,.tpl-glitch .lyric{font-size:calc(var(--tplsize,12.8)*1cqw*var(--tscale,1))}
+.tpl-cinematic .lyric{font-size:calc(var(--tplsize,6.4)*1cqw*var(--tscale,1))}
+.tpl-massred .lyric{font-size:calc(var(--tplsize,10)*1cqw*var(--tscale,1))}
+.head{font-size:5.6cqw;top:5.5%}.head small{font-size:4.2cqw}
+.mark{font-size:4.2cqw;bottom:2.8%}
+.w{color:var(--ucolor,#fff)}
+.w.now{transform:scale(1.1)}
+@keyframes wordJump{0%{transform:translateY(8px) scale(.7);opacity:0}55%{transform:translateY(-5px) scale(1.16)}100%{transform:translateY(0) scale(1.1)}}
+.swatch{background:var(--sw,#888)!important;box-shadow:none!important}
+.scrim{background:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.45)) top/100% 18% no-repeat,linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.45)) bottom/100% 18% no-repeat}
+.fx-photoframe .bg,.fx-photoframe video.bg{inset:8%;width:84%;height:84%;outline:2px solid #fff;object-fit:cover}
+.fx-photoframe #bgFill{display:none}
+.phone:not(.coverMode) #bgFill{display:none}
+.tpl-cinematic .fxOverlay{box-shadow:inset 0 11.5cqh 0 #000,inset 0 -11.5cqh 0 #000}
 </style></head><body>
 <header><h1>Lyric <span>Videos</span></h1><p class="sub"><a href="/" style="color:#ffd60a">← Back to Bera Songs</a></p>
 <p class="sub">26 templates. Free 60s with watermark · Full song HD no watermark from KES 50.</p></header>
@@ -301,9 +319,9 @@ input[type=range]{accent-color:#ff4fd8}
 const $=id=>document.getElementById(id);
 let song=null,lines=[],template='karaoke',uploadId=null,audioUploadId=null,custom=false,songDuration=0;
 let offset=0,bgFilter='none',photoIds=[],photoUrls=[],photoTimer=null,imageId=null,beat=null,syncMode='line';
-let textScale=1,textColor='yellow',textFont='sans',textOutline=3,textGlow=0,textAnim='emoji',textPos=null,textBold=null,textItalic=false,lastLineKey='';
+let TPL={},textColorTouched=false,textScale=1,textColor='yellow',textFont='sans',textOutline=3,textGlow=0,textAnim='emoji',textPos=null,textBold=null,textItalic=false,lastLineKey='';
 // CapCut-style bottom tabs: preview stays fixed above, panel swaps below it.
-function resetBrightDefaults(){template='karaoke';bgFilter='none';$('bgBlur').value=0;$('bgDarken').value=0;$('bgBright').value=0;$('bgZoom').value=100;$('bgSat').value=100;document.querySelectorAll('#filters .tpl').forEach(x=>x.classList.toggle('sel',x.dataset.f==='none'));document.querySelectorAll('#templates .tpl').forEach(x=>x.classList.toggle('sel',x.dataset.t==='karaoke'));$('phone').className='phone tpl-karaoke fx-none'+(song&&song.thumb&&!uploadId&&!imageId?' coverMode':'');applyBg();}
+function resetBrightDefaults(){template='karaoke';bgFilter='none';$('bgBlur').value=0;$('bgDarken').value=0;$('bgBright').value=0;$('bgZoom').value=100;$('bgSat').value=100;document.querySelectorAll('#filters .tpl').forEach(x=>x.classList.toggle('sel',x.dataset.f==='none'));document.querySelectorAll('#templates .tpl').forEach(x=>x.classList.toggle('sel',x.dataset.t==='karaoke'));applyTemplate();applyBg();}
 function openStudio(title){resetBrightDefaults();document.body.classList.add('studio-open');$('studio').classList.remove('hidden');if(title)$('studioTitle').textContent=title;}
 function closeStudio(){document.body.classList.remove('studio-open');$('studio').classList.add('hidden');$('audio').pause();}
 $('studioBack').onclick=closeStudio;$('studioExport').onclick=()=>showTab('export');
@@ -326,7 +344,7 @@ const FILTER_LIST=[['none','None','Original colours'],['vintage','Vintage','Film
 $('filters').innerHTML=FILTER_LIST.map(f=>`<button class="tpl ${f[0]==='none'?'sel':''}" data-f="${f[0]}"><span class="thumb" style="background:linear-gradient(160deg,#6b4a8c,#123a6b 55%,#0f3d22);filter:${FILTER_CSS[f[0]]||'none'}"><em>Your <b>lyrics</b> ♪</em></span><b>${f[1]}</b><small>${f[2]}</small></button>`).join('');
 document.querySelectorAll('#filters .tpl').forEach(b=>b.onclick=()=>{bgFilter=b.dataset.f;
  document.querySelectorAll('#filters .tpl').forEach(x=>x.classList.toggle('sel',x===b));
- $('phone').className='phone tpl-'+template+' fx-'+bgFilter+($('phone').classList.contains('coverMode')?' coverMode':'');applyBg();});
+ applyTemplate();applyBg();});
 let plan='free',passToken=localStorage.getItem('lvPass')||'';
 const PLANS=[['free','Free','60s · watermark · 720p'],['single','KES 50','Single full video · HD · no watermark'],
  ['monthly','KES 200','Monthly unlimited full · HD'],['yearly','KES 1,000','Yearly unlimited full · HD']];
@@ -358,11 +376,32 @@ $('payBtn').onclick=async()=>{const phone=$('phoneNum').value.trim();
  }catch(e){$('passMsg').textContent=e.message;$('payBtn').disabled=false;}};
 fetch('/api/lyric-video/templates').then(r=>r.json()).then(d=>{
  const SCENE={karaoke:'🎤',bigwords:'💥',emoji:'😍',sadnight:'🌙',glow:'✨',spotify:'🎧',neon:'💜',rain:'🌧️',brokenheart:'💔',moonlight:'🚗',gold:'👑',slowmo:'🐌',cinematic:'🎬',glitch:'⚡',velocity:'🏎️',zoom3d:'🔍',beatflash:'💡',photodump:'📸',triplesplit:'🪟',moodyframe:'🖼️',butterfly:'🦋',playerfloat:'🎵',fairylight:'🧚',nightwalk:'🚶',massred:'🔥',moonmask:'🌕',y2kchrome:'🪩',loveletter:'💌',concertstage:'🎤',galaxystars:'🌌',beachsunset:'🌅',snowwinter:'❄️',graffiti:'🎨',comicpop:'💬',vinyl:'💿',matrix:'💚',splitduet:'👥',vhsretro:'📼'};
+ d.templates.forEach(t=>TPL[t.id]=t);
  $('templates').innerHTML=d.templates.map(t=>`<button class="tpl ${t.id==='karaoke'?'sel':''}" data-t="${t.id}" data-v="${t.video?1:0}"><span class="thumb thumb-${t.id}"><span class="scene">${SCENE[t.id]||'🎵'}</span><span class="play">▶</span><em>I still <b>see</b> your shadows</em></span><b>${t.name}</b><small>${t.desc}</small></button>`).join('');
  document.querySelectorAll('#templates .tpl').forEach(b=>b.onclick=()=>{template=b.dataset.t;
   document.querySelectorAll('#templates .tpl').forEach(x=>x.classList.toggle('sel',x===b));
-  $('phone').className='phone tpl-'+template+' fx-'+bgFilter+($('phone').classList.contains('coverMode')?' coverMode':'');draw($('audio').currentTime||0);});});
+  applyTemplate();draw($('audio').currentTime||0);});applyTemplate();});
 
+
+const assHex=c=>{const m=/&H00([0-9A-Fa-f]{6})/.exec(c||'');if(!m)return '#fff';
+ const v=m[1];return '#'+v.slice(4,6)+v.slice(2,4)+v.slice(0,2);};
+function applyTemplate(){
+ const t=TPL[template]||{};const ph=$('phone');
+ const hasOwn=!!(uploadId||imageId||photoIds.length);
+ const coverBg=!hasOwn&&(t.bg==='cover'||t.bg==='video'||t.bg==='photos'||bgFilter==='photoframe');
+ ph.className='phone tpl-'+template+' fx-'+bgFilter+(coverBg&&song&&song.thumb?' coverMode':'');
+ ph.style.setProperty('--tplsize',((t.size||54)/720*100).toFixed(2));
+ if(!hasOwn&&Array.isArray(t.bg)&&bgFilter!=='photoframe'){
+  const c=t.bg.map(x=>'#'+String(x).replace('0x',''));
+  $('bg').style.backgroundImage=`linear-gradient(160deg,${c[1]},${c[0]} 55%,${c[2]})`;
+ }else if(!hasOwn&&t.bg==='black'&&bgFilter!=='photoframe'){
+  $('bg').style.backgroundImage='none';$('bg').style.backgroundColor='#000';
+ }else if(!hasOwn&&song&&song.thumb){
+  $('bg').style.backgroundImage=`url(${song.thumb})`;$('bg').style.backgroundColor='';
+ }
+ $('bgv').playbackRate=t.slow?1/1.6:1;
+ applyTextStyle();
+}
 // ---- text style controls: font, colour, size, outline, glow, animation, position, format ----
 const FONTS=[['sans','Modern','system-ui,-apple-system,Segoe UI,Roboto,sans-serif'],
  ['serif','Elegant','Georgia,"Times New Roman",serif'],
@@ -370,16 +409,25 @@ const FONTS=[['sans','Modern','system-ui,-apple-system,Segoe UI,Roboto,sans-seri
  ['condensed','Condensed','"Arial Narrow",system-ui,sans-serif']];
 $('fontChips').innerHTML=FONTS.map(f=>`<button class="chip ${f[0]==='sans'?'sel':''}" data-font="${f[0]}" style="font-family:${f[2]}">${f[1]}</button>`).join('');
 const COLORS=[['yellow','#ffd60a'],['white','#ffffff'],['pink','#ff8ae2'],['green','#1ed760'],['red','#ff5b5b'],['blue','#4fb2ff']];
-$('colorSwatches').innerHTML=COLORS.map(c=>`<button class="swatch ${c[0]==='yellow'?'sel':''}" data-color="${c[0]}" style="background:${c[1]}" aria-label="${c[0]}"></button>`).join('');
+$('colorSwatches').innerHTML=COLORS.map(c=>`<button class="swatch ${c[0]==='yellow'?'sel':''}" data-color="${c[0]}" style="--sw:${c[1]}" aria-label="${c[0]}"></button>`).join('');
 const ANIMS=[['emoji','Emoji Jump 😊'],['pop','Pop'],['fade','Fade'],['typewriter','Typewriter'],['slide','Slide up'],['none','None']];
 $('animChips').innerHTML=ANIMS.map(a=>`<button class="chip ${a[0]==='emoji'?'sel':''}" data-anim="${a[0]}">${a[1]}</button>`).join('');
 const POS=[['','Template'],['top','Top'],['center','Centre'],['bottom','Bottom']];
 $('posChips').innerHTML=POS.map(a=>`<button class="chip ${a[0]===''?'sel':''}" data-pos="${a[0]}">${a[1]}</button>`).join('');
 $('fmtChips').innerHTML=`<button class="chip" id="fmtBold">Bold</button><button class="chip" id="fmtItalic">Italic</button>`;
 function applyTextStyle(){
- const ph=$('phone'),ly=$('plyric');
+ const ph=$('phone'),ly=$('plyric');const t=TPL[template]||{};
+ const userCol=(COLORS.find(c=>c[0]===textColor)||COLORS[0])[1];
+ ph.style.setProperty('--wcolor',textColorTouched?userCol:assHex(t.primary));
+ ph.style.setProperty('--ucolor',assHex(t.secondary));
+ ly.style.fontWeight=textBold===false?500:(t.bold===0&&textBold===null?500:800);
+ ly.style.letterSpacing=((t.spacing||0)/720*100)+'cqw';
+ const align=textPos==='top'?8:textPos==='bottom'?2:textPos==='center'?5:(t.align||5);
+ const mv=textPos==='top'?150:textPos==='bottom'?300:(t.marginV||0);
+ if(align===5){ly.style.top='50%';ly.style.bottom='auto';ly.style.transform='translateY(-50%)';}
+ else if(align===8){ly.style.top=(mv/1280*100)+'%';ly.style.bottom='auto';ly.style.transform='none';}
+ else{ly.style.top='auto';ly.style.bottom=(mv/1280*100)+'%';ly.style.transform='none';}
  ph.style.setProperty('--tscale',textScale);
- ph.style.setProperty('--wcolor',(COLORS.find(c=>c[0]===textColor)||COLORS[0])[1]);
  ph.style.setProperty('--tfont',(FONTS.find(f=>f[0]===textFont)||FONTS[0])[2]);
  ph.classList.toggle('pos-top',textPos==='top');
  ph.classList.toggle('pos-bottom',textPos==='bottom');
@@ -392,7 +440,7 @@ function applyTextStyle(){
 }
 document.querySelectorAll('#fontChips .chip').forEach(b=>b.onclick=()=>{textFont=b.dataset.font;
  document.querySelectorAll('#fontChips .chip').forEach(x=>x.classList.toggle('sel',x===b));applyTextStyle();});
-document.querySelectorAll('#colorSwatches .swatch').forEach(b=>b.onclick=()=>{textColor=b.dataset.color;
+document.querySelectorAll('#colorSwatches .swatch').forEach(b=>b.onclick=()=>{textColor=b.dataset.color;textColorTouched=true;
  document.querySelectorAll('#colorSwatches .swatch').forEach(x=>x.classList.toggle('sel',x===b));applyTextStyle();});
 document.querySelectorAll('#animChips .chip').forEach(b=>b.onclick=()=>{textAnim=b.dataset.anim;
  document.querySelectorAll('#animChips .chip').forEach(x=>x.classList.toggle('sel',x===b));applyTextStyle();});
@@ -461,7 +509,7 @@ $('go').onclick=search;$('q').onkeydown=e=>{if(e.key==='Enter')search();};
 async function pick(r,el){song=r;audioUploadId=null;document.querySelectorAll('.song').forEach(x=>x.classList.toggle('sel',x===el));
  $('results').classList.add('hidden');$('picked').classList.remove('hidden');$('pickedName').textContent=r.title+' — '+r.artist;
  openStudio(r.title+' — '+r.artist);$('phead').innerHTML=`${r.title}<small>${r.artist}</small>`;
- $('bg').style.backgroundImage=`url(${r.thumb})`;$('bgFill').style.backgroundImage=`url(${r.thumb})`;$('phone').classList.add('coverMode');$('plyric').textContent='Loading synced lyrics…';
+ $('bgFill').style.backgroundImage=`url(${r.thumb})`;applyTemplate();$('plyric').textContent='Loading synced lyrics…';
  const a=$('audio');a.preload='auto';a.src='/api/stream/'+r.id;a.load();
  seekWhenReady(+$('start').value);
  
@@ -488,6 +536,7 @@ let lastWordKey='';
 function popEmoji(text){const e=emojiForWord(text);if(!e)return;const el=$('floatEmoji');el.textContent=e;el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');}
 function draw(t){
  // Beat pulse for beat templates: scale/flash on the detected beat grid.
+ if(beat){const bd=(60/beat.bpm)+'s';$('bg').style.animationDuration=bd;$('bgv').style.animationDuration=bd;}
  if(beat&&['velocity','beatflash','brokenheart','massred','glitch'].includes(template)){
   const ph=((t-beat.offset)*(beat.bpm/60))%1,pulse=Math.max(0,1-ph*3);
   $('phone').style.transform=`scale(${1+pulse*0.012})`;
@@ -510,10 +559,11 @@ function draw(t){
  if(wk!==lastWordKey){const prev=lastWordKey;lastWordKey=wk;
   const showEmo=(textAnim==='emoji'||template==='emoji');
   const bump=(textAnim==='emoji'||textAnim==='pop');
-  $('plyric').innerHTML=wt.words.map((w,i)=>{const e=showEmo?emojiForWord(w.text):null;
+  const deco=(TPL[template]||{}).deco||'';
+  $('plyric').innerHTML=(deco?escH(deco)+' ':'')+wt.words.map((w,i)=>{const e=showEmo?emojiForWord(w.text):null;
    const label=e?`<span class="emoWord" aria-label="${escH(w.text)}"> ${e} </span>`:escH(w.text);
-   return `<span class="w ${i<done?'on':''} ${i===done?'now':''} ${i===done&&bump?'jump':''}">${label}</span>`;}).join(' ');
-  if(showEmo&&done>=0)popEmoji(wt.words[done].text);}
+   return `<span class="w ${i<done?'on':''} ${i===done?'now':''} ${i===done&&bump?'jump':''}">${label}</span>`;}).join(' ')+(deco?' '+escH(deco):'');
+  }
 }let seeking=false,rafId=null;
 function endAt(){return (+$('start').value)+(+$('dur').value);}
 function tick(){const a=$('audio');if(a.paused||a.ended){rafId=null;return;}
@@ -522,6 +572,8 @@ function tick(){const a=$('audio');if(a.paused||a.ended){rafId=null;return;}
   $('msg').textContent='Preview length ended ('+$('dur').value+'s). Press play to replay, or change Length.';rafId=null;return;}
  rafId=requestAnimationFrame(tick);}
 $('audio').addEventListener('play',()=>{const a=$('audio');
+ const bv=$('bgv');if(uploadId&&bv.duration){const off=Math.max(0,a.currentTime-+$('start').value);
+  try{bv.currentTime=(off/((TPL[template]||{}).slow?1.6:1))%bv.duration;}catch(e){}bv.play();}
  if(a.currentTime>=endAt()-0.2||a.currentTime<+$('start').value-0.5)a.currentTime=+$('start').value;
  if(!rafId)rafId=requestAnimationFrame(tick);});
 $('audio').addEventListener('playing',()=>{seeking=false;draw($('audio').currentTime);if(!rafId)rafId=requestAnimationFrame(tick);});
@@ -537,37 +589,37 @@ $('start').oninput=e=>{$('startVal').textContent=e.target.value+'s';seekWhenRead
 $('startVal').textContent=$('start').value+'s';$('durVal').textContent=$('dur').value+'s';
 $('dur').oninput=e=>$('durVal').textContent=e.target.value+'s';
 $('upload').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('uploadName').textContent=f.name;$('msg').textContent='Uploading video…';
- $('phone').classList.remove('coverMode');$('bgv').src=URL.createObjectURL(f);$('bgv').classList.remove('hidden');$('bg').classList.add('hidden');$('bgv').play();
+ $('bgv').src=URL.createObjectURL(f);$('bgv').classList.remove('hidden');$('bg').classList.add('hidden');$('bgv').play();
  const d=await(await fetch('/api/lyric-video/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f})).json();
  if(d.error){$('msg').textContent=d.error;return;}
- uploadId=d.uploadId;$('removeVideo').classList.remove('hidden');applyBg();$('msg').textContent='Video ready — it will be in the download.';};
+ uploadId=d.uploadId;$('removeVideo').classList.remove('hidden');applyTemplate();applyBg();$('msg').textContent='Video ready — it will be in the download.';};
 $('photos').onchange=async e=>{const files=[...e.target.files].slice(0,20);if(!files.length)return;$('photosName').textContent=files.length+' photos chosen';
  $('photoMsg').textContent='Uploading '+files.length+' photos…';photoIds=[];photoUrls=files.map(f=>URL.createObjectURL(f));
  for(const f of files){const d=await(await fetch('/api/lyric-video/upload?kind=photo&name='+encodeURIComponent(f.name),{method:'POST',body:f})).json();
-  if(d.uploadId)photoIds.push(d.uploadId);}
+  if(d.uploadId)photoIds.push(d.uploadId);}applyTemplate();
  $('photoMsg').textContent=photoIds.length+' photos ready for Photo Dump.';
  let i=0;clearInterval(photoTimer);$('bgv').classList.add('hidden');$('bg').classList.remove('hidden');
  $('bg').style.backgroundImage=`url(${photoUrls[0]})`;
- photoTimer=setInterval(()=>{if(template!=='photodump')return;i=(i+1)%photoUrls.length;$('bg').style.backgroundImage=`url(${photoUrls[i]})`;},1600);};
+ photoTimer=setInterval(()=>{if(template!=='photodump')return;i=(i+1)%photoUrls.length;$('bg').style.backgroundImage=`url(${photoUrls[i]})`;},Math.max(400,+$('dur').value*1000/Math.max(1,photoUrls.length)));};
 $('removeVideo').onclick=()=>{uploadId=null;$('upload').value='';$('bgv').classList.add('hidden');$('bg').classList.remove('hidden');$('removeVideo').classList.add('hidden');};
 $('bgImage').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('bgImageName').textContent=f.name;$('msg').textContent='Uploading image…';
  clearInterval(photoTimer);
- $('phone').classList.remove('coverMode');$('bg').style.backgroundImage=`url(${URL.createObjectURL(f)})`;
+ $('bg').style.backgroundImage=`url(${URL.createObjectURL(f)})`;
  $('bgv').classList.add('hidden');$('bg').classList.remove('hidden');
  const d=await(await fetch('/api/lyric-video/upload?kind=image&name='+encodeURIComponent(f.name),{method:'POST',body:f})).json();
  if(d.error){$('msg').textContent=d.error;return;}
- imageId=d.uploadId;$('removeImage').classList.remove('hidden');applyBg();
+ imageId=d.uploadId;$('removeImage').classList.remove('hidden');applyTemplate();applyBg();
  $('msg').textContent='Image ready — it will be the background in the download.';};
 $('removeImage').onclick=()=>{imageId=null;$('bgImage').value='';$('removeImage').classList.add('hidden');
- if(song&&song.thumb)$('bg').style.backgroundImage=`url(${song.thumb})`;};
+ applyTemplate();};
 function bgSettings(){return{blur:+$('bgBlur').value,darken:+$('bgDarken').value/100,
  brightness:+$('bgBright').value/100,zoom:+$('bgZoom').value/100,saturation:+$('bgSat').value/100,filter:bgFilter};}
 function applyBg(){const b=bgSettings();
  $('blurVal').textContent=b.blur;$('darkenVal').textContent=Math.round(b.darken*100)+'%';
  $('brightVal').textContent=Math.round(b.brightness*100)+'%';$('zoomVal').textContent=b.zoom.toFixed(2)+'x';
  $('satVal').textContent=Math.round(b.saturation*100)+'%';
- const f=`blur(${b.blur}px) brightness(${Math.max(0.05,1-b.darken+b.brightness)}) saturate(${b.saturation}) ${FILTER_CSS[bgFilter]||''}`;
- const sc=bgFilter==='photoframe'?b.zoom*0.84:b.zoom;
+ const f=`blur(${(b.blur*$('phone').clientWidth/720).toFixed(1)}px) brightness(${Math.max(0.05,1-b.darken+b.brightness)}) saturate(${b.saturation}) ${FILTER_CSS[bgFilter]||''}`;
+ const sc=b.zoom;
  $('bg').style.filter=f;$('bg').style.transform=`scale(${sc})`;
  $('bgv').style.filter=f;$('bgv').style.transform=`scale(${sc})`;}
 ['bgBlur','bgDarken','bgBright','bgZoom','bgSat'].forEach(id=>$(id).oninput=applyBg);applyBg();
