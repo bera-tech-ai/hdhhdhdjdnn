@@ -174,8 +174,8 @@ function buildASS(lines,tpl,start,dur,title,artist,W,H,watermark,offset,opts){of
   let kk=wt.words.map((w,j)=>{
    const ws=w.t, we=j+1<wt.words.length?wt.words[j+1].t:wt.end;
    const lead=j===0?Math.max(0,ws-l.t):0;
-   return `{\\k${Math.max(5,Math.round((we-ws+lead)*100))}}${esc(w.text)}`;}).join(' ');
-  if(s.emoji||anim==='emoji')kk=symFor(text)+' '+kk;
+   return `{\\kf${Math.max(5,Math.round((we-ws+lead)*100))}}${esc(w.text)}`;}).join(' ');
+  if(s.emoji||anim==='emoji'||anim==='pop')kk='{\\fs'+Math.round(s.size*k*textScale*0.9)+'}'+symFor(text)+'\\N'+kk;
   if(s.deco)kk=`${s.deco} ${kk} ${s.deco}`;
   a+=`Dialogue: 0,${assTime(t0)},${assTime(t1)},Main,,0,0,0,,${animTag}${kk}\n`;
  });
@@ -430,8 +430,8 @@ async function render(job,port){
  }else if(s.bg==='cover'&&job.thumb){
    const img=path.join(tmp,'cover.jpg');
    const r=await fetch(job.thumb);fs.writeFileSync(img,Buffer.from(await r.arrayBuffer()));
-   inputs=['-loop','1','-i',img];
-   vf=bgFx+filterChain(bg.filter,W)+fxChain(s,W,H,job.beat);
+   inputs=['-loop','1','-framerate','30','-i',img];
+   vf='COVERFILL';
  }else if(Array.isArray(s.bg)){
    inputs=['-f','lavfi','-i',`gradients=s=${W}x${H}:c0=${s.bg[0]}:c1=${s.bg[1]}:c2=${s.bg[2]}:c3=${s.bg[0]}:speed=0.01`];vf=bgFx+filterChain(bg.filter,W)+fxChain(s,W,H,job.beat);
  }else{
@@ -440,7 +440,9 @@ async function render(job,port){
  const out=path.join(dir,job.id+'.mp4');
  const assF='ass='+ass.replace(/:/g,'\\:');
  // Photo Frame: black grain background, uploaded media inset centre with white border, B&W.
- const fc=(bg.filter==='photoframe'&&(uploadId||imageId))
+ const fc=(vf==='COVERFILL')
+  ? `[0:v]split=2[bgs][fgs];[bgs]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=24:2,eq=brightness=-0.18:saturation=1.2[bg2];[fgs]scale=${W}:${H}:force_original_aspect_ratio=decrease[fg2];[bg2][fg2]overlay=(W-w)/2:(H-h)/2,drawbox=x=0:y=0:w=iw:h=${Math.round(H*0.18)}:color=black@0.45:t=fill,drawbox=x=0:y=${Math.round(H*0.82)}:w=iw:h=${Math.round(H*0.18)}:color=black@0.45:t=fill${filterChain(bg.filter,W)}${fxChain(s,W,H,job.beat)},${assF}[v]`
+  :(bg.filter==='photoframe'&&(uploadId||imageId))
   ? `[0:v]${bgFx},split=2[bgs][fgs];[bgs]hue=s=0,eq=brightness=-0.94:contrast=1.3,noise=alls=26:allf=t+u[bg2];[fgs]scale=${Math.round(W*0.84)}:${Math.round(H*0.84)}:force_original_aspect_ratio=increase,crop=${Math.round(W*0.84)}:${Math.round(H*0.84)},hue=s=0,eq=contrast=1.15,pad=iw+14:ih+14:7:7:white[fg2];[bg2][fg2]overlay=(W-w)/2:(H-h)/2${s.slow?',setpts=1.6*PTS':''},${assF}[v]`
   : `[0:v]${vf},${assF}[v]`;
  let fcFinal=fc,inputsFinal=inputs,audioIdx=1;
@@ -528,8 +530,18 @@ async function casperSearch(q){
  }
  return out;
 }
-function dedupeSongs(rows){const seen=new Set();return rows.filter(r=>{
- if(!r.id||seen.has(r.id))return false;seen.add(r.id);return true;});}
+function fixThumb(r){let th=typeof r.thumb==='string'?r.thumb:'';
+ if(th&&!/^https?:\/\//.test(th))th='';
+ if(!th&&r.id)th='https://i.ytimg.com/vi/'+r.id+'/hqdefault.jpg';
+ return Object.assign({},r,{thumb:th});}
+function dedupeSongs(rows){const seen=new Map();
+ for(const raw of rows){if(!raw.id||!raw.title)continue;const r=fixThumb(raw);
+  const norm=s=>String(s||'').toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+  const key=norm(r.title)+'|'+norm(String(r.artist||'').split(',')[0]);
+  const prev=seen.get(key);
+  const score=x=>(x.source==='ytmusic'?2:0)+(x.thumb?1:0)+(x.duration?1:0)+(x.album?1:0);
+  if(!prev||score(r)>score(prev))seen.set(key,r);}
+ return[...seen.values()];}
 async function searchSongs(q,continuation){
  if(continuation){
   const page=await innertubeSearch(null,continuation);
