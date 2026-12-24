@@ -33,6 +33,21 @@ const TEMPLATES={
  slowmo:{name:'Slow Motion Sad',desc:'Your video slowed, glowing center',size:56,primary:'&H00FFFFFF',secondary:'&H00AAAAAA',align:5,marginV:0,bold:1,spacing:1,bg:'video',slow:1},
  cinematic:{name:'Cinematic Bars',desc:'Movie bars, film subtitles',size:46,primary:'&H00FFFFFF',secondary:'&H00FFD60A',align:2,marginV:170,bold:0,spacing:0,bg:'video',bars:1},
  glitch:{name:'Glitch Rap',desc:'Bold shaking words, rap energy',size:76,primary:'&H00FFFFFF',secondary:'&H0000FFFF',align:5,marginV:0,bold:1,spacing:0,bg:'video',wordsOnly:1,shake:1}};
+// Background filters: preview CSS mirrors these FFmpeg chains.
+const FILTERS={
+ none:{name:'None',desc:'Original colours',ffmpeg:''},
+ vintage:{name:'Vintage',desc:'Film frame, grain, faded warm',ffmpeg:'eq=saturation=0.62:contrast=0.92:brightness=0.02,colorbalance=rs=0.16:gs=0.05:bs=-0.16,noise=alls=12:allf=t,vignette=PI/4.5,FRAME'},
+ bw:{name:'Black & White',desc:'Classic monochrome',ffmpeg:'hue=s=0,eq=contrast=1.06'},
+ sepia:{name:'Sepia',desc:'Warm old-photo brown',ffmpeg:'colorchannelmixer=0.393:0.769:0.189:0:0.349:0.686:0.168:0:0.272:0.534:0.131'},
+ faded:{name:'Faded',desc:'Soft washed-out look',ffmpeg:'eq=saturation=0.52:contrast=0.84:brightness=0.07,colorbalance=rs=0.06:bs=0.06'},
+ moody:{name:'Dark Moody',desc:'Deep shadows, cinematic',ffmpeg:'eq=brightness=-0.13:contrast=1.16:saturation=0.78,vignette=PI/4.2'},
+ animesad:{name:'Anime Sad',desc:'B&W, hard contrast, vignette',ffmpeg:'hue=s=0,eq=contrast=1.28:brightness=-0.05,noise=alls=6:allf=t,vignette=PI/3.8'},
+ grain:{name:'Film Grain',desc:'Moving film grain',ffmpeg:'noise=alls=20:allf=t+u'},
+ vignette:{name:'Vignette',desc:'Darkened edges, focus centre',ffmpeg:'vignette=PI/4'},
+ photoframe:{name:'Photo Frame',desc:'Black grain bg, your photo/video framed centre, B&W',ffmpeg:'hue=s=0,eq=contrast=1.15',frame:1}};
+function filterChain(name,W){const f=FILTERS[name];if(!f||!f.ffmpeg)return '';
+ const t=Math.max(10,Math.round(30*W/720));
+ return ','+f.ffmpeg.replace('FRAME',`drawbox=x=0:y=0:w=iw:h=ih:color=black@0.92:t=${t}`);}
 function buildASS(lines,tpl,start,dur,title,artist,W,H,watermark,offset){offset=+offset||0;
  const s=TEMPLATES[tpl]||TEMPLATES.karaoke,k=W/720;
  let a=`[Script Info]\nScriptType: v4.00+\nPlayResX: ${W}\nPlayResY: ${H}\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n`;
@@ -174,7 +189,7 @@ function enqueue(job,port){
 }
 async function render(job,port){
  const{template,start,duration,uploadId,audioUploadId,paid,offset}=job;
- const bg=Object.assign({blur:6,darken:0.35,brightness:0,zoom:1.1,saturation:1.1},job.bg||{});
+ const bg=Object.assign({blur:6,darken:0.35,brightness:0,zoom:1.1,saturation:1.1,filter:'none'},job.bg||{});
  const W=paid?1080:720,H=paid?1920:1280;
  const dir=path.join(DATA,'exports');fs.mkdirSync(dir,{recursive:true});
  const tmp=path.join(dir,job.id);fs.mkdirSync(tmp,{recursive:true});
@@ -198,20 +213,25 @@ async function render(job,port){
    const up=path.join(DATA,'uploads',path.basename(uploadId));
    if(!fs.existsSync(up))throw new Error('Uploaded video not found on server — upload it again');
    inputs=['-stream_loop','-1','-i',up];
-   vf=bgFx+(s.slow?',setpts=1.6*PTS':'')+(s.bars?`,drawbox=y=0:h=${Math.round(H*0.09)}:color=black:t=fill,drawbox=y=${Math.round(H*0.91)}:h=${Math.round(H*0.09)}:color=black:t=fill`:'');
+   vf=bgFx+filterChain(bg.filter,W)+(s.slow?',setpts=1.6*PTS':'')+(s.bars?`,drawbox=y=0:h=${Math.round(H*0.09)}:color=black:t=fill,drawbox=y=${Math.round(H*0.91)}:h=${Math.round(H*0.09)}:color=black:t=fill`:'');
  }else if(s.bg==='cover'&&job.thumb){
    const img=path.join(tmp,'cover.jpg');
    const r=await fetch(job.thumb);fs.writeFileSync(img,Buffer.from(await r.arrayBuffer()));
    inputs=['-loop','1','-i',img];
-   vf=bgFx;
+   vf=bgFx+filterChain(bg.filter,W);
  }else if(Array.isArray(s.bg)){
-   inputs=['-f','lavfi','-i',`gradients=s=${W}x${H}:c0=${s.bg[0]}:c1=${s.bg[1]}:c2=${s.bg[2]}:c3=${s.bg[0]}:speed=0.01`];vf='null';
+   inputs=['-f','lavfi','-i',`gradients=s=${W}x${H}:c0=${s.bg[0]}:c1=${s.bg[1]}:c2=${s.bg[2]}:c3=${s.bg[0]}:speed=0.01`];vf=filterChain(bg.filter,W).slice(1)||'null';
  }else{
-   inputs=['-f','lavfi','-i',`color=c=black:s=${W}x${H}:r=30`];vf='null';
+   inputs=['-f','lavfi','-i',`color=c=black:s=${W}x${H}:r=30`];vf=filterChain(bg.filter,W).slice(1)||'null';
  }
  const out=path.join(dir,job.id+'.mp4');
+ const assF='ass='+ass.replace(/:/g,'\\:');
+ // Photo Frame: black grain background, uploaded media inset centre with white border, B&W.
+ const fc=(bg.filter==='photoframe'&&uploadId)
+  ? `[0:v]${bgFx},split=2[bgs][fgs];[bgs]hue=s=0,eq=brightness=-0.94:contrast=1.3,noise=alls=26:allf=t+u[bg2];[fgs]scale=${Math.round(W*0.84)}:${Math.round(H*0.84)}:force_original_aspect_ratio=increase,crop=${Math.round(W*0.84)}:${Math.round(H*0.84)},hue=s=0,eq=contrast=1.15,pad=iw+14:ih+14:7:7:white[fg2];[bg2][fg2]overlay=(W-w)/2:(H-h)/2${s.slow?',setpts=1.6*PTS':''},${assF}[v]`
+  : `[0:v]${vf},${assF}[v]`;
  const args=['-y',...inputs,'-ss',String(start),'-t',String(duration),'-i',audioInput,
-  '-filter_complex',`[0:v]${vf},ass=${ass.replace(/:/g,'\\:')}[v]`,
+  '-filter_complex',fc,
   '-map','[v]','-map','1:a','-t',String(duration),'-r','30','-c:v','libx264','-preset','veryfast',
   '-crf',paid?'20':'23','-pix_fmt','yuv420p','-c:a','aac','-b:a','160k','-shortest',out];
  await new Promise((ok,no)=>{const p=spawn('ffmpeg',args);let err='';p.stderr.on('data',d=>err+=d);
@@ -222,6 +242,7 @@ async function handle(req,res,p,u,port){
  try{
   if(p==='/api/lyric-video/templates'){
     send(res,200,{templates:Object.entries(TEMPLATES).map(([id,t])=>({id,name:t.name,desc:t.desc,video:t.bg==='video'})),
+     filters:Object.entries(FILTERS).map(([id,f])=>({id,name:f.name,desc:f.desc})),
      plans:{free:{price:0,maxSeconds:60,watermark:true,hd:false},...PLANS},
      paymentsConfigured:darajaConfigured(),aiSync:!!process.env.GROQ_API_KEY});return true;}
   if(p==='/api/lyric-video/search'){
@@ -282,7 +303,7 @@ async function handle(req,res,p,u,port){
      uploadId:b.uploadId||null,audioUploadId:b.audioUploadId||null,lines:b.lines||null,
      paid:!!pass,passToken:pass?b.passToken:null,
      offset:Math.max(-10,Math.min(10,+b.offset||0)),
-     bg:b.bg&&typeof b.bg==='object'?{blur:+b.bg.blur,darken:+b.bg.darken,brightness:+b.bg.brightness,zoom:+b.bg.zoom,saturation:+b.bg.saturation}:null};
+     bg:b.bg&&typeof b.bg==='object'?{blur:+b.bg.blur,darken:+b.bg.darken,brightness:+b.bg.brightness,zoom:+b.bg.zoom,saturation:+b.bg.saturation,filter:FILTERS[b.bg.filter]?b.bg.filter:'none'}:null};
     jobs[id]=job;enqueue(job,port);
     send(res,200,{jobId:id,paid:job.paid,duration:job.duration});return true;}
   if(p.startsWith('/api/lyric-video/job/')){
@@ -296,4 +317,4 @@ async function handle(req,res,p,u,port){
  }catch(e){send(res,500,{error:e.message});return true;}
  return false;
 }
-module.exports={handle,_internals:{TEMPLATES,PLANS,parseLRC,syncLyrics,issuePass,checkPass,handleCallback,normPhone,buildASS}};
+module.exports={handle,_internals:{TEMPLATES,FILTERS,filterChain,PLANS,parseLRC,syncLyrics,issuePass,checkPass,handleCallback,normPhone,buildASS}};
