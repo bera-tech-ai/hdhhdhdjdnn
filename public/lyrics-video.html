@@ -103,6 +103,42 @@ a.dl{display:inline-block;margin-top:14px;background:#30d158;color:#04150a;font-
 .count{color:#a7a7bd;margin:12px 0 0;font-size:14px}
 #loadMore{width:100%;margin-top:14px}
 .song small{display:block}
+
+/* CapCut-style editor: fixed preview, one panel, bottom tabs */
+button{background:linear-gradient(135deg,#ffd60a,#ff9f0a);color:#171106;box-shadow:0 6px 18px rgba(255,159,10,.28)}
+.ghost,.chip{background:linear-gradient(135deg,#2b2145,#17172b);color:#fff;border:1px solid #453a6e;box-shadow:none}
+.ghost.sel,.chip.sel{background:linear-gradient(135deg,#ff4fd8,#7b2ff7);color:#fff;border-color:#ff8ae2}
+input[type=range]{accent-color:#ff4fd8;height:28px}
+input[type=file]{display:none}
+.uploadBtn{display:flex;align-items:center;gap:12px;margin:8px 0 4px;padding:16px;border-radius:16px;cursor:pointer;color:#fff;font-weight:800;background:linear-gradient(135deg,#7b2ff7,#ff4fd8);box-shadow:0 8px 22px rgba(255,79,216,.30)}
+.uploadBtn small{display:block;font-weight:500;color:#ffe3f7;word-break:break-all}
+.uploadBtn .ic{font-size:26px}
+.uploadBtn.alt{background:linear-gradient(135deg,#0a84ff,#30d158)}
+.uploadBtn.alt2{background:linear-gradient(135deg,#ff9f0a,#ff375f)}
+body.studio-open{overflow:hidden}
+#studio:not(.hidden){position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:radial-gradient(120% 60% at 50% 0,#241743,#07070d 60%);max-width:none;margin:0}
+.studioTop{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:10px 14px 4px}
+.studioTop b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.studioTop button{padding:10px 14px;border-radius:999px}
+#studio .previewWrap{position:static;flex:0 0 auto;padding:4px 0 2px;background:none}
+#studio .phone{height:min(44dvh,520px);width:auto;aspect-ratio:9/16;max-width:92vw}
+#studio audio{width:min(92vw,340px);height:36px;margin:6px auto 2px}
+#studio .panels{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px 16px 18px;max-width:760px;width:100%;margin:auto}
+#studio .tabbar{position:static;flex:0 0 auto}
+.tabbtn.sel{background:linear-gradient(135deg,#ffd60a,#ff9f0a);color:#171106}
+.templates{grid-template-columns:repeat(auto-fill,minmax(108px,1fr))}
+.tpl{padding:8px!important;background:linear-gradient(160deg,#1b1b30,#10101e)}
+.thumb{min-height:150px}
+.thumb .scene{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:52px;opacity:.95;filter:drop-shadow(0 8px 18px rgba(0,0,0,.6))}
+.thumb em{position:absolute;left:4px;right:4px;bottom:10px}
+.thumb .play{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;z-index:2}
+.w{display:inline-block}
+@keyframes wordJump{0%{transform:translateY(14px) scale(.6);opacity:0}55%{transform:translateY(-12px) scale(1.28)}100%{transform:translateY(0) scale(1.08)}}
+.w.jump{animation:wordJump .38s cubic-bezier(.2,1.6,.4,1);color:var(--wcolor,#ffd60a)}
+#floatEmoji{position:absolute;left:50%;top:34%;transform:translateX(-50%);font-size:54px;z-index:4;pointer-events:none;opacity:0}
+@keyframes emojiFloat{0%{opacity:0;transform:translate(-50%,24px) scale(.5) rotate(-8deg)}35%{opacity:1;transform:translate(-50%,-14px) scale(1.25) rotate(6deg)}100%{opacity:0;transform:translate(-50%,-64px) scale(1)}}
+#floatEmoji.pop{animation:emojiFloat .9s ease}
+@media(min-width:820px){#studio .phone{height:min(52dvh,560px)}}
 </style></head><body>
 <header><h1>Lyric <span>Videos</span></h1><p class="sub"><a href="/" style="color:#ffd60a">← Back to Bera Songs</a></p>
 <p class="sub">26 templates. Free 60s with watermark · Full song HD no watermark from KES 50.</p></header>
@@ -113,7 +149,7 @@ a.dl{display:inline-block;margin-top:14px;background:#30d158;color:#04150a;font-
  <p class="count" id="searchMeta"></p><div id="results" class="results"></div><button class="ghost hidden" id="loadMore">Load more songs</button><div id="picked" class="hidden" style="margin-top:14px;display:flex;gap:10px;align-items:center"><b id="pickedName" style="flex:1;min-width:0"></b><button class="ghost" id="changeSong">Change song</button></div>
 </div>
 <div id="customBox" class="hidden">
- <label>Your audio file</label><input type="file" id="audioFile" accept="audio/*">
+ <label class="uploadBtn" for="audioFile"><span class="ic">🎵</span><span>Upload your audio<small id="audioFileName">Tap to choose MP3 / audio</small></span></label><input type="file" id="audioFile" accept="audio/*">
  <label>Song title</label><input type="text" id="cTitle" placeholder="Title">
  <label>Artist</label><input type="text" id="cArtist" placeholder="Artist">
  <label>Your lyrics (plain lines, or timed LRC)</label>
@@ -122,9 +158,10 @@ a.dl{display:inline-block;margin-top:14px;background:#30d158;color:#04150a;font-
  <div id="syncMsg" class="msg"></div>
 </div>
 <div id="studio" class="grid hidden">
+ <div class="studioTop"><button class="ghost" id="studioBack">← Songs</button><b id="studioTitle">Lyric Video</b><button id="studioExport">Export ⬇</button></div>
  <div class="previewWrap">
   <div id="phone" class="phone tpl-karaoke"><div class="bg" id="bg"></div><video class="bg hidden" id="bgv" muted loop playsinline></video>
-   <div class="fxOverlay"></div><div class="head" id="phead"></div><div class="lyric" id="plyric">Pick a template, press play</div><div class="mark" id="mark">Made with Bera Songs</div></div>
+   <div class="fxOverlay"></div><div id="floatEmoji"></div><div class="head" id="phead"></div><div class="lyric" id="plyric">Pick a template, press play</div><div class="mark" id="mark">Made with Bera Songs</div></div>
   <audio id="audio" controls style="width:min(92vw,340px);display:block;margin:10px auto 0"></audio>
  </div>
  <div class="panels">
@@ -137,13 +174,13 @@ a.dl{display:inline-block;margin-top:14px;background:#30d158;color:#04150a;font-
   <section class="panel" id="panel-background">
    <h3>Background</h3>
    <div id="uploadBox">
-    <label>Your background video (works with every template)</label>
+    <label class="uploadBtn" for="upload"><span class="ic">🎬</span><span>Upload your video<small id="uploadName">Works with every template</small></span></label>
     <input type="file" id="upload" accept="video/*">
     <button class="ghost hidden" id="removeVideo" style="margin-top:8px;padding:10px 14px">Remove my video</button>
-    <label>Your background image (single photo, every template)</label>
+    <label class="uploadBtn alt" for="bgImage"><span class="ic">🖼️</span><span>Upload your photo<small id="bgImageName">Single photo, every template</small></span></label>
     <input type="file" id="bgImage" accept="image/*">
     <button class="ghost hidden" id="removeImage" style="margin-top:8px;padding:10px 14px">Remove my image</button>
-    <label>Photo Dump photos (many, for Photo Dump Recap)</label>
+    <label class="uploadBtn alt2" for="photos"><span class="ic">📸</span><span>Photo Dump photos<small id="photosName">Many photos, for Photo Dump Recap</small></span></label>
     <input type="file" id="photos" accept="image/*" multiple>
     <div id="photoMsg" class="msg"></div>
    </div>
@@ -209,8 +246,11 @@ a.dl{display:inline-block;margin-top:14px;background:#30d158;color:#04150a;font-
 const $=id=>document.getElementById(id);
 let song=null,lines=[],template='karaoke',uploadId=null,audioUploadId=null,custom=false,songDuration=0;
 let offset=0,bgFilter='none',photoIds=[],photoUrls=[],photoTimer=null,imageId=null,beat=null,syncMode='line';
-let textScale=1,textColor='yellow',textFont='sans',textOutline=3,textGlow=0,textAnim='pop',textPos=null,textBold=null,textItalic=false,lastLineKey='';
+let textScale=1,textColor='yellow',textFont='sans',textOutline=3,textGlow=0,textAnim='emoji',textPos=null,textBold=null,textItalic=false,lastLineKey='';
 // CapCut-style bottom tabs: preview stays fixed above, panel swaps below it.
+function openStudio(title){document.body.classList.add('studio-open');$('studio').classList.remove('hidden');if(title)$('studioTitle').textContent=title;}
+function closeStudio(){document.body.classList.remove('studio-open');$('studio').classList.add('hidden');$('audio').pause();}
+$('studioBack').onclick=closeStudio;$('studioExport').onclick=()=>showTab('export');
 function showTab(name){
  document.querySelectorAll('.tabbtn').forEach(b=>b.classList.toggle('sel',b.dataset.panel===name));
  document.querySelectorAll('.panel').forEach(s=>s.classList.toggle('active',s.id==='panel-'+name));
@@ -261,7 +301,8 @@ $('payBtn').onclick=async()=>{const phone=$('phoneNum').value.trim();
    if(o.status==='failed'){clearInterval(poll);$('passMsg').textContent=o.error;$('payBtn').disabled=false;}},3000);
  }catch(e){$('passMsg').textContent=e.message;$('payBtn').disabled=false;}};
 fetch('/api/lyric-video/templates').then(r=>r.json()).then(d=>{
- $('templates').innerHTML=d.templates.map(t=>`<button class="tpl ${t.id==='karaoke'?'sel':''}" data-t="${t.id}" data-v="${t.video?1:0}"><span class="thumb thumb-${t.id}"><em>Your <b>lyrics</b> here ♪</em></span><b>${t.name}</b><small>${t.desc}</small></button>`).join('');
+ const SCENE={karaoke:'🎤',bigwords:'💥',emoji:'😍',sadnight:'🌙',glow:'✨',spotify:'🎧',neon:'💜',rain:'🌧️',brokenheart:'💔',moonlight:'🚗',gold:'👑',slowmo:'🐌',cinematic:'🎬',glitch:'⚡',velocity:'🏎️',zoom3d:'🔍',beatflash:'💡',photodump:'📸',triplesplit:'🪟',moodyframe:'🖼️',butterfly:'🦋',playerfloat:'🎵',fairylight:'🧚',nightwalk:'🚶',massred:'🔥',moonmask:'🌕'};
+ $('templates').innerHTML=d.templates.map(t=>`<button class="tpl ${t.id==='karaoke'?'sel':''}" data-t="${t.id}" data-v="${t.video?1:0}"><span class="thumb thumb-${t.id}"><span class="scene">${SCENE[t.id]||'🎵'}</span><span class="play">▶</span><em>I still <b>see</b> your shadows</em></span><b>${t.name}</b><small>${t.desc}</small></button>`).join('');
  document.querySelectorAll('#templates .tpl').forEach(b=>b.onclick=()=>{template=b.dataset.t;
   document.querySelectorAll('#templates .tpl').forEach(x=>x.classList.toggle('sel',x===b));
   $('phone').className='phone tpl-'+template+' fx-'+bgFilter;draw($('audio').currentTime||0);});});
@@ -274,8 +315,8 @@ const FONTS=[['sans','Modern','system-ui,-apple-system,Segoe UI,Roboto,sans-seri
 $('fontChips').innerHTML=FONTS.map(f=>`<button class="chip ${f[0]==='sans'?'sel':''}" data-font="${f[0]}" style="font-family:${f[2]}">${f[1]}</button>`).join('');
 const COLORS=[['yellow','#ffd60a'],['white','#ffffff'],['pink','#ff8ae2'],['green','#1ed760'],['red','#ff5b5b'],['blue','#4fb2ff']];
 $('colorSwatches').innerHTML=COLORS.map(c=>`<button class="swatch ${c[0]==='yellow'?'sel':''}" data-color="${c[0]}" style="background:${c[1]}" aria-label="${c[0]}"></button>`).join('');
-const ANIMS=[['none','None'],['pop','Pop'],['fade','Fade'],['typewriter','Typewriter'],['slide','Slide up']];
-$('animChips').innerHTML=ANIMS.map(a=>`<button class="chip ${a[0]==='pop'?'sel':''}" data-anim="${a[0]}">${a[1]}</button>`).join('');
+const ANIMS=[['emoji','Emoji Jump 😊'],['pop','Pop'],['fade','Fade'],['typewriter','Typewriter'],['slide','Slide up'],['none','None']];
+$('animChips').innerHTML=ANIMS.map(a=>`<button class="chip ${a[0]==='emoji'?'sel':''}" data-anim="${a[0]}">${a[1]}</button>`).join('');
 const POS=[['','Template'],['top','Top'],['center','Centre'],['bottom','Bottom']];
 $('posChips').innerHTML=POS.map(a=>`<button class="chip ${a[0]===''?'sel':''}" data-pos="${a[0]}">${a[1]}</button>`).join('');
 $('fmtChips').innerHTML=`<button class="chip" id="fmtBold">Bold</button><button class="chip" id="fmtItalic">Italic</button>`;
@@ -312,7 +353,7 @@ $('modeSong').onclick=()=>{custom=false;$('songBox').classList.remove('hidden');
  $('modeSong').classList.add('sel');$('modeCustom').classList.remove('sel');};
 $('modeCustom').onclick=()=>{custom=true;$('customBox').classList.remove('hidden');$('songBox').classList.add('hidden');
  $('modeCustom').classList.add('sel');$('modeSong').classList.remove('sel');};
-$('audioFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+$('audioFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('audioFileName').textContent=f.name;
  $('syncMsg').textContent='Uploading audio…';$('audio').src=URL.createObjectURL(f);
  $('audio').onloadedmetadata=()=>{songDuration=$('audio').duration;};
  const d=await(await fetch('/api/lyric-video/upload?kind=audio&name='+encodeURIComponent(f.name),{method:'POST',body:f})).json();
@@ -322,10 +363,10 @@ $('syncBtn').onclick=async()=>{$('syncBtn').disabled=true;$('syncMsg').textConte
    body:JSON.stringify({audioUploadId,lyrics:$('cLyrics').value,duration:songDuration||180})})).json();
   if(d.error)throw new Error(d.error);lines=d.lines;
   song={id:null,title:$('cTitle').value||'My Song',artist:$('cArtist').value||'',thumb:''};
-  $('studio').classList.remove('hidden');$('phead').innerHTML=`${song.title}<small>${song.artist}</small>`;
+  openStudio(song.title);$('phead').innerHTML=`${song.title}<small>${song.artist}</small>`;
   $('plyric').textContent='Press play ▶';$('syncMsg').textContent='Synced ('+d.method+'), '+lines.length+' lines.';
   if(songDuration)$('start').max=Math.max(0,Math.floor(songDuration-15));
-  showTab('templates');setTimeout(()=>$('studio').scrollIntoView({behavior:'smooth',block:'start'}),60);
+  showTab('templates');
  }catch(e){$('syncMsg').textContent=e.message;}$('syncBtn').disabled=false;};
 let searchQ='',searchCont=null,searchSeen=new Set(),searchAll=[];
 function songRow(r){const meta=[r.artist,r.album,r.duration].filter(Boolean).join(' • ');
@@ -360,11 +401,11 @@ $('changeSong').onclick=()=>{$('results').classList.remove('hidden');$('picked')
 $('go').onclick=search;$('q').onkeydown=e=>{if(e.key==='Enter')search();};
 async function pick(r,el){song=r;audioUploadId=null;document.querySelectorAll('.song').forEach(x=>x.classList.toggle('sel',x===el));
  $('results').classList.add('hidden');$('picked').classList.remove('hidden');$('pickedName').textContent=r.title+' — '+r.artist;
- $('studio').classList.remove('hidden');$('phead').innerHTML=`${r.title}<small>${r.artist}</small>`;
+ openStudio(r.title+' — '+r.artist);$('phead').innerHTML=`${r.title}<small>${r.artist}</small>`;
  $('bg').style.backgroundImage=`url(${r.thumb})`;$('plyric').textContent='Loading synced lyrics…';
  const a=$('audio');a.preload='auto';a.src='/api/stream/'+r.id;a.load();
  seekWhenReady(+$('start').value);
- setTimeout(()=>$('studio').scrollIntoView({behavior:'smooth',block:'start'}),60);
+ 
  try{const d=await(await fetch(`/api/lyric-video/lyrics?id=${encodeURIComponent(r.id)}&title=${encodeURIComponent(r.title)}&artist=${encodeURIComponent(r.artist)}`)).json();
   if(d.error)throw new Error(d.error);lines=d.lines;songDuration=d.duration||0;beat=d.beat||null;syncMode=d.sync||'line';$('syncInfo').textContent=(syncMode==='word'?'Word-level sync — highlight follows the voice.':'Line sync.')+(beat?` Beat ${beat.bpm} BPM detected.`:'');showTab('templates');$('plyric').textContent='Press play ▶';
   if(d.duration)$('start').max=Math.max(0,Math.floor(d.duration-15));
@@ -380,6 +421,11 @@ function wordTimes(line,nextT){
  let acc=line.t;const span=Math.max(0.6,end-line.t);
  return{words:words.map((w,i)=>{const t=acc;acc+=span*weights[i]/total;return{t,text:w};}),end};
 }
+
+const EMOJI_WORDS=[[/love|heart|baby|kiss|beautiful|girl|forever|darling/i,'❤️'],[/happy|smile|joy|dance|party|good|shine|sun|bright/i,'😊'],[/sad|cry|tears|hurt|pain|alone|lost|miss|broken|goodbye|leave/i,'😢'],[/fire|burn|hot|flame|lit/i,'🔥'],[/dream|sleep|night|moon|star/i,'🌙'],[/money|rich|gold|king|queen|boss/i,'👑'],[/rain|storm|cold|winter/i,'🌧️'],[/fly|sky|angel|heaven|high/i,'🕊️'],[/die|death|grave|ghost/i,'💀'],[/drink|wine|drunk|club/i,'🍷'],[/car|drive|road|ride/i,'🚗'],[/phone|call|text/i,'📱'],[/time|wait|forever|always/i,'⏰'],[/home|house/i,'🏠'],[/eyes|see|look|watch/i,'👀'],[/shadow|dark|fear|scared/i,'🌑']];
+function emojiFor(text){for(const [re,e] of EMOJI_WORDS)if(re.test(text))return e;return '🎵';}
+let lastWordKey='';
+function popEmoji(text){const el=$('floatEmoji');el.textContent=emojiFor(text);el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop');}
 function draw(t){
  // Beat pulse for beat templates: scale/flash on the detected beat grid.
  if(beat&&['velocity','beatflash','brokenheart','massred','glitch'].includes(template)){
@@ -400,7 +446,9 @@ function draw(t){
   else if(textAnim==='fade'||textAnim==='typewriter')ly.classList.add('anim-fade');
   else if(textAnim==='slide')ly.classList.add('anim-slide');}
  if(template==='bigwords'||template==='glitch'){$('plyric').textContent=(wt.words[Math.max(0,done)]||wt.words[0]||{}).text?.toUpperCase()||'';return;}
- $('plyric').innerHTML=wt.words.map((w,i)=>`<span class="w ${i<=done?'on':''}">${w.text}</span>`).join(' ');
+ $('plyric').innerHTML=wt.words.map((w,i)=>`<span class="w ${i<=done?'on':''} ${textAnim==='emoji'&&i===done?'jump':''}">${w.text}${textAnim==='emoji'&&i===done?' '+emojiFor(w.text+' '+cur.text):''}</span>`).join(' ');
+ const wk=cur.t+'|'+done;
+ if(textAnim==='emoji'&&done>=0&&wk!==lastWordKey){lastWordKey=wk;popEmoji(wt.words[done].text+' '+cur.text);}
 }let seeking=false,rafId=null;
 function endAt(){return (+$('start').value)+(+$('dur').value);}
 function tick(){const a=$('audio');if(a.paused||a.ended){rafId=null;return;}
@@ -423,12 +471,12 @@ function seekWhenReady(t){const a=$('audio');const go=()=>{try{
 $('start').oninput=e=>{$('startVal').textContent=e.target.value+'s';seekWhenReady(+e.target.value);};
 $('startVal').textContent=$('start').value+'s';$('durVal').textContent=$('dur').value+'s';
 $('dur').oninput=e=>$('durVal').textContent=e.target.value+'s';
-$('upload').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('msg').textContent='Uploading video…';
+$('upload').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('uploadName').textContent=f.name;$('msg').textContent='Uploading video…';
  $('bgv').src=URL.createObjectURL(f);$('bgv').classList.remove('hidden');$('bg').classList.add('hidden');$('bgv').play();
  const d=await(await fetch('/api/lyric-video/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f})).json();
  if(d.error){$('msg').textContent=d.error;return;}
  uploadId=d.uploadId;$('removeVideo').classList.remove('hidden');applyBg();$('msg').textContent='Video ready — it will be in the download.';};
-$('photos').onchange=async e=>{const files=[...e.target.files].slice(0,20);if(!files.length)return;
+$('photos').onchange=async e=>{const files=[...e.target.files].slice(0,20);if(!files.length)return;$('photosName').textContent=files.length+' photos chosen';
  $('photoMsg').textContent='Uploading '+files.length+' photos…';photoIds=[];photoUrls=files.map(f=>URL.createObjectURL(f));
  for(const f of files){const d=await(await fetch('/api/lyric-video/upload?kind=photo&name='+encodeURIComponent(f.name),{method:'POST',body:f})).json();
   if(d.uploadId)photoIds.push(d.uploadId);}
@@ -437,7 +485,7 @@ $('photos').onchange=async e=>{const files=[...e.target.files].slice(0,20);if(!f
  $('bg').style.backgroundImage=`url(${photoUrls[0]})`;
  photoTimer=setInterval(()=>{if(template!=='photodump')return;i=(i+1)%photoUrls.length;$('bg').style.backgroundImage=`url(${photoUrls[i]})`;},1600);};
 $('removeVideo').onclick=()=>{uploadId=null;$('upload').value='';$('bgv').classList.add('hidden');$('bg').classList.remove('hidden');$('removeVideo').classList.add('hidden');};
-$('bgImage').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('msg').textContent='Uploading image…';
+$('bgImage').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('bgImageName').textContent=f.name;$('msg').textContent='Uploading image…';
  clearInterval(photoTimer);
  $('bg').style.backgroundImage=`url(${URL.createObjectURL(f)})`;
  $('bgv').classList.add('hidden');$('bg').classList.remove('hidden');

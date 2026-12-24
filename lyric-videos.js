@@ -135,20 +135,20 @@ function filterChain(name,W){const f=FILTERS[name];if(!f||!f.ffmpeg)return '';
  return ','+f.ffmpeg.replace('FRAME',`drawbox=x=0:y=0:w=iw:h=ih:color=black@0.92:t=${t}`);}
 const TEXT_COLORS={yellow:'&H0000D7FF',white:'&H00FFFFFF',pink:'&H00E88AFF',green:'&H0059D130',red:'&H003B3BFF',blue:'&H00FFB24F'};
 const TEXT_FONTS={sans:'DejaVu Sans',serif:'DejaVu Serif',mono:'DejaVu Sans Mono',condensed:'DejaVu Sans Condensed'};
-const TEXT_ANIMS=['none','pop','fade','typewriter','slide'];
+const TEXT_ANIMS=['none','pop','fade','typewriter','slide','emoji'];
 const TEXT_POS={top:8,center:5,bottom:2};
 function buildASS(lines,tpl,start,dur,title,artist,W,H,watermark,offset,opts){offset=+offset||0;opts=opts||{};
  const textScale=Math.min(1.5,Math.max(0.6,+opts.textScale||1));
  const fontName=TEXT_FONTS[opts.font]||'DejaVu Sans';
  const outlineW=Math.min(10,Math.max(0,opts.outline==null?3:+opts.outline||0));
  const glowW=Math.min(10,Math.max(0,+opts.glow||0));
+ const s=TEMPLATES[tpl]||TEMPLATES.karaoke,k=W/720;
  const align=TEXT_POS[opts.position]||s.align;
  const marginV=opts.position==='top'?Math.round(150*k):opts.position==='bottom'?Math.round(300*k):Math.round(s.marginV*k);
  const anim=TEXT_ANIMS.includes(opts.animation)?opts.animation:'none';
- const animTag=anim==='fade'?'{\\fad(250,250)}':anim==='pop'?'{\\fscx60\\fscy60\\t(0,220,\\fscx100\\fscy100)}':
+ const animTag=anim==='emoji'?'{\\fscx55\\fscy55\\t(0,200,\\fscx112\\fscy112)\\t(200,340,\\fscx100\\fscy100)}':anim==='fade'?'{\\fad(250,250)}':anim==='pop'?'{\\fscx60\\fscy60\\t(0,220,\\fscx100\\fscy100)}':
   anim==='slide'?'{\\fad(180,180)\\fscx92\\fscy92\\t(0,260,\\fscx100\\fscy100)}':
   glowW>0?`{\\blur${(glowW*0.7).toFixed(1)}}`:'';
- const s=TEMPLATES[tpl]||TEMPLATES.karaoke,k=W/720;
  let a=`[Script Info]\nScriptType: v4.00+\nPlayResX: ${W}\nPlayResY: ${H}\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n`;
  a+=`Style: Main,${fontName},${Math.round(s.size*k*textScale)},${TEXT_COLORS[opts.textColor]||s.primary},${s.secondary},&H00000000,${glowW>0?(TEXT_COLORS[opts.textColor]||s.primary):'&H64000000'},${opts.bold==null?s.bold:(opts.bold?1:0)},${opts.italic?1:0},0,0,100,100,${s.spacing},0,1,${outlineW},${glowW>0?Math.round(glowW*k):2},${align},40,40,${marginV},1\n`;
  a+=`Style: Head,DejaVu Sans,${Math.round(40*k)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,1,0,0,0,100,100,0,0,1,2,1,8,40,40,${Math.round(70*k)},1\n`;
@@ -175,7 +175,7 @@ function buildASS(lines,tpl,start,dur,title,artist,W,H,watermark,offset,opts){of
    const ws=w.t, we=j+1<wt.words.length?wt.words[j+1].t:wt.end;
    const lead=j===0?Math.max(0,ws-l.t):0;
    return `{\\k${Math.max(5,Math.round((we-ws+lead)*100))}}${esc(w.text)}`;}).join(' ');
-  if(s.emoji)kk=symFor(text)+' '+kk;
+  if(s.emoji||anim==='emoji')kk=symFor(text)+' '+kk;
   if(s.deco)kk=`${s.deco} ${kk} ${s.deco}`;
   a+=`Dialogue: 0,${assTime(t0)},${assTime(t1)},Main,,0,0,0,,${animTag}${kk}\n`;
  });
