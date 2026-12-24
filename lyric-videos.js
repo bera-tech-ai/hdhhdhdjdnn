@@ -78,7 +78,7 @@ function assTime(s){s=Math.max(0,s);const h=Math.floor(s/3600),m=Math.floor(s%36
 function esc(t){return String(t||'').replace(/[{}]/g,'').replace(/\n/g,' ');}
 // 26 templates: style + background. bg: cover|video|gradient colors|black ; deco prefix/suffix symbols
 const TEMPLATES={
- karaoke:{name:'Karaoke Cover',desc:'Blurred cover, word-by-word highlight',size:54,primary:'&H0000FFFF',secondary:'&H00FFFFFF',align:2,marginV:420,bold:1,spacing:0,bg:'cover'},
+ karaoke:{name:'Karaoke Cover',desc:'Bright cover, word-by-word highlight',size:54,primary:'&H0000FFFF',secondary:'&H00FFFFFF',align:2,marginV:420,bold:1,spacing:0,bg:'cover'},
  bigwords:{name:'Big Words',desc:'Your own video, huge words pop',size:92,primary:'&H00FFFFFF',secondary:'&H00FFFFFF',align:5,marginV:0,bold:1,spacing:0,bg:'video',wordsOnly:1},
  emoji:{name:'Emoji Lyrics',desc:'Artist poster + emoji per line',size:52,primary:'&H0000D7FF',secondary:'&H00FFFFFF',align:2,marginV:380,bold:1,spacing:0,bg:'cover',emoji:1},
  sadnight:{name:'Sad Night Glow',desc:'Dark blue night, glowing words',size:56,primary:'&H00FFFFFF',secondary:'&H00AAAAAA',align:5,marginV:0,bold:1,spacing:1,bg:['0x0a1028','0x1b2a52','0x05070f']},
@@ -397,7 +397,7 @@ function enqueue(job,port){
 }
 async function render(job,port){
  const{template,start,duration,uploadId,imageId,audioUploadId,paid,offset,photoIds}=job;
- const bg=Object.assign({blur:0,darken:0.15,brightness:0,zoom:1.1,saturation:1.1,filter:'none'},job.bg||{});
+ const bg=Object.assign({blur:0,darken:0,brightness:0,zoom:1,saturation:1,filter:'none'},job.bg||{});
  const W=paid?1080:720,H=paid?1920:1280;
  const dir=path.join(DATA,'exports');fs.mkdirSync(dir,{recursive:true});
  const tmp=path.join(dir,job.id);fs.mkdirSync(tmp,{recursive:true});
@@ -433,9 +433,9 @@ async function render(job,port){
    inputs=['-loop','1','-i',img];
    vf=bgFx+filterChain(bg.filter,W)+fxChain(s,W,H,job.beat);
  }else if(Array.isArray(s.bg)){
-   inputs=['-f','lavfi','-i',`gradients=s=${W}x${H}:c0=${s.bg[0]}:c1=${s.bg[1]}:c2=${s.bg[2]}:c3=${s.bg[0]}:speed=0.01`];vf=(filterChain(bg.filter,W)+fxChain(s,W,H,job.beat)).slice(1)||'null';
+   inputs=['-f','lavfi','-i',`gradients=s=${W}x${H}:c0=${s.bg[0]}:c1=${s.bg[1]}:c2=${s.bg[2]}:c3=${s.bg[0]}:speed=0.01`];vf=bgFx+filterChain(bg.filter,W)+fxChain(s,W,H,job.beat);
  }else{
-   inputs=['-f','lavfi','-i',`color=c=black:s=${W}x${H}:r=30`];vf=(filterChain(bg.filter,W)+fxChain(s,W,H,job.beat)).slice(1)||'null';
+   inputs=['-f','lavfi','-i',`color=c=black:s=${W}x${H}:r=30`];vf=bgFx+filterChain(bg.filter,W)+fxChain(s,W,H,job.beat);
  }
  const out=path.join(dir,job.id+'.mp4');
  const assF='ass='+ass.replace(/:/g,'\\:');

@@ -15,8 +15,8 @@ button:disabled{opacity:.5}.ghost{background:#1c1c2c;color:#fff}.ghost.sel{backg
 .phone{width:min(92vw,300px,calc(44dvh*9/16));margin:auto;box-shadow:0 24px 70px rgba(0,0,0,.75),0 0 0 1px #2a2a3d,0 0 44px rgba(255,214,10,.10)}
 @media(min-width:820px){.grid{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:22px;align-items:start}.previewWrap{top:12px}.phone{width:min(100%,340px,calc(68dvh*9/16))}}@media(max-width:480px){.sliders{grid-template-columns:1fr}header,main{padding-left:14px;padding-right:14px}h1{font-size:26px}button{padding:13px 14px}}
 .phone{aspect-ratio:9/16;border-radius:26px;overflow:hidden;position:relative;background:#000;border:1px solid #2a2a3d}
-.phone .bg{position:absolute;inset:0;background-size:cover;background-position:center;filter:blur(6px) brightness(.55);transform:scale(1.1)}
-.phone video.bg{filter:brightness(.7);width:100%;height:100%;object-fit:cover;transform:none}
+.phone .bg{position:absolute;inset:0;background-size:cover;background-position:center;filter:none;transform:none}
+.phone video.bg{filter:none;width:100%;height:100%;object-fit:cover;transform:none}
 .head{position:absolute;top:26px;left:0;right:0;text-align:center;font-weight:800;text-shadow:0 2px 12px #000;padding:0 16px}
 .head small{display:block;font-weight:500;color:#ddd;margin-top:4px}
 .lyric{position:absolute;left:18px;right:18px;text-align:center;font-weight:800;line-height:1.35;text-shadow:0 2px 14px #000;top:50%;transform:translateY(-50%);font-size:calc(26px*var(--tscale,1));font-family:var(--tfont,system-ui)}.phone.pos-top .lyric{top:20%}.phone.pos-bottom .lyric{top:auto;bottom:15%;transform:none}.phone.bold-off .lyric{font-weight:500}.phone.italic .lyric{font-style:italic}
@@ -38,7 +38,7 @@ button:disabled{opacity:.5}.ghost{background:#1c1c2c;color:#fff}.ghost.sel{backg
 
 @keyframes velPulse{0%,100%{transform:scale(1.08)}50%{transform:scale(1.22)}}
 @keyframes zoom3d{from{transform:scale(1)}to{transform:scale(1.35)}}
-@keyframes beatFlash{0%,100%{filter:brightness(.7)}50%{filter:brightness(1.25) blur(2px)}}
+@keyframes beatFlash{0%,100%{filter:brightness(1)}50%{filter:brightness(1.25) blur(2px)}}
 @keyframes floaty{0%,100%{transform:translateY(-50%)}50%{transform:translateY(-56%)}}
 .tpl-velocity .bg{animation:velPulse .5s infinite}
 .tpl-zoom3d .bg{animation:zoom3d 12s ease-in-out infinite alternate}
@@ -202,11 +202,11 @@ input[type=range]{accent-color:#ff4fd8}
    </div>
    <h3 style="margin-top:22px">Background edit</h3>
    <div class="sliders">
-    <div><label>Blur <span id="blurVal"></span></label><input type="range" id="bgBlur" min="0" max="20" step="1" value="6"></div>
-    <div><label>Darken <span id="darkenVal"></span></label><input type="range" id="bgDarken" min="0" max="80" step="5" value="15"></div>
+    <div><label>Blur <span id="blurVal"></span></label><input type="range" id="bgBlur" min="0" max="20" step="1" value="0"></div>
+    <div><label>Darken <span id="darkenVal"></span></label><input type="range" id="bgDarken" min="0" max="80" step="5" value="0"></div>
     <div><label>Brightness <span id="brightVal"></span></label><input type="range" id="bgBright" min="-50" max="50" step="5" value="0"></div>
-    <div><label>Zoom / crop <span id="zoomVal"></span></label><input type="range" id="bgZoom" min="100" max="200" step="5" value="110"></div>
-    <div><label>Colour <span id="satVal"></span></label><input type="range" id="bgSat" min="0" max="200" step="10" value="110"></div>
+    <div><label>Zoom / crop <span id="zoomVal"></span></label><input type="range" id="bgZoom" min="100" max="200" step="5" value="100"></div>
+    <div><label>Colour <span id="satVal"></span></label><input type="range" id="bgSat" min="0" max="200" step="10" value="100"></div>
    </div>
   </section>
   <section class="panel" id="panel-text">
@@ -264,7 +264,8 @@ let song=null,lines=[],template='karaoke',uploadId=null,audioUploadId=null,custo
 let offset=0,bgFilter='none',photoIds=[],photoUrls=[],photoTimer=null,imageId=null,beat=null,syncMode='line';
 let textScale=1,textColor='yellow',textFont='sans',textOutline=3,textGlow=0,textAnim='emoji',textPos=null,textBold=null,textItalic=false,lastLineKey='';
 // CapCut-style bottom tabs: preview stays fixed above, panel swaps below it.
-function openStudio(title){document.body.classList.add('studio-open');$('studio').classList.remove('hidden');if(title)$('studioTitle').textContent=title;}
+function resetBrightDefaults(){template='karaoke';bgFilter='none';$('bgBlur').value=0;$('bgDarken').value=0;$('bgBright').value=0;$('bgZoom').value=100;$('bgSat').value=100;document.querySelectorAll('#filters .tpl').forEach(x=>x.classList.toggle('sel',x.dataset.f==='none'));document.querySelectorAll('#templates .tpl').forEach(x=>x.classList.toggle('sel',x.dataset.t==='karaoke'));$('phone').className='phone tpl-karaoke fx-none';applyBg();}
+function openStudio(title){resetBrightDefaults();document.body.classList.add('studio-open');$('studio').classList.remove('hidden');if(title)$('studioTitle').textContent=title;}
 function closeStudio(){document.body.classList.remove('studio-open');$('studio').classList.add('hidden');$('audio').pause();}
 $('studioBack').onclick=closeStudio;$('studioExport').onclick=()=>showTab('export');
 function showTab(name){
