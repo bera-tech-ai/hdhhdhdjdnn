@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const PORT = process.env.PORT || 8095;
 const PUB = path.join(__dirname, 'public');
+const lyricVideos=require('./lyric-videos');
 const MIME = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.png':'image/png', '.svg':'image/svg+xml', '.ico':'image/x-icon' };
 
 const jsonCache=new Map();
@@ -208,6 +209,8 @@ async function handler(req,res){
     try{ await resolveDirect(id); }catch(e){}
     res.writeHead(202,{'content-type':'application/json'});return res.end(JSON.stringify({success:true,prewarming:id}));}
   try{
+    if(p==='/lyrics-video'){res.writeHead(200,{'content-type':'text/html','cache-control':'no-cache'});return res.end(fs.readFileSync(path.join(PUB,'lyrics-video.html')));}
+    if(p.startsWith('/api/lyric-video/')&&await lyricVideos.handle(req,res,p,u,PORT))return;
     if(p==='/api/cron-prewarm'){
       const ids=new Set();
       for(const src of ['https://ytm.xcasper.tech/api/home','https://ytm.xcasper.tech/api/search?q='+enc('top songs'),'https://ytm.xcasper.tech/api/search?q='+enc('Juice WRLD'),'https://ytm.xcasper.tech/api/search?q='+enc('Kenya top songs')]){

@@ -134,6 +134,7 @@ body{background:#000}
    <button class="navitem on" data-nav="home"><span class="ic">⌂</span>Home</button>
    <button class="navitem" data-nav="search"><span class="ic">⌕</span>Search</button>
    <button class="navitem" data-nav="video"><span class="ic">▶</span>Videos</button>
+   <button class="navitem" onclick="location.href='/lyrics-video'"><span class="ic">🎬</span>Lyric Videos</button>
    <button class="navitem" data-nav="tools"><span class="ic">⚒</span>Tools</button>
   </div>
   <div class="panel" id="lib"><div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#b3b3b3">Your Library</b>
@@ -152,6 +153,7 @@ body{background:#000}
  <button data-nav="home" class="on"><span class="ic">⌂</span>Home</button>
  <button data-nav="search"><span class="ic">⌕</span>Search</button>
  <button data-nav="library"><span class="ic">☰</span>Library</button>
+ <button onclick="location.href='/lyrics-video'"><span class="ic">🎬</span>Lyric Videos</button>
  <button onclick="openCreate()"><span class="ic">＋</span>Create</button>
 </nav>
 <footer id="player" onclick="if(!event.target.closest('button,input'))openNowPlaying()">
