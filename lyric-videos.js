@@ -33,7 +33,7 @@ const TEMPLATES={
  slowmo:{name:'Slow Motion Sad',desc:'Your video slowed, glowing center',size:56,primary:'&H00FFFFFF',secondary:'&H00AAAAAA',align:5,marginV:0,bold:1,spacing:1,bg:'video',slow:1},
  cinematic:{name:'Cinematic Bars',desc:'Movie bars, film subtitles',size:46,primary:'&H00FFFFFF',secondary:'&H00FFD60A',align:2,marginV:170,bold:0,spacing:0,bg:'video',bars:1},
  glitch:{name:'Glitch Rap',desc:'Bold shaking words, rap energy',size:76,primary:'&H00FFFFFF',secondary:'&H0000FFFF',align:5,marginV:0,bold:1,spacing:0,bg:'video',wordsOnly:1,shake:1}};
-function buildASS(lines,tpl,start,dur,title,artist,W,H,watermark){
+function buildASS(lines,tpl,start,dur,title,artist,W,H,watermark,offset){offset=+offset||0;
  const s=TEMPLATES[tpl]||TEMPLATES.karaoke,k=W/720;
  let a=`[Script Info]\nScriptType: v4.00+\nPlayResX: ${W}\nPlayResY: ${H}\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n`;
  a+=`Style: Main,DejaVu Sans,${Math.round(s.size*k)},${s.primary},${s.secondary},&H00000000,&H64000000,${s.bold},0,0,0,100,100,${s.spacing},0,1,3,2,${s.align},40,40,${Math.round(s.marginV*k)},1\n`;
@@ -41,9 +41,12 @@ function buildASS(lines,tpl,start,dur,title,artist,W,H,watermark){
  a+=`Style: Mark,DejaVu Sans,${Math.round(30*k)},&H99FFFFFF,&H99FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,1,0,2,40,40,${Math.round(36*k)},1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n`;
  a+=`Dialogue: 0,${assTime(0)},${assTime(dur)},Head,,0,0,0,,${esc(title)}\\N{\\fs${Math.round(30*k)}}${esc(artist)}\n`;
  if(watermark)a+=`Dialogue: 0,${assTime(0)},${assTime(dur)},Mark,,0,0,0,,Made with Bera Songs\n`;
- const sel=lines.filter(l=>l.t>=start-0.1&&l.t<start+dur);
+ const sel=lines.map(l=>({t:l.t+offset,text:l.text})).filter(l=>l.t>=start-0.1&&l.t<start+dur);
  sel.forEach((l,i)=>{
-  const t0=Math.max(0,l.t-start),next=sel[i+1]?sel[i+1].t-start:dur,t1=Math.min(dur,Math.max(t0+0.8,next));
+  const t0=Math.max(0,l.t-start),next=sel[i+1]?sel[i+1].t-start:dur;
+  // Cap sung duration: words highlight at singing pace, not stretched/rushed across gaps to next line.
+  const wc=l.text.split(/\s+/).length,sung=Math.max(1.2,wc*0.42+0.5);
+  const t1=Math.min(dur,Math.max(t0+0.8,Math.min(next,t0+sung)));
   let text=esc(l.text);
   if(s.wordsOnly){
     const words=text.split(/\s+/),wd=(t1-t0)/words.length;
@@ -170,7 +173,8 @@ function enqueue(job,port){
   try{await render(job,port);}catch(e){job.status='error';job.error=e.message;refundPass(job.passToken);}});
 }
 async function render(job,port){
- const{template,start,duration,uploadId,audioUploadId,paid}=job;
+ const{template,start,duration,uploadId,audioUploadId,paid,offset}=job;
+ const bg=Object.assign({blur:6,darken:0.35,brightness:0,zoom:1.1,saturation:1.1},job.bg||{});
  const W=paid?1080:720,H=paid?1920:1280;
  const dir=path.join(DATA,'exports');fs.mkdirSync(dir,{recursive:true});
  const tmp=path.join(dir,job.id);fs.mkdirSync(tmp,{recursive:true});
@@ -178,20 +182,28 @@ async function render(job,port){
  if(!lines){const d=await jget(`https://lrclib.net/api/get?track_name=${enc(job.title)}&artist_name=${enc(job.artist)}`);lines=parseLRC(d.syncedLyrics);}
  if(!lines||!lines.length)throw new Error('No synced lyrics for this song');
  const ass=path.join(tmp,'lyrics.ass');
- fs.writeFileSync(ass,buildASS(lines,template,start,duration,job.title,job.artist,W,H,!paid));
+ fs.writeFileSync(ass,buildASS(lines,template,start,duration,job.title,job.artist,W,H,!paid,offset));
  const audioInput=audioUploadId?path.join(DATA,'uploads',path.basename(audioUploadId))
   :`http://127.0.0.1:${port}/api/stream/${enc(job.songId)}`;
  const s=TEMPLATES[template]||TEMPLATES.karaoke;
  let inputs=[],vf='';
- const scaleCrop=`scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`;
- if(s.bg==='video'&&uploadId){
-   inputs=['-stream_loop','-1','-i',path.join(DATA,'uploads',path.basename(uploadId))];
-   vf=scaleCrop+',eq=brightness=-0.25'+(s.slow?',setpts=1.6*PTS':'')+(s.bars?`,drawbox=y=0:h=${Math.round(H*0.09)}:color=black:t=fill,drawbox=y=${Math.round(H*0.91)}:h=${Math.round(H*0.09)}:color=black:t=fill`:'');
+ const zoom=Math.min(2.5,Math.max(1,+bg.zoom||1));
+ const scaleCrop=`scale=${Math.round(W*zoom)}:${Math.round(H*zoom)}:force_original_aspect_ratio=increase,crop=${W}:${H}`;
+ const blurPx=Math.round(Math.min(30,Math.max(0,+bg.blur||0))*(W/720));
+ const bright=Math.max(-0.8,Math.min(0.5,(+bg.brightness||0)-Math.min(0.8,Math.max(0,+bg.darken||0))));
+ const sat=Math.min(2,Math.max(0,+bg.saturation||1));
+ const bgFx=scaleCrop+(blurPx>0?`,boxblur=${blurPx}:2`:'')+`,eq=brightness=${bright.toFixed(2)}:saturation=${sat.toFixed(2)}`;
+ // Uploaded video ALWAYS becomes the background (any template), never silently dropped.
+ if(uploadId){
+   const up=path.join(DATA,'uploads',path.basename(uploadId));
+   if(!fs.existsSync(up))throw new Error('Uploaded video not found on server — upload it again');
+   inputs=['-stream_loop','-1','-i',up];
+   vf=bgFx+(s.slow?',setpts=1.6*PTS':'')+(s.bars?`,drawbox=y=0:h=${Math.round(H*0.09)}:color=black:t=fill,drawbox=y=${Math.round(H*0.91)}:h=${Math.round(H*0.09)}:color=black:t=fill`:'');
  }else if(s.bg==='cover'&&job.thumb){
    const img=path.join(tmp,'cover.jpg');
    const r=await fetch(job.thumb);fs.writeFileSync(img,Buffer.from(await r.arrayBuffer()));
    inputs=['-loop','1','-i',img];
-   vf=scaleCrop+',boxblur=18:2,eq=brightness=-0.35:saturation=1.2';
+   vf=bgFx;
  }else if(Array.isArray(s.bg)){
    inputs=['-f','lavfi','-i',`gradients=s=${W}x${H}:c0=${s.bg[0]}:c1=${s.bg[1]}:c2=${s.bg[2]}:c3=${s.bg[0]}:speed=0.01`];vf='null';
  }else{
@@ -224,7 +236,9 @@ async function handle(req,res,p,u,port){
     send(res,200,{lines:parseLRC(d.syncedLyrics),duration:d.duration});return true;}
   if(p==='/api/lyric-video/upload'&&req.method==='POST'){
     const kind=u.searchParams.get('kind')==='audio'?'audio':'video';
-    const ext=kind==='audio'?'.mp3':'.mp4';
+    const nameExt=path.extname(u.searchParams.get('name')||'').toLowerCase();
+    const okExt=kind==='audio'?['.mp3','.m4a','.wav','.ogg','.aac']:['.mp4','.mov','.webm','.mkv','.m4v'];
+    const ext=okExt.includes(nameExt)?nameExt:(kind==='audio'?'.mp3':'.mp4');
     const buf=await readRaw(req,80*1024*1024);
     const id=crypto.randomBytes(8).toString('hex')+ext;
     fs.mkdirSync(path.join(DATA,'uploads'),{recursive:true});fs.writeFileSync(path.join(DATA,'uploads',id),buf);
@@ -266,7 +280,9 @@ async function handle(req,res,p,u,port){
      thumb:b.thumb||'',template:TEMPLATES[b.template]?b.template:'karaoke',
      start:Math.max(0,+b.start||0),duration:wantsPaid?duration:Math.min(60,duration),
      uploadId:b.uploadId||null,audioUploadId:b.audioUploadId||null,lines:b.lines||null,
-     paid:!!pass,passToken:pass?b.passToken:null};
+     paid:!!pass,passToken:pass?b.passToken:null,
+     offset:Math.max(-10,Math.min(10,+b.offset||0)),
+     bg:b.bg&&typeof b.bg==='object'?{blur:+b.bg.blur,darken:+b.bg.darken,brightness:+b.bg.brightness,zoom:+b.bg.zoom,saturation:+b.bg.saturation}:null};
     jobs[id]=job;enqueue(job,port);
     send(res,200,{jobId:id,paid:job.paid,duration:job.duration});return true;}
   if(p.startsWith('/api/lyric-video/job/')){
