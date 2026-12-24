@@ -898,7 +898,19 @@ async function analyticsSummary(days){
   topCities:topOf(merge('cities')),topDevices:topOf(merge('devices')),topBrowsers:topOf(merge('browsers')),topOs:topOf(merge('oses'))}}
 
 // ---- Buyer accounts, promos, audit/alerts, status (Blob-backed) ----
-function sessionSecret(){return process.env.BERA_SESSION_SECRET||adminSecret()||process.env.BLOB_READ_WRITE_TOKEN||(process.env.VERCEL?'':bcrypto.randomBytes(32).toString('hex'))}
+let _sessionSecretCache='';
+function sessionSecret(){
+ const env=process.env.BERA_SESSION_SECRET||adminSecret()||process.env.BLOB_READ_WRITE_TOKEN;
+ if(env)return env;
+ // Stable fallback derived from DATABASE_URL so sessions survive restarts
+ // even if BERA_SESSION_SECRET was never set (previously a fresh random
+ // secret per call invalidated every login immediately).
+ if(process.env.DATABASE_URL)return bcrypto.createHash('sha256').update('bera-session:'+process.env.DATABASE_URL).digest('hex');
+ if(!_sessionSecretCache)_sessionSecretCache=bcrypto.randomBytes(32).toString('hex');
+ return _sessionSecretCache}
+const SESSION_MAX_AGE=30*86400; // 30 days, sliding — only logout ends it
+function cookieDomain(req){const h=String((req&&req.headers&&req.headers.host)||'').split(':')[0].toLowerCase();return(h==='beratech.loc.cc'||h.endsWith('.beratech.loc.cc'))?'; Domain=.beratech.loc.cc':''}
+function sessionCookie(req,value,maxAge){return 'bera_session='+encodeURIComponent(value)+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age='+maxAge+'; Expires='+new Date(Date.now()+maxAge*1000).toUTCString()+cookieDomain(req)}
 function hashPassword(pw){const salt=bcrypto.randomBytes(16).toString('hex');const h=bcrypto.scryptSync(String(pw),salt,64).toString('hex');return salt+':'+h}
 function verifyPassword(pw,stored){try{const[salt,h]=String(stored).split(':');const x=bcrypto.scryptSync(String(pw),salt,64);return bcrypto.timingSafeEqual(x,Buffer.from(h,'hex'))}catch(e){return false}}
 function userIdFor(email){return bcrypto.createHash('sha256').update(String(email).trim().toLowerCase()).digest('hex').slice(0,24)}
@@ -906,7 +918,7 @@ async function loadUser(id){return id?await blobGetJson('users/'+id+'.json'):nul
 async function saveUser(u){await blobPutJson('users/'+u.id+'.json',u)}
 function sessionSig(userId,exp,ver){return bcrypto.createHmac('sha256',sessionSecret()).update(userId+'.'+exp+(ver?'.v'+ver:'')).digest('hex')}
 function sessionToken(userId,ver){const exp=Date.now()+30*864e5;return userId+'.'+exp+'.'+sessionSig(userId,exp,ver||0)}
-function setSession(res,userId,ver){res.setHeader('set-cookie','bera_session='+encodeURIComponent(sessionToken(userId,ver))+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000')}
+function setSession(res,userId,ver,req){res.setHeader('set-cookie',sessionCookie(req,sessionToken(userId,ver),SESSION_MAX_AGE))}
 async function sessionUser(req){
  const m=String(req.headers.cookie||'').match(/bera_session=([^;]+)/);if(!m)return null;
  const parts=decodeURIComponent(m[1]).split('.');if(parts.length!==3)return null;
@@ -1258,7 +1270,7 @@ async function oauthRoute(req,res,u,p){
   const profile=await oauthProfile(provider,code,saved.verifier,redirectUri,saved.nonce);
   const user=await oauthLoginUser(req,provider,profile,saved.ref);
   const clear='bera_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=0';
-  const session='bera_session='+encodeURIComponent(sessionToken(user.id,user.sessionVersion||0))+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000';
+  const session=sessionCookie(req,sessionToken(user.id,user.sessionVersion||0),SESSION_MAX_AGE);
   return redirectTo(res,safeNextPath(saved.next),[clear,session]);
  }catch(e){
   console.error('oauth callback',provider,e.message);
@@ -1269,6 +1281,7 @@ async function accountRoute(req,res,u,p){
  if(!p.startsWith('/api/account/'))return null;
  if(p==='/api/account/session'){
   const u0=await sessionUser(req);
+  if(u0)setSession(res,u0.id,u0.sessionVersion||0,req); // sliding 30-day refresh
   return json(res,200,u0?{loggedIn:true,user:{email:u0.email,initial:String(u0.email||'?').charAt(0).toUpperCase()},subscription:await subscriptionSummary(u0)}:{loggedIn:false})}
  if(p==='/api/account/register'&&req.method==='POST'){
   if(rateHit(registerHits,ipHash(ipOf(req)),10,3600000))return json(res,429,{error:'too many registrations — wait an hour'});
@@ -1283,7 +1296,7 @@ async function accountRoute(req,res,u,p){
    credits:0,creditsEarned:0,freeDaysEarned:0,referralCount:0,rewardsHistory:[]};
   await ensureReferralCode(user);
   let referral=null;try{referral=await processReferralSignup(user,b.ref||b.referralCode,req)}catch(e){console.error('referralSignup',e.message)}
-  await saveUser(user);setSession(res,id,user.sessionVersion||0);audit(email,'register','new buyer account');addAlert('new-buyer','New buyer registered: '+email);
+  await saveUser(user);setSession(res,id,user.sessionVersion||0,req);audit(email,'register','new buyer account');addAlert('new-buyer','New buyer registered: '+email);
   return json(res,200,{user:publicUser(user),referral:referral?{status:referral.status,code:referral.code||null}:null,referralCode:user.referralCode})}
  if(p==='/api/account/login'&&req.method==='POST'){
   const b=await readBody(req),email=String(b.email||'').trim().toLowerCase();
@@ -1293,7 +1306,7 @@ async function accountRoute(req,res,u,p){
   const user=await loadUser(userIdFor(email));
   if(!user||!verifyPassword(b.password||'',user.passHash)){fails.push(now);loginFailsUser.set(lockKey,fails);return json(res,401,{error:user&&!user.passHash&&user.oauth?'This account uses Google/GitHub login — use that button, or set a password in your account':'wrong email or password'})}
   if(user.disabled)return json(res,403,{error:'account disabled — contact support'});
-  loginFailsUser.delete(lockKey);user.lastLoginAt=new Date().toISOString();user.lastIp=ipOf(req);user.lastIpHash=ipHash(ipOf(req));user.lastDevice=uaInfo(req.headers['user-agent']);user.lastFp=deviceFp(req);await saveUser(user);setSession(res,user.id,user.sessionVersion||0);
+  loginFailsUser.delete(lockKey);user.lastLoginAt=new Date().toISOString();user.lastIp=ipOf(req);user.lastIpHash=ipHash(ipOf(req));user.lastDevice=uaInfo(req.headers['user-agent']);user.lastFp=deviceFp(req);await saveUser(user);setSession(res,user.id,user.sessionVersion||0,req);
   audit(email,'login','buyer login');
   return json(res,200,{user:publicUser(user)})}
  if(p==='/api/account/forgot-password'&&req.method==='POST'){
@@ -1324,7 +1337,7 @@ async function accountRoute(req,res,u,p){
   audit(user.email,'reset-password','password reset via email link; sessions invalidated');
   return json(res,200,{reset:true,message:'Password updated. Log in with your new password.'})}
  if(p==='/api/account/logout'&&req.method==='POST'){
-  res.setHeader('set-cookie','bera_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0');
+  res.setHeader('set-cookie',[sessionCookie(req,'',0),'bera_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0']);
   return json(res,200,{loggedIn:false})}
  const user=await sessionUser(req);
  if(!user)return json(res,401,{error:'login required',login:'/login'});
@@ -1435,7 +1448,7 @@ async function accountRoute(req,res,u,p){
   if(user.passHash&&!verifyPassword(b.current||'',user.passHash))return json(res,401,{error:'current password wrong'});
   if(String(b.next||'').length<8)return json(res,400,{error:'new password must be at least 8 characters'});
   user.passHash=hashPassword(b.next);user.sessionVersion=(user.sessionVersion||0)+1;
-  await saveUser(user);setSession(res,user.id,user.sessionVersion);
+  await saveUser(user);setSession(res,user.id,user.sessionVersion,req);
   audit(user.email,'change-password','password changed; other sessions invalidated');
   return json(res,200,{changed:true,message:'Password changed. Other devices have been logged out.'})}
  return json(res,404,{error:'unknown account route'})}
