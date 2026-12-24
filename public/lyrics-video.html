@@ -139,6 +139,22 @@ body.studio-open{overflow:hidden}
 @keyframes emojiFloat{0%{opacity:0;transform:translate(-50%,24px) scale(.5) rotate(-8deg)}35%{opacity:1;transform:translate(-50%,-14px) scale(1.25) rotate(6deg)}100%{opacity:0;transform:translate(-50%,-64px) scale(1)}}
 #floatEmoji.pop{animation:emojiFloat .9s ease}
 @media(min-width:820px){#studio .phone{height:min(52dvh,560px)}}
+
+/* Pretty pink/purple polish */
+body{background:radial-gradient(120% 50% at 50% 0,#3b1454,#14081f 55%,#0a0512)!important}
+h1{background:linear-gradient(90deg,#ff8ae2,#c084fc,#ff4fd8);-webkit-background-clip:text;background-clip:text;color:transparent}
+button{background:linear-gradient(135deg,#ff6ec7,#a855f7)!important;color:#fff!important;box-shadow:0 8px 24px rgba(255,110,199,.35)!important;border:none;border-radius:16px}
+.ghost,.chip{background:linear-gradient(135deg,#3b1d5e,#241038)!important;border:1px solid #7e57c2!important;color:#f5e6ff!important}
+.ghost.sel,.chip.sel,.tabbtn.sel{background:linear-gradient(135deg,#ff4fd8,#8b5cf6)!important;color:#fff!important;border-color:#ffb3ec!important}
+.uploadBtn{background:linear-gradient(135deg,#ff6ec7,#8b5cf6)!important;border-radius:20px}
+.uploadBtn.alt{background:linear-gradient(135deg,#f472b6,#fb923c)!important}
+.uploadBtn.alt2{background:linear-gradient(135deg,#c084fc,#ec4899)!important}
+.tpl{background:linear-gradient(160deg,#2a1545,#180a2e)!important;border:1px solid #5b3a8c;border-radius:18px}
+.tpl.sel{border-color:#ff8ae2!important;box-shadow:0 0 0 2px #ff4fd8,0 10px 30px rgba(255,79,216,.35)}
+input[type=range]{accent-color:#ff4fd8}
+#studio:not(.hidden){background:radial-gradient(120% 60% at 50% 0,#4a1a6b,#160826 60%)!important}
+.phone{box-shadow:0 24px 70px rgba(0,0,0,.6),0 0 0 1px #7e57c2,0 0 54px rgba(255,110,199,.35)!important;border-radius:24px}
+.tabbtn{color:#e9d5ff}
 </style></head><body>
 <header><h1>Lyric <span>Videos</span></h1><p class="sub"><a href="/" style="color:#ffd60a">← Back to Bera Songs</a></p>
 <p class="sub">26 templates. Free 60s with watermark · Full song HD no watermark from KES 50.</p></header>
@@ -187,7 +203,7 @@ body.studio-open{overflow:hidden}
    <h3 style="margin-top:22px">Background edit</h3>
    <div class="sliders">
     <div><label>Blur <span id="blurVal"></span></label><input type="range" id="bgBlur" min="0" max="20" step="1" value="6"></div>
-    <div><label>Darken <span id="darkenVal"></span></label><input type="range" id="bgDarken" min="0" max="80" step="5" value="35"></div>
+    <div><label>Darken <span id="darkenVal"></span></label><input type="range" id="bgDarken" min="0" max="80" step="5" value="15"></div>
     <div><label>Brightness <span id="brightVal"></span></label><input type="range" id="bgBright" min="-50" max="50" step="5" value="0"></div>
     <div><label>Zoom / crop <span id="zoomVal"></span></label><input type="range" id="bgZoom" min="100" max="200" step="5" value="110"></div>
     <div><label>Colour <span id="satVal"></span></label><input type="range" id="bgSat" min="0" max="200" step="10" value="110"></div>

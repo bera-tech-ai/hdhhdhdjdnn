@@ -397,7 +397,7 @@ function enqueue(job,port){
 }
 async function render(job,port){
  const{template,start,duration,uploadId,imageId,audioUploadId,paid,offset,photoIds}=job;
- const bg=Object.assign({blur:6,darken:0.35,brightness:0,zoom:1.1,saturation:1.1,filter:'none'},job.bg||{});
+ const bg=Object.assign({blur:0,darken:0.15,brightness:0,zoom:1.1,saturation:1.1,filter:'none'},job.bg||{});
  const W=paid?1080:720,H=paid?1920:1280;
  const dir=path.join(DATA,'exports');fs.mkdirSync(dir,{recursive:true});
  const tmp=path.join(dir,job.id);fs.mkdirSync(tmp,{recursive:true});
@@ -413,9 +413,9 @@ async function render(job,port){
  const zoom=Math.min(2.5,Math.max(1,+bg.zoom||1));
  const scaleCrop=`scale=${Math.round(W*zoom)}:${Math.round(H*zoom)}:force_original_aspect_ratio=increase,crop=${W}:${H}`;
  const blurPx=Math.round(Math.min(30,Math.max(0,+bg.blur||0))*(W/720));
- const bright=Math.max(-0.8,Math.min(0.5,(+bg.brightness||0)-Math.min(0.8,Math.max(0,+bg.darken||0))));
+ const mult=Math.max(0.05,Math.min(1.6,1-Math.min(0.8,Math.max(0,+bg.darken||0))+(+bg.brightness||0)));
  const sat=Math.min(2,Math.max(0,+bg.saturation||1));
- const bgFx=scaleCrop+(blurPx>0?`,boxblur=${blurPx}:2`:'')+`,eq=brightness=${bright.toFixed(2)}:saturation=${sat.toFixed(2)}`;
+ const bgFx=scaleCrop+(blurPx>0?`,boxblur=${blurPx}:2`:'')+`,lutrgb=r='min(255,val*${mult.toFixed(3)})':g='min(255,val*${mult.toFixed(3)})':b='min(255,val*${mult.toFixed(3)})',eq=saturation=${sat.toFixed(2)}`;
  // Uploaded video ALWAYS becomes the background (any template), never silently dropped.
  if(uploadId){
    const up=path.join(DATA,'uploads',path.basename(uploadId));
@@ -452,7 +452,7 @@ async function render(job,port){
   const ids=photoIds.slice(0,20).map(id=>path.join(DATA,'uploads',path.basename(id))).filter(f=>fs.existsSync(f));
   if(ids.length){
    inputsFinal=[];ids.forEach(f=>inputsFinal.push('-loop','1','-t',String(Math.max(1.2,duration/ids.length)),'-i',f));
-   const parts=ids.map((_,i)=>`[${i}:v]${scaleCrop},fps=30,format=yuv420p[v${i}]`).join(';');
+   const parts=ids.map((_,i)=>`[${i}:v]${bgFx},fps=30,format=yuv420p[v${i}]`).join(';');
    fcFinal=parts+';'+ids.map((_,i)=>`[v${i}]`).join('')+`concat=n=${ids.length}:v=1:a=0,loop=loop=-1:size=32767,trim=duration=${duration},${assF}[v]`;
    audioIdx=ids.length;
   }
@@ -632,7 +632,10 @@ async function handle(req,res,p,u,port){
   if(p.startsWith('/api/lyric-video/file/')){
     const f=path.join(DATA,'exports',path.basename(p));
     if(!fs.existsSync(f)){send(res,404,{error:'not found'});return true;}
-    res.writeHead(200,{'content-type':'video/mp4','content-disposition':'attachment; filename="bera-lyric-video.mp4"'});
+    const j=jobs[path.basename(p).replace(/\.mp4$/,'')];
+    const clean=v=>String(v||'').replace(/[\\/:*?"<>|]/g,'').trim().slice(0,60);
+    const name=(j&&clean(j.artist)?clean(j.artist)+' - ':'')+(j?clean(j.title)||'Song':'Song')+' (Bera Songs Lyric Video).mp4';
+    res.writeHead(200,{'content-type':'video/mp4','content-disposition':`attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}`});
     fs.createReadStream(f).pipe(res);return true;}
  }catch(e){send(res,500,{error:e.message});return true;}
  return false;
