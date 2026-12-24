@@ -133,10 +133,24 @@ const FILTERS={
 function filterChain(name,W){const f=FILTERS[name];if(!f||!f.ffmpeg)return '';
  const t=Math.max(10,Math.round(30*W/720));
  return ','+f.ffmpeg.replace('FRAME',`drawbox=x=0:y=0:w=iw:h=ih:color=black@0.92:t=${t}`);}
-function buildASS(lines,tpl,start,dur,title,artist,W,H,watermark,offset){offset=+offset||0;
+const TEXT_COLORS={yellow:'&H0000D7FF',white:'&H00FFFFFF',pink:'&H00E88AFF',green:'&H0059D130',red:'&H003B3BFF',blue:'&H00FFB24F'};
+const TEXT_FONTS={sans:'DejaVu Sans',serif:'DejaVu Serif',mono:'DejaVu Sans Mono',condensed:'DejaVu Sans Condensed'};
+const TEXT_ANIMS=['none','pop','fade','typewriter','slide'];
+const TEXT_POS={top:8,center:5,bottom:2};
+function buildASS(lines,tpl,start,dur,title,artist,W,H,watermark,offset,opts){offset=+offset||0;opts=opts||{};
+ const textScale=Math.min(1.5,Math.max(0.6,+opts.textScale||1));
+ const fontName=TEXT_FONTS[opts.font]||'DejaVu Sans';
+ const outlineW=Math.min(10,Math.max(0,opts.outline==null?3:+opts.outline||0));
+ const glowW=Math.min(10,Math.max(0,+opts.glow||0));
+ const align=TEXT_POS[opts.position]||s.align;
+ const marginV=opts.position==='top'?Math.round(150*k):opts.position==='bottom'?Math.round(300*k):Math.round(s.marginV*k);
+ const anim=TEXT_ANIMS.includes(opts.animation)?opts.animation:'none';
+ const animTag=anim==='fade'?'{\\fad(250,250)}':anim==='pop'?'{\\fscx60\\fscy60\\t(0,220,\\fscx100\\fscy100)}':
+  anim==='slide'?'{\\fad(180,180)\\fscx92\\fscy92\\t(0,260,\\fscx100\\fscy100)}':
+  glowW>0?`{\\blur${(glowW*0.7).toFixed(1)}}`:'';
  const s=TEMPLATES[tpl]||TEMPLATES.karaoke,k=W/720;
  let a=`[Script Info]\nScriptType: v4.00+\nPlayResX: ${W}\nPlayResY: ${H}\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n`;
- a+=`Style: Main,DejaVu Sans,${Math.round(s.size*k)},${s.primary},${s.secondary},&H00000000,&H64000000,${s.bold},0,0,0,100,100,${s.spacing},0,1,3,2,${s.align},40,40,${Math.round(s.marginV*k)},1\n`;
+ a+=`Style: Main,${fontName},${Math.round(s.size*k*textScale)},${TEXT_COLORS[opts.textColor]||s.primary},${s.secondary},&H00000000,${glowW>0?(TEXT_COLORS[opts.textColor]||s.primary):'&H64000000'},${opts.bold==null?s.bold:(opts.bold?1:0)},${opts.italic?1:0},0,0,100,100,${s.spacing},0,1,${outlineW},${glowW>0?Math.round(glowW*k):2},${align},40,40,${marginV},1\n`;
  a+=`Style: Head,DejaVu Sans,${Math.round(40*k)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,1,0,0,0,100,100,0,0,1,2,1,8,40,40,${Math.round(70*k)},1\n`;
  a+=`Style: Mark,DejaVu Sans,${Math.round(30*k)},&H99FFFFFF,&H99FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,1,0,2,40,40,${Math.round(36*k)},1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n`;
  a+=`Dialogue: 0,${assTime(0)},${assTime(dur)},Head,,0,0,0,,${esc(title)}\\N{\\fs${Math.round(30*k)}}${esc(artist)}\n`;
@@ -153,7 +167,7 @@ function buildASS(lines,tpl,start,dur,title,artist,W,H,watermark,offset){offset=
      const ws=Math.max(0,w.t-start);
      const we=Math.min(dur,j+1<wt.words.length?wt.words[j+1].t-start:t1);
      if(we<=0||ws>=dur)return;
-     a+=`Dialogue: 0,${assTime(ws)},${assTime(Math.max(ws+0.15,we))},Main,,0,0,0,,${s.shake?'{\\fscx115\\fscy115}':''}${esc(w.text).toUpperCase()}\n`;});
+     a+=`Dialogue: 0,${assTime(ws)},${assTime(Math.max(ws+0.15,we))},Main,,0,0,0,,${s.shake?'{\\fscx115\\fscy115}':animTag}${esc(w.text).toUpperCase()}\n`;});
     return;
   }
   // \k durations from real word starts (centiseconds), first word may start after line t.
@@ -163,7 +177,7 @@ function buildASS(lines,tpl,start,dur,title,artist,W,H,watermark,offset){offset=
    return `{\\k${Math.max(5,Math.round((we-ws+lead)*100))}}${esc(w.text)}`;}).join(' ');
   if(s.emoji)kk=symFor(text)+' '+kk;
   if(s.deco)kk=`${s.deco} ${kk} ${s.deco}`;
-  a+=`Dialogue: 0,${assTime(t0)},${assTime(t1)},Main,,0,0,0,,${kk}\n`;
+  a+=`Dialogue: 0,${assTime(t0)},${assTime(t1)},Main,,0,0,0,,${animTag}${kk}\n`;
  });
  return a;
 }
@@ -391,7 +405,7 @@ async function render(job,port){
  if(!lines){lines=(await fetchLyrics(job.title,job.artist)).lines;}
  if(!lines||!lines.length)throw new Error('No synced lyrics for this song');
  const ass=path.join(tmp,'lyrics.ass');
- fs.writeFileSync(ass,buildASS(lines,template,start,duration,job.title,job.artist,W,H,!paid,offset));
+ fs.writeFileSync(ass,buildASS(lines,template,start,duration,job.title,job.artist,W,H,!paid,offset,{textScale:job.textScale,textColor:job.textColor,font:job.font,bold:job.bold,italic:job.italic,outline:job.outline,glow:job.glow,animation:job.animation,position:job.position}));
  const audioInput=audioUploadId?path.join(DATA,'uploads',path.basename(audioUploadId))
   :`http://127.0.0.1:${port}/api/stream/${enc(job.songId)}`;
  const s=TEMPLATES[template]||TEMPLATES.karaoke;
@@ -451,6 +465,91 @@ async function render(job,port){
   p.on('error',no);p.on('close',c=>c===0?ok():no(new Error('Render failed, try again')));});
  job.file='/api/lyric-video/file/'+job.id+'.mp4';job.status='done';
 }
+
+// ---- expanded song search: YouTube Music InnerTube (20/page + continuation
+// for Load More) merged with Casper YTM/YTV. Dedupe by videoId only, so
+// versions/albums of the same song all show instead of a handful.
+async function fetchJson(url,opts,ms){
+ const r=await fetch(url,{...(opts||{}),signal:AbortSignal.timeout(ms||15000)});
+ if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}
+function parseInnerItems(d){
+ const items=[];let continuation=null;
+ (function walk(o){
+  if(!o||typeof o!=='object')return;
+  if(o.musicResponsiveListItemRenderer)items.push(o.musicResponsiveListItemRenderer);
+  if(typeof o.continuation==='string'&&o.continuation.length>20&&!continuation)continuation=o.continuation;
+  for(const v of Object.values(o))walk(v);
+ })(d);
+ const results=[];
+ for(const it of items){
+  const id=it.playlistItemData&&it.playlistItemData.videoId;if(!id)continue;
+  const cols=it.flexColumns||[];
+  const txt=c=>{const runs=(((c||{}).musicResponsiveListItemFlexColumnRenderer||{}).text||{}).runs||[];
+   return runs.map(r=>r.text||'').join('');};
+  const title=txt(cols[0]).trim();if(!title)continue;
+  const parts=txt(cols[1]).split('•').map(s=>s.trim()).filter(Boolean);
+  let duration='',album='';
+  if(parts.length&&/^\d+:\d{2}(:\d{2})?$/.test(parts[parts.length-1]))duration=parts.pop();
+  const artist=parts.shift()||'';
+  if(parts.length)album=parts.join(' • ');
+  const thumbs=(((it.thumbnail||{}).musicThumbnailRenderer||{}).thumbnail||{}).thumbnails||[];
+  let thumb=thumbs.length?thumbs[thumbs.length-1].url:'';
+  thumb=thumb.replace(/=w\d+-h\d+/,'=w544-h544');
+  results.push({id,title,artist,album,duration,thumb,source:'ytmusic'});
+ }
+ return{results,continuation};
+}
+async function innertubeSearch(q,continuation){
+ const body={context:{client:{clientName:'WEB_REMIX',clientVersion:'1.20250310.01.00',hl:'en',gl:'US'}}};
+ if(continuation)body.continuation=continuation;
+ else{body.query=q;body.params='EgWKAQIIAWoMEAMQBBAJEAoQBRAV';} // Songs filter
+ const d=await fetchJson('https://music.youtube.com/youtubei/v1/search?prettyPrint=false',
+  {method:'POST',headers:{'content-type':'application/json','user-agent':'Mozilla/5.0',
+   origin:'https://music.youtube.com',referer:'https://music.youtube.com/'},
+   body:JSON.stringify(body)},20000);
+ return parseInnerItems(d);
+}
+async function casperSearch(q){
+ const urls=[`https://ytm.xcasper.tech/api/search?q=${enc(q)}`,
+             `https://ytv.xcasper.tech/api/search?q=${enc(q)}`];
+ const settled=await Promise.allSettled(urls.map(u=>fetchJson(u,{headers:{'user-agent':'BeraSongs/1.0'}},12000)));
+ const out=[];
+ for(const s of settled){
+  if(s.status!=='fulfilled')continue;const d=s.value;
+  const rows=[...(d.topResult?[d.topResult]:[]),...(d.results||[])];
+  for(const r of rows){
+   const id=r.videoId||r.id;if(!id||!r.title)continue;
+   if(r.type&&!['song','video'].includes(r.type))continue;
+   const artist=(r.artists||[]).map(a=>a.name).join(', ')||r.artist||r.channel||r.author||
+    (r.subtitle||'').split('•')[1]?.trim()||'';
+   out.push({id,title:r.title,artist,album:(r.album&&r.album.name)||r.album||'',
+    duration:r.duration||'',thumb:r.thumbnail||(r.thumbnails&&r.thumbnails[0]&&r.thumbnails[0].url)||'',source:'casper'});
+  }
+ }
+ return out;
+}
+function dedupeSongs(rows){const seen=new Set();return rows.filter(r=>{
+ if(!r.id||seen.has(r.id))return false;seen.add(r.id);return true;});}
+async function searchSongs(q,continuation){
+ if(continuation){
+  const page=await innertubeSearch(null,continuation);
+  const results=dedupeSongs(page.results);
+  return{results,count:results.length,continuation:page.continuation,hasMore:!!page.continuation};
+ }
+ const casperP=casperSearch(q).then(v=>({status:'fulfilled',value:v}),e=>({status:'rejected',reason:e}));
+ const [inner,casper]=await Promise.all([innertubeSearch(q).then(v=>({status:'fulfilled',value:v}),e=>({status:'rejected',reason:e})),
+  Promise.race([casperP,new Promise(r=>setTimeout(()=>r({status:'timeout'}),6000))])]);
+ let results=[],cont=null;const sources=[];
+ if(inner.status==='fulfilled'){results.push(...inner.value.results);cont=inner.value.continuation;sources.push('ytmusic');}
+ if(casper.status==='fulfilled'&&casper.value.length){results.push(...casper.value);sources.push('casper');}
+ if(results.length<10){ // widen: variant queries on both sources
+  const extra=await Promise.allSettled([innertubeSearch(q+' songs'),casperSearch(q+' official audio')]);
+  if(extra[0].status==='fulfilled')results.push(...extra[0].value.results);
+  if(extra[1].status==='fulfilled')results.push(...extra[1].value.results);
+ }
+ results=dedupeSongs(results).slice(0,60);
+ return{results,count:results.length,continuation:cont,hasMore:!!cont,sources};
+}
 async function handle(req,res,p,u,port){
  try{
   if(p==='/api/lyric-video/templates'){
@@ -459,11 +558,10 @@ async function handle(req,res,p,u,port){
      plans:{free:{price:0,maxSeconds:60,watermark:true,hd:false},...PLANS},
      paymentsConfigured:darajaConfigured(),aiSync:!!process.env.GROQ_API_KEY});return true;}
   if(p==='/api/lyric-video/search'){
-    const d=await jget(`https://ytm.xcasper.tech/api/search?q=${enc(u.searchParams.get('q')||'')}`);
-    const results=(d.results||[]).filter(r=>r.videoId&&r.type==='song').map(r=>({id:r.videoId,title:r.title,artist:(r.artists||[]).map(a=>a.name).join(', ')||'',thumb:r.thumbnail}));
-    if(d.topResult)results.unshift({id:d.topResult.videoId,title:d.topResult.title,artist:(d.topResult.subtitle||'').split('•')[1]?.trim()||'',thumb:d.topResult.thumbnail});
-    const seen=new Set();const uniq=results.filter(r=>{const k=(r.title+'|'+r.artist).toLowerCase().replace(/[^a-z0-9]/g,'');if(seen.has(r.id)||seen.has(k))return false;seen.add(r.id);seen.add(k);return true;});
-    send(res,200,{results:uniq.slice(0,15)});return true;}
+    const q=(u.searchParams.get('q')||'').trim();
+    const cont=u.searchParams.get('continuation')||'';
+    if(!q&&!cont){send(res,400,{error:'Search for a song first'});return true;}
+    send(res,200,await searchSongs(q,cont||null));return true;}
   if(p==='/api/lyric-video/lyrics'){
     const title=u.searchParams.get('title')||'',artist=u.searchParams.get('artist')||'';
     const out=await fetchLyrics(title,artist);
@@ -519,6 +617,12 @@ async function handle(req,res,p,u,port){
      uploadId:b.uploadId||null,imageId:b.imageId||null,beat:b.beat&&+b.beat.bpm?{bpm:Math.min(200,Math.max(50,+b.beat.bpm)),offset:Math.max(0,Math.min(2,+b.beat.offset||0))}:null,photoIds:Array.isArray(b.photoIds)?b.photoIds.slice(0,20):[],audioUploadId:b.audioUploadId||null,lines:b.lines||null,
      paid:!!pass,passToken:pass?b.passToken:null,
      offset:Math.max(-10,Math.min(10,+b.offset||0)),
+     textScale:Math.min(1.5,Math.max(0.6,+b.textScale||1)),textColor:TEXT_COLORS[b.textColor]?b.textColor:null,
+     font:TEXT_FONTS[b.font]?b.font:'sans',bold:b.bold==null?null:!!b.bold,italic:!!b.italic,
+     outline:Math.min(10,Math.max(0,b.outline==null?3:+b.outline||0)),
+     glow:Math.min(10,Math.max(0,+b.glow||0)),
+     animation:TEXT_ANIMS.includes(b.animation)?b.animation:'none',
+     position:TEXT_POS[b.position]?b.position:null,
      bg:b.bg&&typeof b.bg==='object'?{blur:+b.bg.blur,darken:+b.bg.darken,brightness:+b.bg.brightness,zoom:+b.bg.zoom,saturation:+b.bg.saturation,filter:FILTERS[b.bg.filter]?b.bg.filter:'none'}:null};
     jobs[id]=job;enqueue(job,port);
     send(res,200,{jobId:id,paid:job.paid,duration:job.duration});return true;}
@@ -533,4 +637,4 @@ async function handle(req,res,p,u,port){
  }catch(e){send(res,500,{error:e.message});return true;}
  return false;
 }
-module.exports={handle,_internals:{TEMPLATES,FILTERS,filterChain,PLANS,parseLRC,parseLyricsFile,fetchLyrics,wordTimes,beatsFromPCM,detectBeats,syncLyrics,issuePass,checkPass,handleCallback,normPhone,buildASS}};
+module.exports={handle,_internals:{searchSongs,innertubeSearch,parseInnerItems,dedupeSongs,TEMPLATES,FILTERS,filterChain,PLANS,parseLRC,parseLyricsFile,fetchLyrics,wordTimes,beatsFromPCM,detectBeats,syncLyrics,issuePass,checkPass,handleCallback,normPhone,buildASS}};
