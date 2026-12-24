@@ -93,9 +93,12 @@ a.dl{display:inline-block;margin-top:14px;background:#30d158;color:#04150a;font-
  <div>
   <h3 style="margin-top:0">1. Choose template (26)</h3>
   <div class="templates" id="templates"></div>
-  <div id="uploadBox"><label>Your background video (works with every template)</label>
+  <div id="uploadBox"><label>Your background video OR image (works with every template)</label>
    <input type="file" id="upload" accept="video/*">
    <button class="ghost hidden" id="removeVideo" style="margin-top:8px;padding:10px 14px">Remove my video</button>
+   <label>Your background image (single photo, every template)</label>
+   <input type="file" id="bgImage" accept="image/*">
+   <button class="ghost hidden" id="removeImage" style="margin-top:8px;padding:10px 14px">Remove my image</button>
    <label>Photo Dump photos (many, for Photo Dump Recap)</label>
    <input type="file" id="photos" accept="image/*" multiple>
    <div id="photoMsg" class="msg"></div></div>
@@ -132,7 +135,7 @@ a.dl{display:inline-block;margin-top:14px;background:#30d158;color:#04150a;font-
 <script>
 const $=id=>document.getElementById(id);
 let song=null,lines=[],template='karaoke',uploadId=null,audioUploadId=null,custom=false,songDuration=0;
-let offset=0,bgFilter='none',photoIds=[],photoUrls=[],photoTimer=null;
+let offset=0,bgFilter='none',photoIds=[],photoUrls=[],photoTimer=null,imageId=null,beat=null,syncMode='line';
 const FILTER_CSS={none:'',vintage:'sepia(.45) saturate(.62) contrast(.92) brightness(1.02)',
  bw:'grayscale(1) contrast(1.06)',sepia:'sepia(.85) saturate(.9)',
  faded:'saturate(.52) contrast(.84) brightness(1.07)',
@@ -215,19 +218,37 @@ async function pick(r,el){song=r;audioUploadId=null;document.querySelectorAll('.
  const a=$('audio');a.preload='auto';a.src='/api/stream/'+r.id;a.load();
  seekWhenReady(+$('start').value);
  setTimeout(()=>$('studio').scrollIntoView({behavior:'smooth',block:'start'}),60);
- try{const d=await(await fetch(`/api/lyric-video/lyrics?title=${encodeURIComponent(r.title)}&artist=${encodeURIComponent(r.artist)}`)).json();
-  if(d.error)throw new Error(d.error);lines=d.lines;songDuration=d.duration||0;$('plyric').textContent='Press play ▶';
+ try{const d=await(await fetch(`/api/lyric-video/lyrics?id=${encodeURIComponent(r.id)}&title=${encodeURIComponent(r.title)}&artist=${encodeURIComponent(r.artist)}`)).json();
+  if(d.error)throw new Error(d.error);lines=d.lines;songDuration=d.duration||0;beat=d.beat||null;syncMode=d.sync||'line';$('syncMsg').textContent=(syncMode==='word'?'Word-level sync — highlight follows the voice.':'Line sync.')+(beat?` Beat ${beat.bpm} BPM detected.`:'');$('plyric').textContent='Press play ▶';
   if(d.duration)$('start').max=Math.max(0,Math.floor(d.duration-15));
  }catch(e){lines=[];$('plyric').textContent='No synced lyrics — use My audio + lyrics mode.';}}
-function draw(t){if(!lines.length)return;let cur=null,next=null;
+function wordTimes(line,nextT){
+ const words=line.text.split(/\s+/).filter(Boolean);
+ if(line.words&&line.words.length)return{words:line.words,end:line.end||nextT||line.words[line.words.length-1].t+0.6};
+ const weights=words.map(w=>Math.max(2,w.replace(/[^A-Za-z0-9']/g,'').length)+1.2);
+ const total=weights.reduce((a,b)=>a+b,0);
+ let end=line.end||0;
+ if(!end||end<=line.t){const gap=nextT?nextT-line.t:0,natural=words.length*0.52+0.4;
+  end=line.t+(gap>0?Math.min(gap,Math.max(natural,gap*0.92)):natural);}
+ let acc=line.t;const span=Math.max(0.6,end-line.t);
+ return{words:words.map((w,i)=>{const t=acc;acc+=span*weights[i]/total;return{t,text:w};}),end};
+}
+function draw(t){
+ // Beat pulse for beat templates: scale/flash on the detected beat grid.
+ if(beat&&['velocity','beatflash','brokenheart','massred','glitch'].includes(template)){
+  const ph=((t-beat.offset)*(beat.bpm/60))%1,pulse=Math.max(0,1-ph*3);
+  $('phone').style.transform=`scale(${1+pulse*0.012})`;
+  $('phone').style.filter=`brightness(${1+pulse*0.10})`;
+ }else{$('phone').style.transform='';$('phone').style.filter='';}
+ if(!lines.length)return;let cur=null,next=null;
  for(let i=0;i<lines.length;i++){if(lines[i].t+offset<=t){cur=lines[i];next=lines[i+1];}else break;}
  if(!cur){$('plyric').textContent='♪';return;}
- const words=cur.text.split(/\s+/),sung=Math.max(1.2,words.length*0.42+0.5);
- const end=Math.min(next?next.t+offset:cur.t+offset+sung,cur.t+offset+sung);
- const done=Math.min(words.length-1,Math.floor(Math.max(0,t-cur.t-offset)/(end-cur.t-offset)*words.length));
- if(template==='bigwords'||template==='glitch'){$('plyric').textContent=words[Math.min(done,words.length-1)]||'';return;}
- $('plyric').innerHTML=words.map((w,i)=>`<span class="w ${i<=done?'on':''}">${w}</span>`).join(' ');}
-let seeking=false,rafId=null;
+ const wt=wordTimes(cur,next?next.t:null);
+ let done=-1;
+ wt.words.forEach((w,i)=>{if(w.t+offset<=t)done=i;});
+ if(template==='bigwords'||template==='glitch'){$('plyric').textContent=(wt.words[Math.max(0,done)]||wt.words[0]||{}).text?.toUpperCase()||'';return;}
+ $('plyric').innerHTML=wt.words.map((w,i)=>`<span class="w ${i<=done?'on':''}">${w.text}</span>`).join(' ');
+}let seeking=false,rafId=null;
 function endAt(){return (+$('start').value)+(+$('dur').value);}
 function tick(){const a=$('audio');if(a.paused||a.ended){rafId=null;return;}
  if(!seeking)draw(a.currentTime);
@@ -263,6 +284,16 @@ $('photos').onchange=async e=>{const files=[...e.target.files].slice(0,20);if(!f
  $('bg').style.backgroundImage=`url(${photoUrls[0]})`;
  photoTimer=setInterval(()=>{if(template!=='photodump')return;i=(i+1)%photoUrls.length;$('bg').style.backgroundImage=`url(${photoUrls[i]})`;},1600);};
 $('removeVideo').onclick=()=>{uploadId=null;$('upload').value='';$('bgv').classList.add('hidden');$('bg').classList.remove('hidden');$('removeVideo').classList.add('hidden');};
+$('bgImage').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('msg').textContent='Uploading image…';
+ clearInterval(photoTimer);
+ $('bg').style.backgroundImage=`url(${URL.createObjectURL(f)})`;
+ $('bgv').classList.add('hidden');$('bg').classList.remove('hidden');
+ const d=await(await fetch('/api/lyric-video/upload?kind=image&name='+encodeURIComponent(f.name),{method:'POST',body:f})).json();
+ if(d.error){$('msg').textContent=d.error;return;}
+ imageId=d.uploadId;$('removeImage').classList.remove('hidden');applyBg();
+ $('msg').textContent='Image ready — it will be the background in the download.';};
+$('removeImage').onclick=()=>{imageId=null;$('bgImage').value='';$('removeImage').classList.add('hidden');
+ if(song&&song.thumb)$('bg').style.backgroundImage=`url(${song.thumb})`;};
 function bgSettings(){return{blur:+$('bgBlur').value,darken:+$('bgDarken').value/100,
  brightness:+$('bgBright').value/100,zoom:+$('bgZoom').value/100,saturation:+$('bgSat').value/100,filter:bgFilter};}
 function applyBg(){const b=bgSettings();
@@ -284,7 +315,7 @@ $('export').onclick=async()=>{if(!song)return;
  const d=await(await fetch('/api/lyric-video/render',{method:'POST',headers:{'content-type':'application/json'},
   body:JSON.stringify({songId:song.id,title:song.title,artist:song.artist,thumb:song.thumb,template,
    start:full?0:+$('start').value,duration:+$('dur').value,full,hd:full,noWatermark:full,
-   passToken:full?passToken:null,uploadId,photoIds,audioUploadId,lines,offset,bg:bgSettings()})})).json();
+   passToken:full?passToken:null,uploadId,imageId,beat,photoIds,audioUploadId,lines,offset,bg:bgSettings()})})).json();
  if(d.error){$('msg').className='msg err';$('msg').textContent=d.error;$('export').disabled=false;return;}
  const poll=setInterval(async()=>{const j=await(await fetch('/api/lyric-video/job/'+d.jobId)).json();
   $('msg').textContent=j.status==='queued'?'In queue…':'Rendering…';

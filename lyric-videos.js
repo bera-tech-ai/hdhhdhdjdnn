@@ -12,7 +12,66 @@ const PLANS={single:{price:50,label:'Single full video',days:0,uses:1},
 function send(res,code,body){res.writeHead(code,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(body));}
 function readRaw(req,limit){return new Promise((ok,no)=>{let s=0;const c=[];req.on('data',d=>{s+=d.length;if(s>limit){no(new Error('too large'));req.destroy();}c.push(d);});req.on('end',()=>ok(Buffer.concat(c)));req.on('error',no);});}
 async function jget(url){const r=await fetch(url,{headers:{'user-agent':'BeraSongs/1.0'},signal:AbortSignal.timeout(25000)});if(!r.ok)throw new Error('HTTP '+r.status);return r.json();}
-function parseLRC(lrc){const out=[];for(const line of (lrc||'').split('\n')){const m=line.match(/\[(\d+):([\d.]+)\](.*)/);if(m&&m[3].trim())out.push({t:+m[1]*60+ +m[2],text:m[3].trim()});}return out.sort((a,b)=>a.t-b.t);}
+function parseLRC(lrc){const out=[];
+ for(const raw of (lrc||'').split('\n')){
+  const heads=[...raw.matchAll(/\[(\d+):([\d.]+)\]/g)];if(!heads.length)continue;
+  const body=raw.replace(/\[\d+:[\d.]+\]/g,'');
+  // Enhanced LRC word tags: <mm:ss.xx>word
+  const wt=[...body.matchAll(/<(\d+):([\d.]+)>([^<]*)/g)];
+  const text=body.replace(/<\d+:[\d.]+>/g,'').trim();if(!text)continue;
+  for(const h of heads){const t=+h[1]*60+ +h[2];
+   const words=wt.length?wt.map(w=>({t:+w[1]*60+ +w[2],text:w[3].trim()})).filter(w=>w.text):null;
+   out.push(words&&words.length?{t,text,words}:{t,text});}}
+ return out.sort((a,b)=>a.t-b.t);}
+// LRCLIB lyricsfile (YAML) carries true word-level sync when hasWordSync.
+function parseLyricsFile(y){
+ if(!y||typeof y!=='string'||!y.includes('start_ms'))return null;
+ const lines=[];let cur=null,word=null;
+ const unq=v=>{v=v.trim();if(v.startsWith("'")&&v.endsWith("'"))return v.slice(1,-1).replace(/''/g,"'");
+  if(v.startsWith('"')&&v.endsWith('"')){try{return JSON.parse(v);}catch(e){return v.slice(1,-1);}}return v;};
+ for(const raw of y.split('\n')){
+  let m;
+  if(m=raw.match(/^- text:\s?(.*)$/)){cur={t:0,text:unq(m[1]),words:[]};lines.push(cur);word=null;}
+  else if(cur&&(m=raw.match(/^  start_ms:\s*(\d+)/)))cur.t=+m[1]/1000;
+  else if(cur&&(m=raw.match(/^  end_ms:\s*(\d+)/)))cur.end=+m[1]/1000;
+  else if(cur&&(m=raw.match(/^  - text:\s?(.*)$/))){word={t:cur.t,text:unq(m[1]).trim()};if(word.text)cur.words.push(word);else word=null;}
+  else if(word&&(m=raw.match(/^    start_ms:\s*(\d+)/)))word.t=+m[1]/1000;
+ }
+ const out=lines.filter(l=>l.text&&l.text.trim()).map(l=>{
+  l.text=l.text.trim();if(!l.words.length)delete l.words;return l;});
+ return out.length?out:null;
+}
+async function fetchLyrics(title,artist){
+ let d;try{d=await jget(`https://lrclib.net/api/get?track_name=${enc(title)}&artist_name=${enc(artist)}`);}
+ catch(e){const s=await jget(`https://lrclib.net/api/search?track_name=${enc(title)}&artist_name=${enc(artist)}`);
+  d=(s||[]).find(x=>x.syncedLyrics);if(!d)throw new Error('No synced lyrics found');}
+ const wordLines=parseLyricsFile(d.lyricsfile);
+ if(wordLines)return{lines:wordLines,duration:d.duration,sync:'word'};
+ const lines=parseLRC(d.syncedLyrics);
+ return{lines,duration:d.duration,sync:lines.some(l=>l.words)?'word':'line'};
+}
+// Real word start times: provider word sync if present, else spread by word
+// length across the line's ACTUAL sung span (line end / next line), never a
+// fixed pace cap that rushes words ahead of the voice.
+function wordTimes(line,nextT){
+ const words=line.text.split(/\s+/).filter(Boolean);
+ if(line.words&&line.words.length){
+  const ws=line.words.map(w=>({t:w.t,text:w.text}));
+  const end=line.end||nextT||ws[ws.length-1].t+0.6;
+  return{words:ws,end:Math.max(end,ws[ws.length-1].t+0.25)};
+ }
+ const weights=words.map(w=>Math.max(2,w.replace(/[^A-Za-z0-9']/g,'').length)+1.2);
+ const total=weights.reduce((a,b)=>a+b,0);
+ let end=line.end||0;
+ if(!end||end<=line.t){
+  const gap=nextT?nextT-line.t:0;
+  const natural=words.length*0.52+0.4;
+  end=line.t+(gap>0?Math.min(gap,Math.max(natural,gap*0.92)):natural);
+ }
+ let acc=line.t;const span=Math.max(0.6,end-line.t);
+ const ws=words.map((w,i)=>{const t=acc;acc+=span*weights[i]/total;return{t:+t.toFixed(3),text:w};});
+ return{words:ws,end};
+}
 const SYM=[[/dream|sleep|night|moon/i,'☾'],[/love|heart/i,'♥'],[/plane|fly|gone|leave/i,'✈'],[/wake|morning|sun/i,'☀'],[/fire|burn/i,'♨'],[/cry|tears|sad/i,'☂'],[/star|shine/i,'★'],[/rain/i,'☂'],[/phone|call/i,'☎']];
 function symFor(t){for(const[r,e]of SYM)if(r.test(t))return e;return '♪';}
 function assTime(s){s=Math.max(0,s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),sec=(s%60).toFixed(2).padStart(5,'0');return `${h}:${String(m).padStart(2,'0')}:${sec}`;}
@@ -45,12 +104,12 @@ const TEMPLATES={
  nightwalk:{name:'Night Walk Quote',desc:'Night street lyric quote',size:56,primary:'&H00FFFFFF',secondary:'&H00AAAAAA',align:5,marginV:0,bold:0,spacing:1,bg:['0x02040a','0x0a1830','0x010204'],fx:'nightwalk'},
  massred:{name:'Mass Glowing Red',desc:'Attitude red glow, rap/mass edit',size:72,primary:'&H003B3BFF',secondary:'&H00FFFFFF',align:5,marginV:0,bold:1,spacing:2,bg:'black',fx:'massred'},
  moonmask:{name:'Moon Mask Cinematic',desc:'Moon circle cinematic frame',size:54,primary:'&H00FFFFFF',secondary:'&H00FFE9A8',align:2,marginV:320,bold:1,spacing:1,bg:['0x02040f','0x10204a','0x000000'],fx:'moonmask',deco:'☾'}};
-function fxChain(s,W,H){if(!s.fx)return '';
+function fxChain(s,W,H,beat){if(!s.fx)return '';const bpm=Math.min(200,Math.max(50,(beat&&beat.bpm)||120)),bo=(beat&&beat.offset)||0,bf=(bpm/60).toFixed(4);
  const b=Math.max(8,Math.round(18*W/720));
  switch(s.fx){
-  case 'velocity':return `,zoompan=z='1.12+0.10*sin(2*PI*on/30)':d=1:s=${W}x${H}:fps=30`;
+  case 'velocity':return `,zoompan=z='1.12+0.10*max(0,sin(2*PI*${bf}*(on/30-${bo.toFixed(3)})))':d=1:s=${W}x${H}:fps=30`;
   case 'zoom3d':return `,zoompan=z='min(1.35,1+on*0.0009)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=${W}x${H}:fps=30`;
-  case 'beatflash':return `,eq=brightness='0.10*max(0,sin(2*PI*t*2))':eval=frame,boxblur=2:1`;
+  case 'beatflash':return `,eq=brightness='0.12*pow(max(0,sin(2*PI*${bf}*(t-${bo.toFixed(3)}))),3)':eval=frame,boxblur=2:1`;
   case 'moodyframe':return `,drawbox=x=${b}:y=${b}:w=iw-${2*b}:h=ih-${2*b}:color=red@0.85:t=${Math.max(4,b/3)},drawbox=x=${2*b}:y=${2*b}:w=iw-${4*b}:h=ih-${4*b}:color=yellow@0.55:t=3,vignette=PI/4`;
   case 'butterfly':return `,eq=saturation=1.25:brightness=0.04,hue=h=8,noise=alls=4:allf=t`;
   case 'playerfloat':return `,drawbox=x=iw*0.08:y=ih*0.62:w=iw*0.84:h=ih*0.20:color=black@0.55:t=fill,drawbox=x=iw*0.12:y=ih*0.78:w=iw*0.76:h=6:color=white@0.8:t=fill`;
@@ -82,20 +141,26 @@ function buildASS(lines,tpl,start,dur,title,artist,W,H,watermark,offset){offset=
  a+=`Style: Mark,DejaVu Sans,${Math.round(30*k)},&H99FFFFFF,&H99FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,1,0,2,40,40,${Math.round(36*k)},1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n`;
  a+=`Dialogue: 0,${assTime(0)},${assTime(dur)},Head,,0,0,0,,${esc(title)}\\N{\\fs${Math.round(30*k)}}${esc(artist)}\n`;
  if(watermark)a+=`Dialogue: 0,${assTime(0)},${assTime(dur)},Mark,,0,0,0,,Made with Bera Songs\n`;
- const sel=lines.map(l=>({t:l.t+offset,text:l.text})).filter(l=>l.t>=start-0.1&&l.t<start+dur);
+ const sel=lines.map(l=>({t:l.t+offset,end:l.end?l.end+offset:undefined,text:l.text,words:l.words?l.words.map(w=>({t:w.t+offset,text:w.text})):undefined})).filter(l=>l.t>=start-0.1&&l.t<start+dur);
  sel.forEach((l,i)=>{
-  const t0=Math.max(0,l.t-start),next=sel[i+1]?sel[i+1].t-start:dur;
-  // Cap sung duration: words highlight at singing pace, not stretched/rushed across gaps to next line.
-  const wc=l.text.split(/\s+/).length,sung=Math.max(1.2,wc*0.42+0.5);
-  const t1=Math.min(dur,Math.max(t0+0.8,Math.min(next,t0+sung)));
+  const nextAbs=sel[i+1]?sel[i+1].t:null;
+  const wt=wordTimes(l,nextAbs);
+  const t0=Math.max(0,l.t-start);
+  const t1=Math.min(dur,Math.max(t0+0.5,wt.end-start));
   let text=esc(l.text);
   if(s.wordsOnly){
-    const words=text.split(/\s+/),wd=(t1-t0)/words.length;
-    words.forEach((w,j)=>{a+=`Dialogue: 0,${assTime(t0+j*wd)},${assTime(t0+(j+1)*wd)},Main,,0,0,0,,${s.shake?'{\\fscx115\\fscy115}':''}${w.toUpperCase()}\n`;});
+    wt.words.forEach((w,j)=>{
+     const ws=Math.max(0,w.t-start);
+     const we=Math.min(dur,j+1<wt.words.length?wt.words[j+1].t-start:t1);
+     if(we<=0||ws>=dur)return;
+     a+=`Dialogue: 0,${assTime(ws)},${assTime(Math.max(ws+0.15,we))},Main,,0,0,0,,${s.shake?'{\\fscx115\\fscy115}':''}${esc(w.text).toUpperCase()}\n`;});
     return;
   }
-  const words=text.split(/\s+/),per=Math.max(10,Math.round((t1-t0)*100/words.length));
-  let kk=words.map(w=>`{\\k${per}}${w}`).join(' ');
+  // \k durations from real word starts (centiseconds), first word may start after line t.
+  let kk=wt.words.map((w,j)=>{
+   const ws=w.t, we=j+1<wt.words.length?wt.words[j+1].t:wt.end;
+   const lead=j===0?Math.max(0,ws-l.t):0;
+   return `{\\k${Math.max(5,Math.round((we-ws+lead)*100))}}${esc(w.text)}`;}).join(' ');
   if(s.emoji)kk=symFor(text)+' '+kk;
   if(s.deco)kk=`${s.deco} ${kk} ${s.deco}`;
   a+=`Dialogue: 0,${assTime(t0)},${assTime(t1)},Main,,0,0,0,,${kk}\n`;
@@ -191,14 +256,37 @@ async function syncLyrics(audioPath,lyricsText,duration){
    fd.append('file',new Blob([fs.readFileSync(audioPath)]),path.basename(audioPath));
    fd.append('model',process.env.GROQ_WHISPER_MODEL||'whisper-large-v3-turbo');
    fd.append('response_format','verbose_json');
+   fd.append('timestamp_granularities[]','word');
+   fd.append('timestamp_granularities[]','segment');
+   if(plain.length)fd.append('prompt',plain.join(' ').slice(0,800));
    const r=await fetch('https://api.groq.com/openai/v1/audio/transcriptions',
     {method:'POST',headers:{authorization:'Bearer '+process.env.GROQ_API_KEY},body:fd,signal:AbortSignal.timeout(120000)});
    const d=await r.json();
    const segs=(d.segments||[]).filter(s=>s.text&&s.text.trim());
+   const heard=(d.words||[]).filter(w=>w.word&&String(w.word).trim())
+    .map(w=>({t:+w.start,end:+w.end,text:String(w.word).trim()}));
+   if(heard.length&&plain.length){
+    // Align pasted lyrics onto heard word times by sequence (word count walk,
+    // resync on exact matches) so highlight follows the actual voice.
+    const norm=w=>w.toLowerCase().replace(/[^a-z0-9']/g,'');
+    let hi=0;const out=[];
+    for(const lineText of plain){
+     const ws=lineText.split(/\s+/).filter(Boolean);const timed=[];
+     for(const w of ws){
+      let found=-1;
+      for(let k=hi;k<Math.min(heard.length,hi+14);k++)if(norm(heard[k].text)===norm(w)){found=k;break;}
+      if(found>=0){hi=found;timed.push({t:heard[hi].t,text:w});hi++;}
+      else if(hi<heard.length){timed.push({t:heard[hi].t,text:w});hi++;}
+      else timed.push({t:timed.length?timed[timed.length-1].t+0.4:(out.length?out[out.length-1].end||0:0),text:w});
+     }
+     if(timed.length)out.push({t:timed[0].t,end:Math.min(heard.length&&hi<heard.length?heard[hi].t:timed[timed.length-1].t+0.8,timed[timed.length-1].t+1.2),text:lineText,words:timed});
+    }
+    if(out.length)return{lines:out,method:'ai-word-aligned',sync:'word'};
+   }
    if(segs.length){
     if(plain.length&&Math.abs(plain.length-segs.length)<=Math.max(4,segs.length*0.5))
-     return{lines:segs.map((s,i)=>({t:s.start,text:plain[Math.min(i,plain.length-1)]})),method:'ai-aligned'};
-    return{lines:segs.map(s=>({t:s.start,text:s.text.trim()})),method:'ai-transcribed'};
+     return{lines:segs.map((s,i)=>({t:s.start,end:s.end,text:plain[Math.min(i,plain.length-1)]})),method:'ai-aligned',sync:'line'};
+    return{lines:segs.map(s=>({t:s.start,end:s.end,text:s.text.trim()})),method:'ai-transcribed',sync:'line'};
    }
   }catch(e){/* fall through to manual */}
  }
@@ -206,6 +294,86 @@ async function syncLyrics(audioPath,lyricsText,duration){
  const dur=Math.max(10,+duration||180),step=dur/plain.length;
  return{lines:plain.map((text,i)=>({t:+(i*step).toFixed(2),text})),method:'manual-even'};
 }
+
+// ---- beat detection: hear the music flow (no API key) ----
+// Decode mono PCM via ffmpeg, onset envelope from energy rises, tempo by
+// autocorrelation 55-190 BPM, phase from strongest onsets. Cached per key.
+const beatCache={};
+function decodePCM(input,seconds){
+ return new Promise((ok,no)=>{
+  const args=['-v','error'];if(seconds)args.push('-t',String(seconds));
+  args.push('-i',input,'-ac','1','-ar','11025','-f','s16le','-');
+  const p=spawn('ffmpeg',args);const chunks=[];let size=0;
+  p.stdout.on('data',d=>{size+=d.length;if(size<40*1024*1024)chunks.push(d);});
+  const killer=setTimeout(()=>p.kill('SIGKILL'),45000);
+  p.on('error',e=>{clearTimeout(killer);no(e);});
+  p.on('close',c=>{clearTimeout(killer);c===0&&chunks.length?ok(Buffer.concat(chunks)):no(new Error('beat decode failed'));});
+ });
+}
+function fftMag(frame){ // iterative radix-2 FFT, returns magnitudes
+ const N=frame.length,re=new Float64Array(frame),im=new Float64Array(N);
+ for(let i=1,j=0;i<N;i++){let bit=N>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;
+  if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]];}}
+ for(let len=2;len<=N;len<<=1){const ang=-2*Math.PI/len;
+  for(let i=0;i<N;i+=len)for(let k=0;k<len/2;k++){
+   const wr=Math.cos(ang*k),wi=Math.sin(ang*k);
+   const ur=re[i+k],ui=im[i+k];
+   const vr=re[i+k+len/2]*wr-im[i+k+len/2]*wi,vi=re[i+k+len/2]*wi+im[i+k+len/2]*wr;
+   re[i+k]=ur+vr;im[i+k]=ui+vi;re[i+k+len/2]=ur-vr;im[i+k+len/2]=ui-vi;}}
+ const mag=new Float32Array(N/2);
+ for(let i=0;i<N/2;i++)mag[i]=Math.hypot(re[i],im[i]);
+ return mag;
+}
+function beatsFromPCM(buf){
+ const sr=11025,N=1024,hop=256,total=Math.floor(buf.length/2);
+ const frames=Math.floor((total-N)/hop);
+ if(frames<200)return null;
+ // Spectral flux onset: rises in frequency energy = drum/voice attacks,
+ // far more musical than raw loudness (which locks onto arpeggios).
+ const onset=new Float32Array(frames);let prev=null,mean=0;
+ const win=new Float32Array(N);
+ for(let i=0;i<N;i++)win[i]=0.5-0.5*Math.cos(2*Math.PI*i/(N-1));
+ for(let f=0;f<frames;f++){
+  const frame=new Float32Array(N),base=f*hop;
+  for(let i=0;i<N;i++)frame[i]=buf.readInt16LE((base+i)*2)/32768*win[i];
+  const mag=fftMag(frame);
+  if(prev){let flux=0;
+   for(let i=1;i<mag.length;i++){const d=Math.log1p(mag[i]*20)-Math.log1p(prev[i]*20);if(d>0)flux+=d;}
+   onset[f]=flux;mean+=flux;}
+  prev=mag;
+ }
+ const n=frames;mean/=n;
+ for(let i=0;i<n;i++)onset[i]=Math.max(0,onset[i]-mean*0.7);
+ const fps=sr/hop;
+ const ac=lag=>{let sc=0;for(let i=0;i+lag<n;i++)sc+=onset[i]*onset[i+lag];return sc/Math.max(1,n-lag);};
+ const scoreAt=bpm=>{const lag=Math.max(2,Math.round(fps*60/bpm));
+  return{score:ac(lag)+0.5*ac(2*lag)+0.33*ac(3*lag),lag};};
+ let best=null;
+ for(let bpm=55;bpm<=190;bpm+=0.5){
+  const{score,lag}=scoreAt(bpm);
+  const w=1-Math.abs(Math.log2(bpm/105))*0.10;
+  if(!best||score*w>best.score)best={bpm,score:score*w,raw:score,lag};
+ }
+ if(!best||best.score<=0)return null;
+ // Subdivisions (dotted-eighth arpeggio = 4/3x, double-time = 2x) can win;
+ // if a musical subharmonic scores nearly as well, that slower pulse is the beat.
+ for(const div of[2,1.5,4/3]){
+  const cand=best.bpm/div;if(cand<58)continue;
+  const{score,lag}=scoreAt(cand);
+  if(score>=best.raw*0.92){best={bpm:+cand.toFixed(1),score,raw:score,lag};break;}
+ }
+ let bestPhase=0,bestSum=-1;
+ for(let ph=0;ph<best.lag;ph++){let sum=0;for(let i=ph;i<n;i+=best.lag)sum+=onset[i];
+  if(sum>bestSum){bestSum=sum;bestPhase=ph;}}
+ return{bpm:+best.bpm.toFixed(1),offset:+(bestPhase/fps).toFixed(3),
+  confidence:+Math.min(1,best.raw/8000).toFixed(2)};
+}
+async function detectBeats(key,input,seconds){
+ if(beatCache[key])return beatCache[key];
+ try{const b=beatsFromPCM(await decodePCM(input,seconds||240));
+  if(b)beatCache[key]=b;return b;}catch(e){return null;}
+}
+
 // ---- render queue: strictly 1 at a time ----
 let queueChain=Promise.resolve();
 function enqueue(job,port){
@@ -214,13 +382,13 @@ function enqueue(job,port){
   try{await render(job,port);}catch(e){job.status='error';job.error=e.message;refundPass(job.passToken);}});
 }
 async function render(job,port){
- const{template,start,duration,uploadId,audioUploadId,paid,offset,photoIds}=job;
+ const{template,start,duration,uploadId,imageId,audioUploadId,paid,offset,photoIds}=job;
  const bg=Object.assign({blur:6,darken:0.35,brightness:0,zoom:1.1,saturation:1.1,filter:'none'},job.bg||{});
  const W=paid?1080:720,H=paid?1920:1280;
  const dir=path.join(DATA,'exports');fs.mkdirSync(dir,{recursive:true});
  const tmp=path.join(dir,job.id);fs.mkdirSync(tmp,{recursive:true});
  let lines=job.lines;
- if(!lines){const d=await jget(`https://lrclib.net/api/get?track_name=${enc(job.title)}&artist_name=${enc(job.artist)}`);lines=parseLRC(d.syncedLyrics);}
+ if(!lines){lines=(await fetchLyrics(job.title,job.artist)).lines;}
  if(!lines||!lines.length)throw new Error('No synced lyrics for this song');
  const ass=path.join(tmp,'lyrics.ass');
  fs.writeFileSync(ass,buildASS(lines,template,start,duration,job.title,job.artist,W,H,!paid,offset));
@@ -239,21 +407,26 @@ async function render(job,port){
    const up=path.join(DATA,'uploads',path.basename(uploadId));
    if(!fs.existsSync(up))throw new Error('Uploaded video not found on server — upload it again');
    inputs=['-stream_loop','-1','-i',up];
-   vf=bgFx+filterChain(bg.filter,W)+fxChain(s,W,H)+(s.slow?',setpts=1.6*PTS':'')+(s.bars?`,drawbox=y=0:h=${Math.round(H*0.09)}:color=black:t=fill,drawbox=y=${Math.round(H*0.91)}:h=${Math.round(H*0.09)}:color=black:t=fill`:'');
+   vf=bgFx+filterChain(bg.filter,W)+fxChain(s,W,H,job.beat)+(s.slow?',setpts=1.6*PTS':'')+(s.bars?`,drawbox=y=0:h=${Math.round(H*0.09)}:color=black:t=fill,drawbox=y=${Math.round(H*0.91)}:h=${Math.round(H*0.09)}:color=black:t=fill`:'');
+ }else if(imageId){
+   const img=path.join(DATA,'uploads',path.basename(imageId));
+   if(!fs.existsSync(img))throw new Error('Uploaded image not found on server — upload it again');
+   inputs=['-loop','1','-framerate','30','-i',img];
+   vf=bgFx+filterChain(bg.filter,W)+fxChain(s,W,H,job.beat)+(s.bars?`,drawbox=y=0:h=${Math.round(H*0.09)}:color=black:t=fill,drawbox=y=${Math.round(H*0.91)}:h=${Math.round(H*0.09)}:color=black:t=fill`:'');
  }else if(s.bg==='cover'&&job.thumb){
    const img=path.join(tmp,'cover.jpg');
    const r=await fetch(job.thumb);fs.writeFileSync(img,Buffer.from(await r.arrayBuffer()));
    inputs=['-loop','1','-i',img];
-   vf=bgFx+filterChain(bg.filter,W)+fxChain(s,W,H);
+   vf=bgFx+filterChain(bg.filter,W)+fxChain(s,W,H,job.beat);
  }else if(Array.isArray(s.bg)){
-   inputs=['-f','lavfi','-i',`gradients=s=${W}x${H}:c0=${s.bg[0]}:c1=${s.bg[1]}:c2=${s.bg[2]}:c3=${s.bg[0]}:speed=0.01`];vf=(filterChain(bg.filter,W)+fxChain(s,W,H)).slice(1)||'null';
+   inputs=['-f','lavfi','-i',`gradients=s=${W}x${H}:c0=${s.bg[0]}:c1=${s.bg[1]}:c2=${s.bg[2]}:c3=${s.bg[0]}:speed=0.01`];vf=(filterChain(bg.filter,W)+fxChain(s,W,H,job.beat)).slice(1)||'null';
  }else{
-   inputs=['-f','lavfi','-i',`color=c=black:s=${W}x${H}:r=30`];vf=(filterChain(bg.filter,W)+fxChain(s,W,H)).slice(1)||'null';
+   inputs=['-f','lavfi','-i',`color=c=black:s=${W}x${H}:r=30`];vf=(filterChain(bg.filter,W)+fxChain(s,W,H,job.beat)).slice(1)||'null';
  }
  const out=path.join(dir,job.id+'.mp4');
  const assF='ass='+ass.replace(/:/g,'\\:');
  // Photo Frame: black grain background, uploaded media inset centre with white border, B&W.
- const fc=(bg.filter==='photoframe'&&uploadId)
+ const fc=(bg.filter==='photoframe'&&(uploadId||imageId))
   ? `[0:v]${bgFx},split=2[bgs][fgs];[bgs]hue=s=0,eq=brightness=-0.94:contrast=1.3,noise=alls=26:allf=t+u[bg2];[fgs]scale=${Math.round(W*0.84)}:${Math.round(H*0.84)}:force_original_aspect_ratio=increase,crop=${Math.round(W*0.84)}:${Math.round(H*0.84)},hue=s=0,eq=contrast=1.15,pad=iw+14:ih+14:7:7:white[fg2];[bg2][fg2]overlay=(W-w)/2:(H-h)/2${s.slow?',setpts=1.6*PTS':''},${assF}[v]`
   : `[0:v]${vf},${assF}[v]`;
  let fcFinal=fc,inputsFinal=inputs,audioIdx=1;
@@ -293,11 +466,12 @@ async function handle(req,res,p,u,port){
     send(res,200,{results:uniq.slice(0,15)});return true;}
   if(p==='/api/lyric-video/lyrics'){
     const title=u.searchParams.get('title')||'',artist=u.searchParams.get('artist')||'';
-    let d;try{d=await jget(`https://lrclib.net/api/get?track_name=${enc(title)}&artist_name=${enc(artist)}`);}
-    catch(e){const s=await jget(`https://lrclib.net/api/search?track_name=${enc(title)}&artist_name=${enc(artist)}`);d=(s||[]).find(x=>x.syncedLyrics);if(!d)throw new Error('No synced lyrics found');}
-    send(res,200,{lines:parseLRC(d.syncedLyrics),duration:d.duration});return true;}
+    const out=await fetchLyrics(title,artist);
+    const songId=u.searchParams.get('id');
+    if(songId)out.beat=await detectBeats('song:'+songId,`http://127.0.0.1:${port}/api/stream/${enc(songId)}`,90);
+    send(res,200,out);return true;}
   if(p==='/api/lyric-video/upload'&&req.method==='POST'){
-    const kind=['audio','photo'].includes(u.searchParams.get('kind'))?u.searchParams.get('kind'):'video';
+    const kindRaw=u.searchParams.get('kind');const kind=['audio','photo','image'].includes(kindRaw)?(kindRaw==='image'?'photo':kindRaw):'video';
     const nameExt=path.extname(u.searchParams.get('name')||'').toLowerCase();
     const okExt=kind==='audio'?['.mp3','.m4a','.wav','.ogg','.aac']:kind==='photo'?['.jpg','.jpeg','.png','.webp']:['.mp4','.mov','.webm','.mkv','.m4v'];
     const ext=okExt.includes(nameExt)?nameExt:(kind==='audio'?'.mp3':kind==='photo'?'.jpg':'.mp4');
@@ -310,6 +484,7 @@ async function handle(req,res,p,u,port){
     const audioPath=b.audioUploadId?path.join(DATA,'uploads',path.basename(b.audioUploadId)):null;
     if(audioPath&&!fs.existsSync(audioPath))throw new Error('Audio upload not found');
     const out=await syncLyrics(audioPath,b.lyrics||'',b.duration);
+    if(audioPath)out.beat=await detectBeats('up:'+path.basename(audioPath),audioPath,90);
     send(res,200,out);return true;}
   if(p==='/api/lyric-video/pay'&&req.method==='POST'){
     const b=JSON.parse(await readRaw(req,64*1024));
@@ -341,7 +516,7 @@ async function handle(req,res,p,u,port){
     const job={id,status:'queued',songId:b.songId,title:b.title||'Song',artist:b.artist||'',
      thumb:b.thumb||'',template:TEMPLATES[b.template]?b.template:'karaoke',
      start:Math.max(0,+b.start||0),duration:wantsPaid?duration:Math.min(60,duration),
-     uploadId:b.uploadId||null,photoIds:Array.isArray(b.photoIds)?b.photoIds.slice(0,20):[],audioUploadId:b.audioUploadId||null,lines:b.lines||null,
+     uploadId:b.uploadId||null,imageId:b.imageId||null,beat:b.beat&&+b.beat.bpm?{bpm:Math.min(200,Math.max(50,+b.beat.bpm)),offset:Math.max(0,Math.min(2,+b.beat.offset||0))}:null,photoIds:Array.isArray(b.photoIds)?b.photoIds.slice(0,20):[],audioUploadId:b.audioUploadId||null,lines:b.lines||null,
      paid:!!pass,passToken:pass?b.passToken:null,
      offset:Math.max(-10,Math.min(10,+b.offset||0)),
      bg:b.bg&&typeof b.bg==='object'?{blur:+b.bg.blur,darken:+b.bg.darken,brightness:+b.bg.brightness,zoom:+b.bg.zoom,saturation:+b.bg.saturation,filter:FILTERS[b.bg.filter]?b.bg.filter:'none'}:null};
@@ -358,4 +533,4 @@ async function handle(req,res,p,u,port){
  }catch(e){send(res,500,{error:e.message});return true;}
  return false;
 }
-module.exports={handle,_internals:{TEMPLATES,FILTERS,filterChain,PLANS,parseLRC,syncLyrics,issuePass,checkPass,handleCallback,normPhone,buildASS}};
+module.exports={handle,_internals:{TEMPLATES,FILTERS,filterChain,PLANS,parseLRC,parseLyricsFile,fetchLyrics,wordTimes,beatsFromPCM,detectBeats,syncLyrics,issuePass,checkPass,handleCallback,normPhone,buildASS}};
