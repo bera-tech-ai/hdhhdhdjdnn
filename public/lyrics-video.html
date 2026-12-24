@@ -35,6 +35,23 @@ button:disabled{opacity:.5}.ghost{background:#1c1c2c;color:#fff}.ghost.sel{backg
 .tpl-brokenheart .lyric{color:#ffb3b3;text-shadow:0 0 20px #ff3b3b}
 .tpl-spotify .lyric{color:#d8ffd8}.tpl-cinematic .lyric{top:auto;bottom:12%;transform:none;font-size:20px;font-weight:500}
 .w{color:#fff}.w.on{color:#ffd60a}
+
+@keyframes velPulse{0%,100%{transform:scale(1.08)}50%{transform:scale(1.22)}}
+@keyframes zoom3d{from{transform:scale(1)}to{transform:scale(1.35)}}
+@keyframes beatFlash{0%,100%{filter:brightness(.7)}50%{filter:brightness(1.25) blur(2px)}}
+@keyframes floaty{0%,100%{transform:translateY(-50%)}50%{transform:translateY(-56%)}}
+.tpl-velocity .bg{animation:velPulse .5s infinite}
+.tpl-zoom3d .bg{animation:zoom3d 12s ease-in-out infinite alternate}
+.tpl-beatflash .bg{animation:beatFlash .5s infinite}
+.tpl-photodump .lyric,.tpl-triplesplit .lyric{color:#fff;text-shadow:0 2px 16px #000}
+.tpl-triplesplit .fxOverlay{background:linear-gradient(transparent 33%,#000 33.3%,transparent 33.6%,transparent 66%,#000 66.3%,transparent 66.6%)}
+.tpl-moodyframe .fxOverlay{box-shadow:inset 0 0 0 5px rgba(255,40,40,.9),inset 0 0 0 14px rgba(255,214,10,.55),inset 0 0 100px rgba(0,0,0,.8)}
+.tpl-moodyframe .lyric{color:#ffd60a}.tpl-butterfly .lyric{color:#ffd7f2;text-shadow:0 0 20px #ff8ae2}
+.tpl-playerfloat .lyric{animation:floaty 3s ease-in-out infinite;background:rgba(0,0,0,.45);border-radius:18px;padding:16px}
+.tpl-fairylight .fxOverlay{background-image:radial-gradient(rgba(255,220,120,.95) 1.5px,transparent 2px);background-size:34px 42px;opacity:.75}
+.tpl-nightwalk .lyric{font-weight:500;letter-spacing:1px}
+.tpl-massred .lyric{color:#ff5b5b;font-size:40px;letter-spacing:2px;text-transform:uppercase;text-shadow:0 0 22px #ff0000,0 0 44px #ff0000}
+.tpl-moonmask .fxOverlay{box-shadow:inset 0 0 140px 50px rgba(0,0,0,.95);border-radius:50%}
 .templates{display:flex;gap:10px;overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding:4px 2px 12px;scroll-snap-type:x mandatory}
 .tpl{flex:0 0 148px;scroll-snap-align:start}
 .sliders{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}
@@ -51,7 +68,7 @@ a.dl{display:inline-block;margin-top:14px;background:#30d158;color:#04150a;font-
 .mode{display:flex;gap:10px;margin:16px 0}
 </style></head><body>
 <header><h1>Lyric <span>Videos</span></h1><p class="sub"><a href="/" style="color:#ffd60a">← Back to Bera Songs</a></p>
-<p class="sub">14 templates. Free 60s with watermark · Full song HD no watermark from KES 50.</p></header>
+<p class="sub">26 templates. Free 60s with watermark · Full song HD no watermark from KES 50.</p></header>
 <main>
 <div class="mode"><button class="ghost sel" id="modeSong">Search song</button><button class="ghost" id="modeCustom">My audio + lyrics</button></div>
 <div id="songBox">
@@ -74,11 +91,14 @@ a.dl{display:inline-block;margin-top:14px;background:#30d158;color:#04150a;font-
   <audio id="audio" controls style="width:100%;max-width:360px;display:block;margin:10px auto 0"></audio>
  </div>
  <div>
-  <h3 style="margin-top:0">1. Choose template (14)</h3>
+  <h3 style="margin-top:0">1. Choose template (26)</h3>
   <div class="templates" id="templates"></div>
   <div id="uploadBox"><label>Your background video (works with every template)</label>
    <input type="file" id="upload" accept="video/*">
-   <button class="ghost hidden" id="removeVideo" style="margin-top:8px;padding:10px 14px">Remove my video</button></div>
+   <button class="ghost hidden" id="removeVideo" style="margin-top:8px;padding:10px 14px">Remove my video</button>
+   <label>Photo Dump photos (many, for Photo Dump Recap)</label>
+   <input type="file" id="photos" accept="image/*" multiple>
+   <div id="photoMsg" class="msg"></div></div>
   <h3>Background filter</h3>
   <div class="templates" id="filters"></div>
   <h3>Background edit</h3>
@@ -112,7 +132,7 @@ a.dl{display:inline-block;margin-top:14px;background:#30d158;color:#04150a;font-
 <script>
 const $=id=>document.getElementById(id);
 let song=null,lines=[],template='karaoke',uploadId=null,audioUploadId=null,custom=false,songDuration=0;
-let offset=0,bgFilter='none';
+let offset=0,bgFilter='none',photoIds=[],photoUrls=[],photoTimer=null;
 const FILTER_CSS={none:'',vintage:'sepia(.45) saturate(.62) contrast(.92) brightness(1.02)',
  bw:'grayscale(1) contrast(1.06)',sepia:'sepia(.85) saturate(.9)',
  faded:'saturate(.52) contrast(.84) brightness(1.07)',
@@ -234,6 +254,14 @@ $('upload').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('msg').t
  const d=await(await fetch('/api/lyric-video/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f})).json();
  if(d.error){$('msg').textContent=d.error;return;}
  uploadId=d.uploadId;$('removeVideo').classList.remove('hidden');applyBg();$('msg').textContent='Video ready — it will be in the download.';};
+$('photos').onchange=async e=>{const files=[...e.target.files].slice(0,20);if(!files.length)return;
+ $('photoMsg').textContent='Uploading '+files.length+' photos…';photoIds=[];photoUrls=files.map(f=>URL.createObjectURL(f));
+ for(const f of files){const d=await(await fetch('/api/lyric-video/upload?kind=photo&name='+encodeURIComponent(f.name),{method:'POST',body:f})).json();
+  if(d.uploadId)photoIds.push(d.uploadId);}
+ $('photoMsg').textContent=photoIds.length+' photos ready for Photo Dump.';
+ let i=0;clearInterval(photoTimer);$('bgv').classList.add('hidden');$('bg').classList.remove('hidden');
+ $('bg').style.backgroundImage=`url(${photoUrls[0]})`;
+ photoTimer=setInterval(()=>{if(template!=='photodump')return;i=(i+1)%photoUrls.length;$('bg').style.backgroundImage=`url(${photoUrls[i]})`;},1600);};
 $('removeVideo').onclick=()=>{uploadId=null;$('upload').value='';$('bgv').classList.add('hidden');$('bg').classList.remove('hidden');$('removeVideo').classList.add('hidden');};
 function bgSettings(){return{blur:+$('bgBlur').value,darken:+$('bgDarken').value/100,
  brightness:+$('bgBright').value/100,zoom:+$('bgZoom').value/100,saturation:+$('bgSat').value/100,filter:bgFilter};}
@@ -256,7 +284,7 @@ $('export').onclick=async()=>{if(!song)return;
  const d=await(await fetch('/api/lyric-video/render',{method:'POST',headers:{'content-type':'application/json'},
   body:JSON.stringify({songId:song.id,title:song.title,artist:song.artist,thumb:song.thumb,template,
    start:full?0:+$('start').value,duration:+$('dur').value,full,hd:full,noWatermark:full,
-   passToken:full?passToken:null,uploadId,audioUploadId,lines,offset,bg:bgSettings()})})).json();
+   passToken:full?passToken:null,uploadId,photoIds,audioUploadId,lines,offset,bg:bgSettings()})})).json();
  if(d.error){$('msg').className='msg err';$('msg').textContent=d.error;$('export').disabled=false;return;}
  const poll=setInterval(async()=>{const j=await(await fetch('/api/lyric-video/job/'+d.jobId)).json();
   $('msg').textContent=j.status==='queued'?'In queue…':'Rendering…';

@@ -1,5 +1,5 @@
 'use strict';
-// Lyric Videos inside Bera Songs: 14 templates, custom audio+lyrics (Groq Whisper AI sync,
+// Lyric Videos inside Bera Songs: 26 templates, custom audio+lyrics (Groq Whisper AI sync,
 // LRC, or manual even-split), Free 60s watermark 720p, paid full song HD no watermark
 // (Single KES50 / Monthly KES200 / Yearly KES1000 via Daraja STK). Render queue: 1 at a time.
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
@@ -17,7 +17,7 @@ const SYM=[[/dream|sleep|night|moon/i,'☾'],[/love|heart/i,'♥'],[/plane|fly|g
 function symFor(t){for(const[r,e]of SYM)if(r.test(t))return e;return '♪';}
 function assTime(s){s=Math.max(0,s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),sec=(s%60).toFixed(2).padStart(5,'0');return `${h}:${String(m).padStart(2,'0')}:${sec}`;}
 function esc(t){return String(t||'').replace(/[{}]/g,'').replace(/\n/g,' ');}
-// 14 templates: style + background. bg: cover|video|gradient colors|black ; deco prefix/suffix symbols
+// 26 templates: style + background. bg: cover|video|gradient colors|black ; deco prefix/suffix symbols
 const TEMPLATES={
  karaoke:{name:'Karaoke Cover',desc:'Blurred cover, word-by-word highlight',size:54,primary:'&H0000FFFF',secondary:'&H00FFFFFF',align:2,marginV:420,bold:1,spacing:0,bg:'cover'},
  bigwords:{name:'Big Words',desc:'Your own video, huge words pop',size:92,primary:'&H00FFFFFF',secondary:'&H00FFFFFF',align:5,marginV:0,bold:1,spacing:0,bg:'video',wordsOnly:1},
@@ -32,7 +32,33 @@ const TEMPLATES={
  gold:{name:'Gold Luxury',desc:'Black + gold shimmer text',size:56,primary:'&H0000C8FF',secondary:'&H00FFFFFF',align:5,marginV:0,bold:1,spacing:3,bg:'black',deco:'★'},
  slowmo:{name:'Slow Motion Sad',desc:'Your video slowed, glowing center',size:56,primary:'&H00FFFFFF',secondary:'&H00AAAAAA',align:5,marginV:0,bold:1,spacing:1,bg:'video',slow:1},
  cinematic:{name:'Cinematic Bars',desc:'Movie bars, film subtitles',size:46,primary:'&H00FFFFFF',secondary:'&H00FFD60A',align:2,marginV:170,bold:0,spacing:0,bg:'video',bars:1},
- glitch:{name:'Glitch Rap',desc:'Bold shaking words, rap energy',size:76,primary:'&H00FFFFFF',secondary:'&H0000FFFF',align:5,marginV:0,bold:1,spacing:0,bg:'video',wordsOnly:1,shake:1}};
+ glitch:{name:'Glitch Rap',desc:'Bold shaking words, rap energy',size:76,primary:'&H00FFFFFF',secondary:'&H0000FFFF',align:5,marginV:0,bold:1,spacing:0,bg:'video',wordsOnly:1,shake:1},
+ velocity:{name:'Velocity Slow-Mo',desc:'CapCut velocity pulse on the beat',size:64,primary:'&H00FFFFFF',secondary:'&H0000FFFF',align:5,marginV:0,bold:1,spacing:0,bg:'video',fx:'velocity'},
+ zoom3d:{name:'3D Zoom Photo',desc:'Photo slowly zooms like 3D',size:54,primary:'&H00FFFFFF',secondary:'&H0000D7FF',align:2,marginV:360,bold:1,spacing:1,bg:'cover',fx:'zoom3d'},
+ beatflash:{name:'Beat Flash Blur',desc:'Flash + blur pulse every beat',size:68,primary:'&H00FFFFFF',secondary:'&H00FF4FD8',align:5,marginV:0,bold:1,spacing:0,bg:'video',fx:'beatflash'},
+ photodump:{name:'Photo Dump Recap',desc:'Upload many photos, fast-cut recap',size:56,primary:'&H00FFFFFF',secondary:'&H0000FFFF',align:2,marginV:340,bold:1,spacing:0,bg:'photos',fx:'photodump'},
+ triplesplit:{name:'Triple Split',desc:'Golden-hour three panels',size:52,primary:'&H00FFE9A8',secondary:'&H00FFFFFF',align:5,marginV:0,bold:1,spacing:1,bg:'video',fx:'triplesplit'},
+ moodyframe:{name:'Moody Text Frame',desc:'Dark moody red/yellow lyric frame',size:54,primary:'&H0000FFFF',secondary:'&H003B3BFF',align:5,marginV:0,bold:1,spacing:1,bg:['0x140000','0x330a00','0x050505'],fx:'moodyframe'},
+ butterfly:{name:'Butterfly Slowmo',desc:'Soft slow-mo portrait, dreamy',size:54,primary:'&H00FFFFFF',secondary:'&H00FFB6E8',align:2,marginV:380,bold:0,spacing:1,bg:'video',slow:1,fx:'butterfly',deco:'✿'},
+ playerfloat:{name:'Music Player Floating',desc:'Floating player lyrics',size:50,primary:'&H00FFFFFF',secondary:'&H0059D130',align:5,marginV:0,bold:1,spacing:0,bg:'cover',fx:'playerfloat',deco:'♪'},
+ fairylight:{name:'Fairy Light',desc:'Twinkling warm fairy lights',size:54,primary:'&H00FFE9A8',secondary:'&H00FFFFFF',align:5,marginV:0,bold:1,spacing:1,bg:['0x1a1200','0x3a2a00','0x070400'],fx:'fairylight',deco:'★'},
+ nightwalk:{name:'Night Walk Quote',desc:'Night street lyric quote',size:56,primary:'&H00FFFFFF',secondary:'&H00AAAAAA',align:5,marginV:0,bold:0,spacing:1,bg:['0x02040a','0x0a1830','0x010204'],fx:'nightwalk'},
+ massred:{name:'Mass Glowing Red',desc:'Attitude red glow, rap/mass edit',size:72,primary:'&H003B3BFF',secondary:'&H00FFFFFF',align:5,marginV:0,bold:1,spacing:2,bg:'black',fx:'massred'},
+ moonmask:{name:'Moon Mask Cinematic',desc:'Moon circle cinematic frame',size:54,primary:'&H00FFFFFF',secondary:'&H00FFE9A8',align:2,marginV:320,bold:1,spacing:1,bg:['0x02040f','0x10204a','0x000000'],fx:'moonmask',deco:'☾'}};
+function fxChain(s,W,H){if(!s.fx)return '';
+ const b=Math.max(8,Math.round(18*W/720));
+ switch(s.fx){
+  case 'velocity':return `,zoompan=z='1.12+0.10*sin(2*PI*on/30)':d=1:s=${W}x${H}:fps=30`;
+  case 'zoom3d':return `,zoompan=z='min(1.35,1+on*0.0009)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=${W}x${H}:fps=30`;
+  case 'beatflash':return `,eq=brightness='0.10*max(0,sin(2*PI*t*2))':eval=frame,boxblur=2:1`;
+  case 'moodyframe':return `,drawbox=x=${b}:y=${b}:w=iw-${2*b}:h=ih-${2*b}:color=red@0.85:t=${Math.max(4,b/3)},drawbox=x=${2*b}:y=${2*b}:w=iw-${4*b}:h=ih-${4*b}:color=yellow@0.55:t=3,vignette=PI/4`;
+  case 'butterfly':return `,eq=saturation=1.25:brightness=0.04,hue=h=8,noise=alls=4:allf=t`;
+  case 'playerfloat':return `,drawbox=x=iw*0.08:y=ih*0.62:w=iw*0.84:h=ih*0.20:color=black@0.55:t=fill,drawbox=x=iw*0.12:y=ih*0.78:w=iw*0.76:h=6:color=white@0.8:t=fill`;
+  case 'fairylight':return `,eq=brightness=0.03:saturation=1.2,noise=alls=18:allf=t+u,vignette=PI/4.5`;
+  case 'nightwalk':return `,eq=brightness=-0.08:saturation=0.8,vignette=PI/3.9`;
+  case 'massred':return `,eq=saturation=1.1,drawbox=x=0:y=ih*0.42:w=iw:h=ih*0.16:color=red@0.18:t=fill,vignette=PI/4`;
+  case 'moonmask':return `,vignette=PI/3.2,eq=brightness=-0.04`;
+  default:return '';}}
 // Background filters: preview CSS mirrors these FFmpeg chains.
 const FILTERS={
  none:{name:'None',desc:'Original colours',ffmpeg:''},
@@ -188,7 +214,7 @@ function enqueue(job,port){
   try{await render(job,port);}catch(e){job.status='error';job.error=e.message;refundPass(job.passToken);}});
 }
 async function render(job,port){
- const{template,start,duration,uploadId,audioUploadId,paid,offset}=job;
+ const{template,start,duration,uploadId,audioUploadId,paid,offset,photoIds}=job;
  const bg=Object.assign({blur:6,darken:0.35,brightness:0,zoom:1.1,saturation:1.1,filter:'none'},job.bg||{});
  const W=paid?1080:720,H=paid?1920:1280;
  const dir=path.join(DATA,'exports');fs.mkdirSync(dir,{recursive:true});
@@ -213,16 +239,16 @@ async function render(job,port){
    const up=path.join(DATA,'uploads',path.basename(uploadId));
    if(!fs.existsSync(up))throw new Error('Uploaded video not found on server — upload it again');
    inputs=['-stream_loop','-1','-i',up];
-   vf=bgFx+filterChain(bg.filter,W)+(s.slow?',setpts=1.6*PTS':'')+(s.bars?`,drawbox=y=0:h=${Math.round(H*0.09)}:color=black:t=fill,drawbox=y=${Math.round(H*0.91)}:h=${Math.round(H*0.09)}:color=black:t=fill`:'');
+   vf=bgFx+filterChain(bg.filter,W)+fxChain(s,W,H)+(s.slow?',setpts=1.6*PTS':'')+(s.bars?`,drawbox=y=0:h=${Math.round(H*0.09)}:color=black:t=fill,drawbox=y=${Math.round(H*0.91)}:h=${Math.round(H*0.09)}:color=black:t=fill`:'');
  }else if(s.bg==='cover'&&job.thumb){
    const img=path.join(tmp,'cover.jpg');
    const r=await fetch(job.thumb);fs.writeFileSync(img,Buffer.from(await r.arrayBuffer()));
    inputs=['-loop','1','-i',img];
-   vf=bgFx+filterChain(bg.filter,W);
+   vf=bgFx+filterChain(bg.filter,W)+fxChain(s,W,H);
  }else if(Array.isArray(s.bg)){
-   inputs=['-f','lavfi','-i',`gradients=s=${W}x${H}:c0=${s.bg[0]}:c1=${s.bg[1]}:c2=${s.bg[2]}:c3=${s.bg[0]}:speed=0.01`];vf=filterChain(bg.filter,W).slice(1)||'null';
+   inputs=['-f','lavfi','-i',`gradients=s=${W}x${H}:c0=${s.bg[0]}:c1=${s.bg[1]}:c2=${s.bg[2]}:c3=${s.bg[0]}:speed=0.01`];vf=(filterChain(bg.filter,W)+fxChain(s,W,H)).slice(1)||'null';
  }else{
-   inputs=['-f','lavfi','-i',`color=c=black:s=${W}x${H}:r=30`];vf=filterChain(bg.filter,W).slice(1)||'null';
+   inputs=['-f','lavfi','-i',`color=c=black:s=${W}x${H}:r=30`];vf=(filterChain(bg.filter,W)+fxChain(s,W,H)).slice(1)||'null';
  }
  const out=path.join(dir,job.id+'.mp4');
  const assF='ass='+ass.replace(/:/g,'\\:');
@@ -230,9 +256,23 @@ async function render(job,port){
  const fc=(bg.filter==='photoframe'&&uploadId)
   ? `[0:v]${bgFx},split=2[bgs][fgs];[bgs]hue=s=0,eq=brightness=-0.94:contrast=1.3,noise=alls=26:allf=t+u[bg2];[fgs]scale=${Math.round(W*0.84)}:${Math.round(H*0.84)}:force_original_aspect_ratio=increase,crop=${Math.round(W*0.84)}:${Math.round(H*0.84)},hue=s=0,eq=contrast=1.15,pad=iw+14:ih+14:7:7:white[fg2];[bg2][fg2]overlay=(W-w)/2:(H-h)/2${s.slow?',setpts=1.6*PTS':''},${assF}[v]`
   : `[0:v]${vf},${assF}[v]`;
- const args=['-y',...inputs,'-ss',String(start),'-t',String(duration),'-i',audioInput,
-  '-filter_complex',fc,
-  '-map','[v]','-map','1:a','-t',String(duration),'-r','30','-c:v','libx264','-preset','veryfast',
+ let fcFinal=fc,inputsFinal=inputs,audioIdx=1;
+ if(s.fx==='triplesplit'&&uploadId){
+  const ph=Math.floor(H/3);
+  fcFinal=`[0:v]${bgFx},split=3[a][b][c];[a]crop=${W}:${ph}:0:0[p1];[b]crop=${W}:${ph}:0:${ph}[p2];[c]crop=${W}:${ph}:0:${2*ph}[p3];[p1][p2][p3]vstack=inputs=3,${assF}[v]`;
+ }
+ if(s.fx==='photodump'&&Array.isArray(photoIds)&&photoIds.length){
+  const ids=photoIds.slice(0,20).map(id=>path.join(DATA,'uploads',path.basename(id))).filter(f=>fs.existsSync(f));
+  if(ids.length){
+   inputsFinal=[];ids.forEach(f=>inputsFinal.push('-loop','1','-t',String(Math.max(1.2,duration/ids.length)),'-i',f));
+   const parts=ids.map((_,i)=>`[${i}:v]${scaleCrop},fps=30,format=yuv420p[v${i}]`).join(';');
+   fcFinal=parts+';'+ids.map((_,i)=>`[v${i}]`).join('')+`concat=n=${ids.length}:v=1:a=0,loop=loop=-1:size=32767,trim=duration=${duration},${assF}[v]`;
+   audioIdx=ids.length;
+  }
+ }
+ const args=['-y',...inputsFinal,'-ss',String(start),'-t',String(duration),'-i',audioInput,
+  '-filter_complex',fcFinal,
+  '-map','[v]','-map',audioIdx+':a','-t',String(duration),'-r','30','-c:v','libx264','-preset','veryfast',
   '-crf',paid?'20':'23','-pix_fmt','yuv420p','-c:a','aac','-b:a','160k','-shortest',out];
  await new Promise((ok,no)=>{const p=spawn('ffmpeg',args);let err='';p.stderr.on('data',d=>err+=d);
   p.on('error',no);p.on('close',c=>c===0?ok():no(new Error('Render failed, try again')));});
@@ -257,10 +297,10 @@ async function handle(req,res,p,u,port){
     catch(e){const s=await jget(`https://lrclib.net/api/search?track_name=${enc(title)}&artist_name=${enc(artist)}`);d=(s||[]).find(x=>x.syncedLyrics);if(!d)throw new Error('No synced lyrics found');}
     send(res,200,{lines:parseLRC(d.syncedLyrics),duration:d.duration});return true;}
   if(p==='/api/lyric-video/upload'&&req.method==='POST'){
-    const kind=u.searchParams.get('kind')==='audio'?'audio':'video';
+    const kind=['audio','photo'].includes(u.searchParams.get('kind'))?u.searchParams.get('kind'):'video';
     const nameExt=path.extname(u.searchParams.get('name')||'').toLowerCase();
-    const okExt=kind==='audio'?['.mp3','.m4a','.wav','.ogg','.aac']:['.mp4','.mov','.webm','.mkv','.m4v'];
-    const ext=okExt.includes(nameExt)?nameExt:(kind==='audio'?'.mp3':'.mp4');
+    const okExt=kind==='audio'?['.mp3','.m4a','.wav','.ogg','.aac']:kind==='photo'?['.jpg','.jpeg','.png','.webp']:['.mp4','.mov','.webm','.mkv','.m4v'];
+    const ext=okExt.includes(nameExt)?nameExt:(kind==='audio'?'.mp3':kind==='photo'?'.jpg':'.mp4');
     const buf=await readRaw(req,80*1024*1024);
     const id=crypto.randomBytes(8).toString('hex')+ext;
     fs.mkdirSync(path.join(DATA,'uploads'),{recursive:true});fs.writeFileSync(path.join(DATA,'uploads',id),buf);
@@ -301,7 +341,7 @@ async function handle(req,res,p,u,port){
     const job={id,status:'queued',songId:b.songId,title:b.title||'Song',artist:b.artist||'',
      thumb:b.thumb||'',template:TEMPLATES[b.template]?b.template:'karaoke',
      start:Math.max(0,+b.start||0),duration:wantsPaid?duration:Math.min(60,duration),
-     uploadId:b.uploadId||null,audioUploadId:b.audioUploadId||null,lines:b.lines||null,
+     uploadId:b.uploadId||null,photoIds:Array.isArray(b.photoIds)?b.photoIds.slice(0,20):[],audioUploadId:b.audioUploadId||null,lines:b.lines||null,
      paid:!!pass,passToken:pass?b.passToken:null,
      offset:Math.max(-10,Math.min(10,+b.offset||0)),
      bg:b.bg&&typeof b.bg==='object'?{blur:+b.bg.blur,darken:+b.bg.darken,brightness:+b.bg.brightness,zoom:+b.bg.zoom,saturation:+b.bg.saturation,filter:FILTERS[b.bg.filter]?b.bg.filter:'none'}:null};
