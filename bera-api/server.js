@@ -573,7 +573,7 @@ async function keysRoute(req,res,u,p){
 async function movieGate(req,res,u){
  const k=req.headers['x-api-key']||u.searchParams.get('api_key')||String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
  res.setHeader('x-bera-pricing','https://beratech.loc.cc/pricing');
- if(!k){const tl=await loadTestLimit();json(res,401,{error:'API key required. Every /api/movies/*, /api/sports/* and /api/tv/* request needs a valid key (one paid key covers Movies + Sports + TV unlimited; test key '+tl+'/day): Starter KES 200/month unlimited requests, Unlimited KES 1000/year unlimited requests. Get a key at https://beratech.loc.cc/pricing',pricing:'https://beratech.loc.cc/pricing',keyFormat:'BERA-XXXXXX',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX)'});return false}
+ if(!k){const tl=await loadTestLimit();json(res,401,{error:'API key required. Every /api/movies/*, /api/sports/*, /api/tv/* and /api/novels/* request needs a valid key (one paid key covers Movies + Sports + TV + Novels unlimited; test key '+tl+'/day): Starter KES 200/month unlimited requests, Unlimited KES 1000/year unlimited requests. Get a key at https://beratech.loc.cc/pricing',pricing:'https://beratech.loc.cc/pricing',keyFormat:'BERA-XXXXXX',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX)'});return false}
  if(invalidKeyLimited(req)){json(res,429,{error:'Too many invalid API key attempts — wait 10 minutes',pricing:'https://beratech.loc.cc/pricing'});return false}
  const blk=await blockCheck(req,{key:k});
  if(blk){json(res,403,{error:'Access blocked ('+blk.type+') — contact support if this is a mistake',pricing:'https://beratech.loc.cc/pricing'});return false}
@@ -747,7 +747,7 @@ async function regionCheck(req,{key,userId,globalOnly}={}){
  if(userId){const d=regionDenied(r.users[userId],country);if(d)return{scope:'user',...d}}
  return null}
 function region403(res,d){return json(res,403,{error:'Access not available in your region ('+d.country+') — contact support if this is a mistake',regionRestricted:true,country:d.country,scope:d.scope,pricing:'https://beratech.loc.cc/pricing'})}
-function categoryOf(p){if(p.startsWith('/api/movies/'))return 'movies';if(p.startsWith('/api/sports/'))return 'sports';if(p.startsWith('/api/tv'))return 'tv';if(p.startsWith('/api/music/'))return 'music';if(p.startsWith('/api/keys/'))return 'keys';if(p.startsWith('/api/admin/'))return 'admin';const m=p.match(/^\/api\/([^/]+)/);return m?m[1]:'web'}
+function categoryOf(p){if(p.startsWith('/api/movies/'))return 'movies';if(p.startsWith('/api/sports/'))return 'sports';if(p.startsWith('/api/tv'))return 'tv';if(p.startsWith('/api/novels'))return 'novels';if(p.startsWith('/api/music/'))return 'music';if(p.startsWith('/api/keys/'))return 'keys';if(p.startsWith('/api/admin/'))return 'admin';const m=p.match(/^\/api\/([^/]+)/);return m?m[1]:'web'}
 async function loadStats(){
  const d=today();
  if(statsCache&&statsCache.date===d)return statsCache;
@@ -2046,7 +2046,7 @@ async function handler(req,res){
  secHeaders(res);
  const sensitive=p.startsWith('/api/admin/')||p.startsWith('/api/account/')||p.startsWith('/auth/')||p.startsWith('/api/keys/')||p.startsWith('/api/payments/');
  if(!sensitive){res.setHeader('access-control-allow-origin','*');res.setHeader('access-control-allow-headers','content-type,range,x-api-key,authorization')}
- if(p.startsWith('/api/movies')||p.startsWith('/api/sports')||p.startsWith('/api/tv')||p.startsWith('/api/tryit')||p.startsWith('/api/keys')||p.startsWith('/api/payments')||p.startsWith('/api/account')||p.startsWith('/api/admin'))res.__auth=true;
+ if(p.startsWith('/api/movies')||p.startsWith('/api/sports')||p.startsWith('/api/tv')||p.startsWith('/api/novels')||p.startsWith('/api/tryit')||p.startsWith('/api/keys')||p.startsWith('/api/payments')||p.startsWith('/api/account')||p.startsWith('/api/admin'))res.__auth=true;
  // CSRF: cookie-authenticated POSTs must come from our own origin when Origin is sent.
  if(req.method==='POST'&&(p.startsWith('/api/account/')||p.startsWith('/api/admin/')||p==='/api/keys/buy'||p==='/api/keys/cancel')){
   const origin=String(req.headers.origin||'');
@@ -2058,7 +2058,7 @@ async function handler(req,res){
    if(!allowed.has(oh))return json(res,403,{error:'cross-origin request blocked'})}}
  // General abuse cap per IP (movies unlimited plans keep a high ceiling).
  if(p.startsWith('/api/')&&p!=='/api/track'){
-  const limit=(p.startsWith('/api/movies/')||p.startsWith('/api/sports/')||p.startsWith('/api/tv'))?600:180;
+  const limit=(p.startsWith('/api/movies/')||p.startsWith('/api/sports/')||p.startsWith('/api/tv')||p.startsWith('/api/novels'))?600:180;
   if(rateHit(ipRate,ipHash(ipOf(req))+':'+(p.startsWith('/api/movies/')?'m':'a'),limit,60000))return json(res,429,{error:'rate limit — slow down and retry in a minute'})}
  logRequest(req,res,p,u);
  if(p.startsWith('/api/')&&!p.startsWith('/api/admin/')&&p!=='/api/status'&&p!=='/api/track'&&!p.startsWith('/api/payments/')){
@@ -2095,7 +2095,7 @@ async function handler(req,res){
     return json(res,200,{mode:'own-key',plan:rec.plan,label:rec.plan==='test'?'Test key':rec.plan,limit:quota||'unlimited',usedToday:used,remainingToday:quota?Math.max(0,quota-used):'unlimited',expiresAt:rec.expiresAt})}
    const sessUser=await sessionUser(req),acctRec=sessUser?await bestAccountKey(sessUser):null;
    if(acctRec){const quota=effectiveQuota(acctRec),usedA=peekUsage('key:'+acctRec.key);
-    return json(res,200,{mode:'account-key',plan:acctRec.plan,label:'Your account key ('+acctRec.plan+')',testKeyConfigured:true,limit:quota||'unlimited',usedToday:usedA,remainingToday:quota?Math.max(0,quota-usedA):'unlimited',expiresAt:acctRec.expiresAt,coverage:['Movies','Sports','TV'],note:'Try-it uses the key on your logged-in account for Movies + Sports + TV. No need to paste it.'})}
+    return json(res,200,{mode:'account-key',plan:acctRec.plan,label:'Your account key ('+acctRec.plan+')',testKeyConfigured:true,limit:quota||'unlimited',usedToday:usedA,remainingToday:quota?Math.max(0,quota-usedA):'unlimited',expiresAt:acctRec.expiresAt,coverage:['Movies','Sports','TV','Novels'],note:'Try-it uses the key on your logged-in account for Movies + Sports + TV + Novels. No need to paste it.'})}
    let used=peekUsage('test:'+ipHash(ipOf(req)));
    if(!used&&blob){const cur=await blobGetJson('usage/test-'+today()+'-'+ipHash(ipOf(req))+'.json');if(cur)used=cur.used||0}
    const tl=await loadTestLimit();return json(res,200,{mode:'test-key',plan:'test',label:'Test key · '+tl+' requests/day',testKeyConfigured:!!process.env.BERA_TEST_KEY,limit:tl,usedToday:used,remainingToday:Math.max(0,tl-used),note:'Try-it uses the site Test key by default ('+tl+' requests/day per IP). Paste a Starter/Yearly key for unlimited.',pricing:'https://beratech.loc.cc/pricing'})}
@@ -2103,7 +2103,7 @@ async function handler(req,res){
    if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'GET only'});
    const target=u.searchParams.get('target')||u.searchParams.get('path')||'';
    let tu;try{tu=new URL(target,'http://x')}catch(e){return json(res,400,{error:'bad path'})}
-   if((!tu.pathname.startsWith('/api/movies')&&!tu.pathname.startsWith('/api/sports')&&!tu.pathname.startsWith('/api/tv'))||tu.pathname.includes('..'))return json(res,400,{error:'Try-it proxy only serves /api/movies/*, /api/sports/* and /api/tv/* paths'});
+   if((!tu.pathname.startsWith('/api/movies')&&!tu.pathname.startsWith('/api/sports')&&!tu.pathname.startsWith('/api/tv')&&!tu.pathname.startsWith('/api/novels'))||tu.pathname.includes('..'))return json(res,400,{error:'Try-it proxy only serves /api/movies/*, /api/sports/*, /api/tv/* and /api/novels/* paths'});
    const own=req.headers['x-api-key']||'';
    let acctKey='';
    if(!own){const sessUser=await sessionUser(req),acctRec=sessUser?await bestAccountKey(sessUser):null;if(acctRec)acctKey=acctRec.key}
@@ -2118,7 +2118,7 @@ async function handler(req,res){
   // from this project instead of via the Cinemax proxy (halves Vercel
   // Fast Origin Transfer: bytes counted once, not in both projects).
   const hlsSegCap=(req.method==='GET'||req.method==='HEAD')&&/^\/api\/movies\/hls-seg\/[a-f0-9]{36}\/(\d+|init)\.ts$/.test(p);
-  if(!hlsSegCap&&(p==='/api/movies'||p.startsWith('/api/movies/')||p==='/api/sports'||p.startsWith('/api/sports/')||p==='/api/tv'||p.startsWith('/api/tv/'))){if(!(await movieGate(req,res,u)))return}
+  if(!hlsSegCap&&(p==='/api/movies'||p.startsWith('/api/movies/')||p==='/api/sports'||p.startsWith('/api/sports/')||p==='/api/tv'||p.startsWith('/api/tv/')||p==='/api/novels'||p.startsWith('/api/novels/'))){if(!(await movieGate(req,res,u)))return}
   if(p==='/api/health')return json(res,200,{status:'ok',blob:!!blob,uptime_seconds:Math.floor(process.uptime())});
   if(p==='/api/music/search'){const q=u.searchParams.get('q')||'';const d=await cached('s:'+q,600000,()=>innertube('search',{query:q}));const items=parseItems(d);return json(res,200,{query:q,count:items.length,topResult:items[0]||null,results:items})}
   if(p==='/api/music/suggestions'){const q=u.searchParams.get('q')||'';const d=await innertube('music/get_search_suggestions',{input:q});const s=[];(function w(o){if(!o||typeof o!=='object')return;if(o.searchSuggestionRenderer)s.push(runs(o.searchSuggestionRenderer.suggestion));for(const v of Object.values(o))w(v)})(d);return json(res,200,{query:q,suggestions:[...new Set(s)]})}
@@ -2801,6 +2801,28 @@ async function handler(req,res){
     if(!ch)return json(res,404,{error:'channel not found',search:'/api/tv/channels/search?q='});
     return json(res,200,{source:'bera-tv',channel:ch})}
    return json(res,404,{error:'unknown TV route',docs:'/api/tv'});
+  }
+
+  // ---- Bera Novels API (NovelHub upstream, key-gated like Movies/Sports/TV) ----
+  if(p==='/api/novels'||p.startsWith('/api/novels/')){
+   const NH='https://novelhubapp.com';
+   const nhHeaders={accept:'application/json','x-client-info':JSON.stringify({timezone:'Africa/Nairobi'}),referer:NH+'/','user-agent':'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36'};
+   const nhGet=async(path)=>{const r=await fetch(NH+path,{headers:nhHeaders,signal:AbortSignal.timeout(20000)});if(!r.ok)throw new Error('Novels upstream HTTP '+r.status);const d=await r.json();if(d.code!==0)throw new Error('Novels upstream: '+(d.message||'error'));return d.data||{}};
+   const nhText=v=>v==null?'':String(v).trim();
+   const nhNovel=row=>({id:nhText(row.novelId??row.id),title:nhText(row.title),cover:row.cover&&typeof row.cover==='object'?nhText(row.cover.url):nhText(row.cover),author:nhText(row.author),description:nhText(row.summary),score:nhText(row.score),totalChapters:Number(row.totalChapters||0),totalViews:Number(row.totalViews||0),genres:Array.isArray(row.genres)?row.genres.map(nhText).filter(Boolean):[],tags:Array.isArray(row.tags)?row.tags.map(nhText).filter(Boolean):[],status:nhText(row.novelStatusDesc),language:nhText(row.language),chapters:'/api/novels/'+nhText(row.novelId??row.id)+'/chapters'});
+   const nhSearch=async(q,page,limit)=>{const data=await cached('novel-search:'+q+':'+page+':'+limit,600000,()=>nhGet('/wefeed-h5novel-bff/web/novel/search?page='+page+'&perPage='+limit+'&keyword='+enc(q)+'&lang=en'));const list=Array.isArray(data.list)?data.list:[];return{results:list.map(nhNovel).filter(n=>n.id&&n.title),pager:data.pager||null}};
+   const nhChapters=async(id)=>{const data=await cached('novel-chapters:'+id,1800000,()=>nhGet('/wefeed-h5novel-bff/web/novel/chapter-list?novelId='+enc(id)+'&order=ASC&lang=en'));const list=Array.isArray(data.chapterList)?data.chapterList:[];return list.map((row,i)=>({id:nhText(row.chapterId??row.id),number:Number(row.seq||i+1),title:nhText(row.chapterName??row.title)||('Chapter '+(i+1)),words:Number(row.totalWords||0),fileUrl:nhText(row.fileUrl),text:'/api/novels/'+id+'/chapters/'+nhText(row.chapterId??row.id)}))};
+   const sub=p.replace(/^\/api\/novels\/?/,'');
+   const tl=await loadTestLimit();
+   if(!sub){const pop=await nhSearch('love',1,20);return json(res,200,{source:'bera-novels',name:'Bera Novels API',coverage:'Paid key: Movies + Sports + TV + Novels unlimited. Test key: '+tl+' requests/day per IP. One key covers all four.',endpoints:['GET /api/novels','GET /api/novels/search?q=love&page=1&limit=40','GET /api/novels/:id/chapters','GET /api/novels/:id/chapters/:chapterId','GET /api/novels/:id/recommendations'],popular:pop.results,note:'Flow: search -> take novel id -> chapters -> take chapter id -> chapter text.'})}
+   if(sub==='search'){const q=(u.searchParams.get('q')||u.searchParams.get('keyword')||'').trim();if(!q)return json(res,400,{error:'q required, e.g. /api/novels/search?q=werewolf'});const page=Math.max(1,+(u.searchParams.get('page')||1)),limit=Math.min(40,Math.max(1,+(u.searchParams.get('limit')||40)));const out=await nhSearch(q,page,limit);return json(res,200,{source:'bera-novels',query:q,page,limit,count:out.results.length,results:out.results})}
+   let m=sub.match(/^(\d+)\/chapters$/);
+   if(m){const chapters=await nhChapters(m[1]);if(!chapters.length)return json(res,404,{error:'no chapters for novel '+m[1],search:'/api/novels/search?q='});return json(res,200,{source:'bera-novels',novelId:m[1],count:chapters.length,chapters})}
+   m=sub.match(/^(\d+)\/chapters\/(\d+)$/);
+   if(m){const chapters=await nhChapters(m[1]);const ch=chapters.find(c=>c.id===m[2]);if(!ch)return json(res,404,{error:'chapter not found',chapters:'/api/novels/'+m[1]+'/chapters'});const text=await cached('novel-text:'+ch.fileUrl,3600000,async()=>{const r=await fetch(ch.fileUrl,{headers:{...nhHeaders,accept:'text/plain,*/*'},signal:AbortSignal.timeout(20000)});if(!r.ok)throw new Error('Chapter text HTTP '+r.status);return (await r.text()).replace(/\r/g,'').trim()});const idx=chapters.indexOf(ch);return json(res,200,{source:'bera-novels',novelId:m[1],chapter:{id:ch.id,number:ch.number,title:ch.title,words:ch.words},text,paragraphs:text.split(/\n+/).map(x=>x.trim()).filter(Boolean),previous:idx>0?chapters[idx-1].text:null,next:idx<chapters.length-1?chapters[idx+1].text:null})}
+   m=sub.match(/^(\d+)\/recommendations$/);
+   if(m){const data=await cached('novel-rec:'+m[1],1800000,()=>nhGet('/wefeed-h5novel-bff/recommend/content-list?recFrom=2&novelId='+enc(m[1])+'&page=1&perPage=12&lang=en'));const seen=new Set(),out=[];(function visit(v){if(Array.isArray(v)){v.forEach(visit);return}if(v&&typeof v==='object'){const n=nhNovel(v);if(n.id&&n.title&&n.id!==m[1]&&!seen.has(n.id)){seen.add(n.id);out.push(n);return}Object.values(v).forEach(visit)}})(data);return json(res,200,{source:'bera-novels',novelId:m[1],count:out.length,results:out.slice(0,24)})}
+   return json(res,404,{error:'unknown Novels route',docs:'/api/novels'});
   }
   if(p==='/api/sports'||p==='/api/sports/'){
    return json(res,200,{source:'bera-sports',name:'Bera Sports API',
