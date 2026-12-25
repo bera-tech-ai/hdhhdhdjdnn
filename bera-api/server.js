@@ -651,19 +651,34 @@ function gmailDiag(){const c=gmailCreds();return{configured:!!(c.user&&c.pass),u
  appPasswordLength:c.pass.length,appPasswordLengthOk:c.pass.length===16,passHadSpaces:c.passHadSpaces,
  quotedValuesRemoved:c.userQuoted||c.passQuoted}}
 function gmailConfigured(){const c=gmailCreds();return !!(c.user&&c.pass)}
-function emailConfigured(){return gmailConfigured()}
-async function sendEmail(to,subject,text){
- if(!gmailConfigured())throw new Error('email not configured');
+function emailProvider(){if(cleanEnv(process.env.BREVO_API_KEY))return 'brevo-https';if(cleanEnv(process.env.RESEND_API_KEY))return 'resend-https';if(gmailConfigured())return 'gmail-smtp';return null}
+function emailConfigured(){return !!emailProvider()}
+let lastEmail={ok:null,at:null,provider:null,error:null};
+function emailFrom(){const c=gmailCreds();const addr=cleanEnv(process.env.EMAIL_FROM)||c.user;const name=(cleanEnv(process.env.EMAIL_FROM_NAME)||'Bera API').replace(/[<>"\r\n]/g,'');return{addr,name}}
+async function sendEmailHttps(to,subject,text){
+ const {addr,name}=emailFrom();
+ if(cleanEnv(process.env.BREVO_API_KEY)){
+  const r=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':cleanEnv(process.env.BREVO_API_KEY),'content-type':'application/json',accept:'application/json'},
+   body:JSON.stringify({sender:{name,email:addr},to:[{email:to}],subject,textContent:text}),signal:AbortSignal.timeout(15000)});
+  if(!r.ok)throw new Error('Brevo email failed '+r.status+': '+(await r.text()).slice(0,160));return 'brevo-https'}
+ if(cleanEnv(process.env.RESEND_API_KEY)){
+  if(!cleanEnv(process.env.EMAIL_FROM))throw new Error('EMAIL_FROM not set for Resend (verified sender required)');
+  const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:'Bearer '+cleanEnv(process.env.RESEND_API_KEY),'content-type':'application/json'},
+   body:JSON.stringify({from:name+' <'+addr+'>',to:[to],subject,text}),signal:AbortSignal.timeout(15000)});
+  if(!r.ok)throw new Error('Resend email failed '+r.status+': '+(await r.text()).slice(0,160));return 'resend-https'}
+ return null}
+function sendGmailSmtp(to,subject,text,port){
  const net=require('net'),tls=require('tls');
- const{user,pass}=gmailCreds();
- const fromName=process.env.EMAIL_FROM_NAME||'Bera API';
- const msg=['From: '+fromName+' <'+user+'>','To: '+to,'Subject: '+subject,
+ const{user,pass}=gmailCreds();const{name}=emailFrom();
+ const msg=['From: "'+name+'" <'+user+'>','To: '+to,'Reply-To: '+user,'Subject: '+subject,
+  'Date: '+new Date().toUTCString(),'Message-ID: <'+Date.now()+'.'+bcrypto.randomBytes(6).toString('hex')+'@beratech.loc.cc>',
   'MIME-Version: 1.0','Content-Type: text/plain; charset=utf-8','',
   text.replace(/\n/g,'\r\n')].join('\r\n');
- return await new Promise((resolve,reject)=>{
-  let sock=net.connect(587,'smtp.gmail.com'),buf='',stage=0,done=false;
-  const timer=setTimeout(()=>finish(new Error('SMTP timeout')),20000);
-  function finish(err){if(done)return;done=true;clearTimeout(timer);try{sock.destroy()}catch(e){}err?reject(err):resolve(true)}
+ return new Promise((resolve,reject)=>{
+  let buf='',stage=0,done=false;
+  let sock=port===465?tls.connect({host:'smtp.gmail.com',port,servername:'smtp.gmail.com'}):net.connect(port,'smtp.gmail.com');
+  const timer=setTimeout(()=>finish(new Error('SMTP timeout port '+port+' (host may block outbound SMTP)')),12000);
+  function finish(err){if(done)return;done=true;clearTimeout(timer);try{sock.destroy()}catch(e){}err?reject(err):resolve('gmail-smtp-'+port)}
   function send(line){sock.write(line+'\r\n')}
   function onData(d){buf+=d.toString();
    let i;while((i=buf.indexOf('\r\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+2);
@@ -671,9 +686,10 @@ async function sendEmail(to,subject,text){
     const code=+line.slice(0,3);
     try{
      if(stage===0){if(code!==220)return finish(new Error('SMTP greeting '+code));stage=1;send('EHLO beratech.loc.cc')}
-     else if(stage===1){if(code!==250)return finish(new Error('SMTP EHLO '+code));stage=2;send('STARTTLS')}
+     else if(stage===1){if(code!==250)return finish(new Error('SMTP EHLO '+code));
+      if(port===465){stage=4;send('AUTH LOGIN')}else{stage=2;send('STARTTLS')}}
      else if(stage===2){if(code!==220)return finish(new Error('SMTP STARTTLS '+code));stage=3;
-      sock.removeListener('data',onData);
+      sock.removeListener('data',onData);buf='';
       sock=tls.connect({socket:sock,servername:'smtp.gmail.com'},()=>{sock.on('data',onData);send('EHLO beratech.loc.cc')});
       sock.on('error',finish)}
      else if(stage===3){if(code!==250)return finish(new Error('SMTP EHLO2 '+code));stage=4;send('AUTH LOGIN')}
@@ -688,6 +704,18 @@ async function sendEmail(to,subject,text){
     }catch(e){finish(e)}}}
   sock.on('data',onData);sock.on('error',finish);
  })}
+async function sendEmail(to,subject,text){
+ if(!emailConfigured())throw new Error('email not configured');
+ try{
+  let provider=await sendEmailHttps(to,subject,text);
+  if(!provider){if(!gmailConfigured())throw new Error('email not configured');
+   try{provider=await sendGmailSmtp(to,subject,text,465)}
+   catch(e1){if(/Gmail login failed/.test(e1.message))throw e1;
+    try{provider=await sendGmailSmtp(to,subject,text,587)}catch(e2){throw new Error(e1.message+' | '+e2.message)}}}
+  lastEmail={ok:true,at:new Date().toISOString(),provider,error:null};
+  console.log('email sent via '+provider+' to '+maskEmailFull(to));return true;
+ }catch(e){lastEmail={ok:false,at:new Date().toISOString(),provider:emailProvider(),error:String(e.message||e).slice(0,220)};
+  console.error('email FAILED via '+emailProvider()+':',lastEmail.error);throw e}}
 function resetTokenHash(t){return bcrypto.createHash('sha256').update(String(t)).digest('hex')}
 function newResetToken(){return bcrypto.randomBytes(32).toString('base64url')}
 const forgotHits=new Map();
@@ -1320,7 +1348,7 @@ async function accountRoute(req,res,u,p){
    await blobPutJson('resets/'+h+'.json',{userId:user.id,exp:Date.now()+30*60000,createdAt:new Date().toISOString()});
    try{await sendResetEmail(user.email,'https://beratech.loc.cc/login?reset='+token,'account');
     audit(user.email,'forgot-password','reset link emailed')}
-   catch(e){console.error('reset email',e.message);audit(user.email,'forgot-password','reset email FAILED: '+e.message.slice(0,120))}}
+   catch(e){console.error('reset email',e.message);audit(user.email,'forgot-password','reset email FAILED: '+e.message.slice(0,120));addAlert('email-failed','Password reset email failed: '+e.message.slice(0,140))}}
   return json(res,200,generic)}
  if(p==='/api/account/reset-password'&&req.method==='POST'){
   const b=await readBody(req);
@@ -1473,7 +1501,7 @@ async function statusRoute(req,res){
  checks.storage=storage;checks.blob={ok:blobOk,provider:storage.provider};
  checks.payments={provider:paymentProvider(),configured:paymentsConfigured(),daraja:{configured:darajaConfigured()},payhero:{configured:payheroConfigured()},note:darajaConfigured()?'Daraja direct configured':(payheroConfigured()?'PayHero fallback configured; Daraja env not filled yet':'not configured — buy returns 503, no fake success')};
  checks.daraja={configured:darajaConfigured()};checks.payhero={configured:payheroConfigured()};
- checks.email={configured:emailConfigured(),provider:emailConfigured()?'gmail-smtp':null};
+ checks.email={configured:emailConfigured(),provider:emailProvider(),lastSend:lastEmail};
  let upstreamOk=false,upstreamMs=null,upstreamError=null;
  const t0=Date.now();
  try{const r=await fetch('https://h5-api.aoneroom.com/wefeed-h5api-bff/home?host=moviebox.ph',
@@ -1512,14 +1540,14 @@ async function adminRoute(req,res,u,p){
    return ajson(res,429,{error:'too many reset requests — wait an hour'});
   const auth=await loadAdminAuth(true),to=adminEmail(auth);
   if(!emailConfigured()||!to)
-   return ajson(res,503,{error:'Email reset is not set up yet. Add GMAIL_USER, GMAIL_APP_PASSWORD and ADMIN_EMAIL in Vercel env, then redeploy.',emailConfigured:false});
+   return ajson(res,503,{error:'Email reset is not set up yet. Add GMAIL_USER, GMAIL_APP_PASSWORD and BERA_ADMIN_EMAIL in the VPS .env, then restart bera-api.',emailConfigured:false});
   const token=newResetToken();
   auth.resetHash=resetTokenHash(token);auth.resetExp=Date.now()+30*60000;
   await saveAdminAuth(auth);
   try{await sendResetEmail(to,'https://beratech.loc.cc/admin?reset='+token,'admin');
    audit('admin','forgot-password','admin reset link emailed to '+maskEmailFull(to))}
   catch(e){console.error('admin reset email',e.message);
-   return ajson(res,502,{error:'Could not send the reset email — check Gmail app password in Vercel env.'})}
+   return ajson(res,502,{error:'Could not send the reset email — check Gmail app password in the VPS .env (or set BREVO_API_KEY for HTTPS email).'})}
   return ajson(res,200,{message:'Reset link sent to the admin email ('+maskEmailFull(to)+'). It works once and expires in 30 minutes.'})}
  if(p==='/api/admin/reset-password'&&req.method==='POST'){
   const b=await readBody(req);
@@ -1546,14 +1574,14 @@ async function adminRoute(req,res,u,p){
    updatedAt:auth.updatedAt||null})}
  if(p==='/api/admin/security/email-test'&&req.method==='POST'){
   const auth=await loadAdminAuth(true),to=adminEmail(auth),diag=gmailDiag();
-  if(!diag.configured)return ajson(res,503,{sent:false,gmail:diag,error:'GMAIL_USER / GMAIL_APP_PASSWORD not set in Vercel Production env'});
+  if(!diag.configured)return ajson(res,503,{sent:false,gmail:diag,error:'Email not configured in VPS .env (BREVO_API_KEY or GMAIL_USER + GMAIL_APP_PASSWORD)'});
   if(!to)return ajson(res,400,{sent:false,gmail:diag,error:'Admin email not set — save it above or set ADMIN_EMAIL'});
   try{await sendEmail(to,'Bera API email test ✅','Hello,\n\nGmail sending from Bera API works. Gift keys and password-reset emails will be delivered.\n\nBera API — beratech.loc.cc');
    audit('admin','email-test','test email sent to '+maskEmailFull(to));
    return ajson(res,200,{sent:true,to:maskEmailFull(to),gmail:diag,message:'Test email sent to '+maskEmailFull(to)+' — check inbox/spam.'})}
   catch(e){audit('admin','email-test-failed',String(e.message||e).slice(0,160));
    return ajson(res,502,{sent:false,to:maskEmailFull(to),gmail:diag,error:String(e.message||e).slice(0,220),
-    hint:diag.appPasswordLengthOk?'Length is 16, so the app password value/account mismatch or it was revoked — create a NEW app password on the same account as GMAIL_USER and replace GMAIL_APP_PASSWORD in Vercel, then redeploy.':'App password is '+diag.appPasswordLength+' characters after removing spaces/quotes, not 16 — replace GMAIL_APP_PASSWORD with the 16-character app password (not the normal Google password), then redeploy.'})}}
+    hint:diag.appPasswordLengthOk?'Length is 16, so the app password value/account mismatch or it was revoked — create a NEW app password on the same account as GMAIL_USER and replace GMAIL_APP_PASSWORD in the VPS .env, then restart bera-api with env -u GMAIL_USER -u GMAIL_APP_PASSWORD so pm2 does not keep the old value.':'App password is '+diag.appPasswordLength+' characters after removing spaces/quotes, not 16 — replace GMAIL_APP_PASSWORD with the 16-character app password (not the normal Google password), then restart bera-api.'})}}
  if(p==='/api/admin/change-password'&&req.method==='POST'){
   const b=await readBody(req),auth=await loadAdminAuth(true);
   if(!verifyAdminPassword(b.current||'',auth))return ajson(res,401,{error:'current password wrong'});
@@ -3656,5 +3684,5 @@ async function handler(req,res){
   return json(res,404,{error:'not found',docs:'/'});
  }catch(e){console.error('handler',p,e&&e.message);if(e&&e.statusCode===413)return json(res,413,{error:'request body too large'});const detail=/HLS|segment|vidrock|videm|playlist|variant|promises|no title/i.test(e&&e.message||'')?String(e.message).slice(0,300):undefined;return json(res,502,{error:'upstream or server error — retry',...(detail?{detail}:{})})}
 }
-if(require.main===module)http.createServer(handler).listen(process.env.PORT||8096,()=>console.log('Bera API on '+(process.env.PORT||8096)));
+if(require.main===module)http.createServer(handler).listen(process.env.PORT||8096,()=>{const d=gmailDiag();console.log('Bera API on '+(process.env.PORT||8096)+' email provider='+(emailProvider()||'none')+' gmailUser='+(d.userMasked||'unset')+' appPasswordLength='+d.appPasswordLength)});
 module.exports=handler;module.exports.parseMpesaMessage=parseMpesaMessage;module.exports.receiptHash=receiptHash;
