@@ -654,6 +654,15 @@ function gmailConfigured(){const c=gmailCreds();return !!(c.user&&c.pass)}
 function emailProvider(){if(cleanEnv(process.env.BREVO_API_KEY))return 'brevo-https';if(cleanEnv(process.env.RESEND_API_KEY))return 'resend-https';if(gmailConfigured())return 'gmail-smtp';return null}
 function emailConfigured(){return !!emailProvider()}
 let lastEmail={ok:null,at:null,provider:null,error:null};
+// Node dual-stack connect failures arrive as AggregateError with EMPTY message
+// (errors[] holds the real ECONNREFUSED/ENETUNREACH per address) — unwrap it,
+// otherwise failures record as a useless " | ".
+function errText(e){if(!e)return 'unknown error';
+ const parts=[];
+ if(e.message)parts.push(e.message);
+ if(Array.isArray(e.errors))for(const x of e.errors){const t=[x&&x.code,x&&x.message,x&&x.address?x.address+(x.port?':'+x.port:''):''].filter(Boolean).join(' ');if(t&&!parts.includes(t))parts.push(t)}
+ if(!parts.length&&e.code)parts.push(e.code);
+ return parts.join(' | ')||String(e)}
 function emailFrom(){const c=gmailCreds();const addr=cleanEnv(process.env.EMAIL_FROM)||c.user;const name=(cleanEnv(process.env.EMAIL_FROM_NAME)||'Bera API').replace(/[<>"\r\n]/g,'');return{addr,name}}
 async function sendEmailHttps(to,subject,text){
  const {addr,name}=emailFrom();
@@ -676,7 +685,9 @@ function sendGmailSmtp(to,subject,text,port){
   text.replace(/\n/g,'\r\n')].join('\r\n');
  return new Promise((resolve,reject)=>{
   let buf='',stage=0,done=false;
-  let sock=port===465?tls.connect({host:'smtp.gmail.com',port,servername:'smtp.gmail.com'}):net.connect(port,'smtp.gmail.com');
+  // family:4 — VPS has no working IPv6 route; dual-stack auto-select fails
+  // with an empty-message AggregateError before SMTP even starts.
+  let sock=port===465?tls.connect({host:'smtp.gmail.com',port,servername:'smtp.gmail.com',family:4,autoSelectFamily:false}):net.connect({port,host:'smtp.gmail.com',family:4,autoSelectFamily:false});
   const timer=setTimeout(()=>finish(new Error('SMTP timeout port '+port+' (host may block outbound SMTP)')),12000);
   function finish(err){if(done)return;done=true;clearTimeout(timer);try{sock.destroy()}catch(e){}err?reject(err):resolve('gmail-smtp-'+port)}
   function send(line){sock.write(line+'\r\n')}
@@ -705,17 +716,19 @@ function sendGmailSmtp(to,subject,text,port){
   sock.on('data',onData);sock.on('error',finish);
  })}
 async function sendEmail(to,subject,text){
- if(!emailConfigured())throw new Error('email not configured');
+ // Record the attempt immediately so /api/status shows it even while SMTP hangs.
+ lastEmail={ok:null,at:new Date().toISOString(),provider:emailProvider(),error:'sending…'};
+ if(!emailConfigured()){lastEmail={ok:false,at:new Date().toISOString(),provider:null,error:'email not configured'};throw new Error('email not configured')}
  try{
   let provider=await sendEmailHttps(to,subject,text);
   if(!provider){if(!gmailConfigured())throw new Error('email not configured');
    try{provider=await sendGmailSmtp(to,subject,text,465)}
-   catch(e1){if(/Gmail login failed/.test(e1.message))throw e1;
-    try{provider=await sendGmailSmtp(to,subject,text,587)}catch(e2){throw new Error(e1.message+' | '+e2.message)}}}
+   catch(e1){if(/Gmail login failed/.test(errText(e1)))throw new Error(errText(e1));
+    try{provider=await sendGmailSmtp(to,subject,text,587)}catch(e2){throw new Error('465: '+errText(e1)+' || 587: '+errText(e2))}}}
   lastEmail={ok:true,at:new Date().toISOString(),provider,error:null};
   console.log('email sent via '+provider+' to '+maskEmailFull(to));return true;
- }catch(e){lastEmail={ok:false,at:new Date().toISOString(),provider:emailProvider(),error:String(e.message||e).slice(0,220)};
-  console.error('email FAILED via '+emailProvider()+':',lastEmail.error);throw e}}
+ }catch(e){lastEmail={ok:false,at:new Date().toISOString(),provider:emailProvider(),error:errText(e).slice(0,300)};
+  console.error('email FAILED via '+emailProvider()+':',lastEmail.error);throw new Error(lastEmail.error)}}
 function resetTokenHash(t){return bcrypto.createHash('sha256').update(String(t)).digest('hex')}
 function newResetToken(){return bcrypto.randomBytes(32).toString('base64url')}
 const forgotHits=new Map();
@@ -1343,12 +1356,21 @@ async function accountRoute(req,res,u,p){
   if(rateHit(forgotHits,'u:'+ipHash(ipOf(req)),3,3600000)||rateHit(forgotHits,'e:'+resetTokenHash(email).slice(0,16),3,3600000))
    return json(res,429,{error:'too many reset requests — wait an hour'});
   const user=/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)?await loadUser(userIdFor(email)):null;
-  if(user&&!user.disabled&&emailConfigured()&&storageReady()){
-   const token=newResetToken(),h=resetTokenHash(token);
-   await blobPutJson('resets/'+h+'.json',{userId:user.id,exp:Date.now()+30*60000,createdAt:new Date().toISOString()});
-   try{await sendResetEmail(user.email,'https://beratech.loc.cc/login?reset='+token,'account');
+  if(user&&!user.disabled){
+   // Account exists: any failure from here MUST be visible in /api/status
+   // lastSend + admin alerts, never a silent generic success. (No-account
+   // case stays silent to avoid email enumeration.)
+   if(!emailConfigured()||!storageReady()){
+    lastEmail={ok:false,at:new Date().toISOString(),provider:emailProvider(),error:'reset not sent: '+(emailConfigured()?'storage not ready':'email not configured')};
+    audit(user.email,'forgot-password','reset NOT sent: '+lastEmail.error);addAlert('email-failed','Password reset not sent: '+lastEmail.error)}
+   else try{
+    const token=newResetToken(),h=resetTokenHash(token);
+    await blobPutJson('resets/'+h+'.json',{userId:user.id,exp:Date.now()+30*60000,createdAt:new Date().toISOString()});
+    await sendResetEmail(user.email,'https://beratech.loc.cc/login?reset='+token,'account');
     audit(user.email,'forgot-password','reset link emailed')}
-   catch(e){console.error('reset email',e.message);audit(user.email,'forgot-password','reset email FAILED: '+e.message.slice(0,120));addAlert('email-failed','Password reset email failed: '+e.message.slice(0,140))}}
+   catch(e){const t=errText(e);console.error('reset email',t);
+    if(!lastEmail.at||lastEmail.ok!==false)lastEmail={ok:false,at:new Date().toISOString(),provider:emailProvider(),error:t.slice(0,300)};
+    audit(user.email,'forgot-password','reset email FAILED: '+t.slice(0,160));addAlert('email-failed','Password reset email failed: '+t.slice(0,180))}}
   return json(res,200,generic)}
  if(p==='/api/account/reset-password'&&req.method==='POST'){
   const b=await readBody(req);
@@ -1494,7 +1516,11 @@ function promoAmount(price,promo){
  return Math.max(1,price-off)}
 let statusCache=null,statusCacheAt=0;
 async function statusRoute(req,res){
- if(statusCache&&Date.now()-statusCacheAt<60000)return json(res,200,statusCache);
+ if(statusCache&&Date.now()-statusCacheAt<60000){
+  // Email lastSend must never be served stale from the 60s cache — a reset
+  // attempt right after a status check otherwise looks like "nothing sent".
+  statusCache.checks.email={configured:emailConfigured(),provider:emailProvider(),lastSend:lastEmail};
+  return json(res,200,statusCache)}
  const checks={};
  checks.api={ok:true};
  const storage=await storageStatus();const blobOk=storage.ok;
