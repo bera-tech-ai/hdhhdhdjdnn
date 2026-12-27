@@ -56,6 +56,7 @@ async function fileName(id,title,artist){
  return name||id;
 }
 async function streamAudio(req,res,id,download,title,artist){
+ if(NO_MEDIA_PROXY){res.writeHead(503,{'content-type':'application/json','access-control-allow-origin':'*'});return res.end(JSON.stringify({error:'music streaming proxy disabled on this host'}))}
  // Inline play with no title: skip metadata lookup so first byte is not delayed.
  const fname=(download||title)?await fileName(id,title,artist):id;
  const disposition=`${download?'attachment':'inline'}; filename="${fname}.mp3"; filename*=UTF-8''${enc(fname+'.mp3')}`;
@@ -79,6 +80,14 @@ async function streamAudio(req,res,id,download,title,artist){
 }
 
 const bcrypto=require('crypto');
+// Vercel bandwidth guard: when SEG_BASE is set (e.g. https://seg.beratech.loc.cc)
+// playlists point segment URLs at the Cloudflare seg Worker, and this instance
+// refuses to serve segment bytes itself. Worker origin must be an instance
+// WITHOUT SEG_BASE (Termux/VPS) sharing the same DATABASE_URL (segment
+// sessions live in Postgres KV), e.g. https://seg-origin.beratech.loc.cc.
+const SEG_BASE=(process.env.SEG_BASE||'').replace(/\/+$/,'');
+const NO_MEDIA_PROXY=process.env.BERA_NO_MEDIA_PROXY==='1'||!!SEG_BASE;
+function segUrl(token,idx,contentId){return SEG_BASE?`${SEG_BASE}/seg/${contentId}/${token}/${idx}.ts`:`/api/movies/hls-seg/${token}/${idx}.ts`}
 async function getJson(url,opts={}){const r=await fetch(url,{headers:{'user-agent':UA,accept:'application/json',...(opts.headers||{})},signal:AbortSignal.timeout(opts.timeout||20000),method:opts.method||'GET',body:opts.body});const t=await r.text();let d;try{d=JSON.parse(t)}catch(e){d={raw:t.slice(0,500)}}if(!r.ok)throw new Error('upstream HTTP '+r.status+' '+String(d.error||d.message||'').slice(0,120));return d}
 function assertPublicUrl(url){let u;try{u=new URL(url)}catch(e){throw new Error('bad upstream url')}
  if(u.protocol!=='https:'&&u.protocol!=='http:')throw new Error('bad upstream url');
@@ -3532,6 +3541,7 @@ async function handler(req,res){
    return res.end();
   }
  async function serveMovie(res,r,quality,inline,range){
+   if(NO_MEDIA_PROXY)return json(res,503,{error:'direct movie proxy disabled on this host - use the HLS playlist route (/api/movies/hls/...), segments serve via '+(SEG_BASE||'seg worker')});
    // Proxy through Vercel, never redirect: signed MovieBox CDN URLs 429 on the
    // phone (IP/header sensitive) and a netfilm Referer triggers CDN 426.
    // Pre-resolve HLS in parallel: the CDN probe used to waste 8s before the
@@ -3582,13 +3592,15 @@ async function handler(req,res){
    const durs=resolved.durs&&resolved.durs.length===resolved.segs.length?resolved.durs:resolved.segs.map(()=>10);
    await blobPutJson('hls/'+token+'.json',{segs:resolved.segs,init:resolved.init||null,headers:resolved.headers||{},exp:Date.now()+1800000});
    const target=Math.ceil(Math.max(...durs,1));
-   let pl='#EXTM3U\n#EXT-X-VERSION:'+(resolved.init?'6':'3')+'\n#EXT-X-TARGETDURATION:'+target+'\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n'+(resolved.init?'#EXT-X-MAP:URI="/api/movies/hls-seg/'+token+'/init.ts"\n':'');
-   resolved.segs.forEach((_,i)=>{pl+='#EXTINF:'+durs[i].toFixed(3)+',\n/api/movies/hls-seg/'+token+'/'+i+'.ts\n'});
+   const contentId=bcrypto.createHash('sha256').update([r.title||r.name||'',r.type||'',r.se||0,r.ep||0,quality||'',resolved.server||'',resolved.segs.length].join('|')).digest('hex').slice(0,32);
+   let pl='#EXTM3U\n#EXT-X-VERSION:'+(resolved.init?'6':'3')+'\n#EXT-X-TARGETDURATION:'+target+'\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n'+(resolved.init?'#EXT-X-MAP:URI="'+segUrl(token,'init',contentId)+'"\n':'');
+   resolved.segs.forEach((_,i)=>{pl+='#EXTINF:'+durs[i].toFixed(3)+',\n'+segUrl(token,i,contentId)+'\n'});
    pl+='#EXT-X-ENDLIST\n';
    res.writeHead(200,{'content-type':'application/vnd.apple.mpegurl','cache-control':'private, no-store','access-control-allow-origin':'*','x-bera-source':'hls-playlist','x-bera-server':String(resolved.server||'')});
    return res.end(pl);
   }
   async function serveHlsSeg(res,token,idx){
+   if(SEG_BASE)return json(res,410,{error:'segments are served via '+SEG_BASE+' - reload the playlist'});
    const sess=await blobGetJson('hls/'+token+'.json').catch(()=>null);
    if(!sess||!sess.segs||Date.now()>sess.exp||(idx<0?!sess.init:!sess.segs[idx]))return json(res,404,{error:'HLS session expired - reload the playlist'});
    let buf=null,lastErr='';
@@ -3711,4 +3723,4 @@ async function handler(req,res){
  }catch(e){console.error('handler',p,e&&e.message);if(e&&e.statusCode===413)return json(res,413,{error:'request body too large'});const detail=/HLS|segment|vidrock|videm|playlist|variant|promises|no title/i.test(e&&e.message||'')?String(e.message).slice(0,300):undefined;return json(res,502,{error:'upstream or server error — retry',...(detail?{detail}:{})})}
 }
 if(require.main===module)http.createServer(handler).listen(process.env.PORT||8096,()=>{const d=gmailDiag();console.log('Bera API on '+(process.env.PORT||8096)+' email provider='+(emailProvider()||'none')+' gmailUser='+(d.userMasked||'unset')+' appPasswordLength='+d.appPasswordLength)});
-module.exports=handler;module.exports.parseMpesaMessage=parseMpesaMessage;module.exports.receiptHash=receiptHash;
+module.exports=handler;module.exports.segUrl=segUrl;module.exports.parseMpesaMessage=parseMpesaMessage;module.exports.receiptHash=receiptHash;
