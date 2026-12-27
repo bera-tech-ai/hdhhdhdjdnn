@@ -3447,6 +3447,50 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
   // / download 402'd on dead segments. Filter it: placeholder-only means
   // streams:[] and callers fall through to HLS (vidnest/vidrock).
   const isPlaceholderStream=x=>/macdn\.aoneroom\.com\/other\//.test(x.url||'')||(!String(x.resolutions||x.resolution||'').match(/\d{3,4}/)&&(+x.duration||0)>0&&(+x.duration)<=30);
+  // Mobile BFF (api6.aoneroom.com) signed identity v4.0.05.1217.03 /
+  // 50020142 (APK com.community.oneroom, verified 2026-12-27). Unsigned
+  // Kenya-IP request got 407 Signature invalid; signed datacenter request
+  // gets 403 region (signature passes, region after) — so this only yields
+  // streams on a Kenya/residential IP host (Termux/VPS), Vercel falls
+  // through to h5/HLS. x-tr-signature: ts|2|base64(HMAC-MD5(canonical)),
+  // canonical METHOD\naccept\ncontent-type\ncontent-length\nts\nbodyMD5\n
+  // path?sorted_query. X-Client-Token: ts,md5(reversed ts).
+  const MB_VER='4.0.05.1217.03',MB_CODE=50020142,MB_SECRET='76iRl07s0xSN9jqmEWAt79EBJZulIQIsV64FZr2O';
+  function mbMobileHeaders(url,method='GET',body=''){
+   const ts=Date.now(),u=new URL(url);
+   const q=[...u.searchParams.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
+   const resource=u.pathname+(q.length?'?'+q.map(([k,v])=>k+'='+v).join('&'):'');
+   const canon=[method,'application/json','application/json;charset=UTF-8',body?String(Buffer.byteLength(body)):'',String(ts),body?bcrypto.createHash('md5').update(body).digest('hex'):'',resource].join('\n');
+   const sign=bcrypto.createHmac('md5',Buffer.from(MB_SECRET,'base64')).update(canon).digest('base64');
+   const info={package_name:'com.community.oneroom',version_name:MB_VER,version_code:MB_CODE,os:'android',os_version:'14',install_ch:'ps',device_id:bcrypto.randomBytes(16).toString('hex'),install_store:'ps',gaid:bcrypto.randomUUID(),brand:'Redmi',model:'23078RKD5C',system_language:'en',net:'NETWORK_WIFI',region:'KE',timezone:'Africa/Nairobi',sp_code:'63902','X-Play-Mode':'2'};
+   return{'user-agent':`com.community.oneroom/${MB_CODE} (Linux; U; Android 14; en_US; 23078RKD5C; Build/UQ1A.240105.004; Cronet/135.0.7012.3)`,accept:'application/json','content-type':'application/json;charset=UTF-8','x-m-version':MB_VER,referer:u.origin+'/','x-sign-version':'2.0','x-client-token':`${ts},${bcrypto.createHash('md5').update(String(ts).split('').reverse().join('')).digest('hex')}`,'x-client-info':JSON.stringify(info),'x-client-status':'0','x-play-mode':'2',appid:'4U01pxRu278GqCZKY9',region:'KE',lang:'en',os:'android','x-timestamp':String(ts),'x-tr-signature':`${ts}|2|${sign}`};
+  }
+  async function mbMobilePlay(subject,se,ep){
+   const host='https://api6.aoneroom.com';
+   const q=new URLSearchParams({subjectId:subject.subjectId,host:'api6.aoneroom.com'});
+   if(se)q.set('se',se);if(ep)q.set('ep',ep);
+   const url=`${host}/wefeed-mobile-bff/subject-api/play-info/v2?${q}`;
+   const r=await fetch(url,{headers:mbMobileHeaders(url),signal:AbortSignal.timeout(10000)});
+   const j=await r.json().catch(()=>({}));
+   if(!r.ok||(j.code!==undefined&&j.code!==0))throw new Error('mobile play-info HTTP '+r.status+' '+(j.message||''));
+   const d=j.data||{};
+   const raw=[...(d.streams||[]),...(d.streamList||[]),...(d.resources||[]),...(d.downloads||[])];
+   const streams=[];
+   for(const x of raw){
+    let url2=x.url||x.resourceLink||x.downloadUrl||'';
+    // signCookie may hide real DASH/HLS base (base64 after last |)
+    const sc=String(x.signCookie||d.signCookie||'');
+    if((!url2||isPlaceholderStream({...x,url:url2}))&&sc.includes('|')){
+     try{const dec=Buffer.from(sc.split('|').pop(),'base64').toString();if(/^https?:\/\//.test(dec))url2=dec.replace(/\/?$/,'/')+'index.m3u8'}catch(e){}
+    }
+    if(!url2||x.vipLocked||isPlaceholderStream({...x,url:url2}))continue;
+    const quality=String(x.resolutions||x.resolution||x.quality||'').match(/\d{3,4}/)?.[0]||'';
+    streams.push({quality,format:/\.m3u8/.test(url2)?'HLS':(x.format||'MP4'),url:url2,size:x.size?+x.size:null,duration:x.duration||null,codec:x.codecName||x.codec||null,signCookie:sc||null});
+   }
+   streams.sort((a,b)=>+a.quality-+b.quality);
+   if(!streams.length)throw new Error('mobile play-info: no real streams');
+   return{streams,referer:host+'/',hasResource:true,source:'moviebox-mobile'};
+  }
   const mbPlay=(subject,se,ep)=>cached(`mbplay:${subject.subjectId}:${se}:${ep}`,60000,()=>mbPlayRaw(subject,se,ep));
   async function mbPlayRaw(subject,se,ep){
    // Fresh mint, same method proven on Cinemax 2026-12-22: subject/play only
@@ -3454,6 +3498,7 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
    // title. h5-api.aoneroom.com + host=moviebox.ph + Bearer returns
    // hasResource:false / 0 streams, and the netfilm.world referer mints URLs
    // the CDN rejects. No token/cookie needed on the mint hosts.
+   try{return await mbMobilePlay(subject,se,ep)}catch(e){/* region/signature: fall through to h5 */}
    const attempts=[[se,ep]];if(se||ep)attempts.push([0,0]);let sawPlaceholder=false;
    for(const [aSe,aEp] of attempts){
     for(const host of ['https://moviebox.ph','https://movie-box.co']){
