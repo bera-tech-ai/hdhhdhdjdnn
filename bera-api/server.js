@@ -87,7 +87,7 @@ const bcrypto=require('crypto');
 // sessions live in Postgres KV), e.g. https://seg-origin.beratech.loc.cc.
 const SEG_BASE=(process.env.SEG_BASE||'').replace(/\/+$/,'');
 const NO_MEDIA_PROXY=process.env.BERA_NO_MEDIA_PROXY==='1'||!!SEG_BASE;
-function segUrl(token,idx,contentId){return SEG_BASE?`${SEG_BASE}/seg/${contentId}/${token}/${idx}.ts`:`/api/movies/hls-seg/${token}/${idx}.ts`}
+function segUrl(token,idx,contentId){return SEG_BASE?`https://api.beratech.loc.cc/api/movies/hls-seg/${token}/${idx}.ts`:`/api/movies/hls-seg/${token}/${idx}.ts`} // seg Worker same-zone fetch 522 (2026-12-27); direct API segment 200 CORS*
 // Self-contained segment token (18 bytes = 36 hex, same shape as before):
 // playlist minted on Vercel, segments served by seg-origin (Termux) whose
 // DATABASE_URL may differ, so DB session lookup can miss. Token encodes
