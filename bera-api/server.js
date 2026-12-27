@@ -224,8 +224,8 @@ function peekUsage(id){return usage.get(id+':'+today())||0}
 function countUsage(id,quota){
  const k=id+':'+today(),n=(usage.get(k)||0)+1;usage.set(k,n);
  return{used:n,quota:quota||null,remaining:quota?Math.max(0,quota-n):null,ok:!quota||n<=quota}}
-function payheroConfigured(){return !!(process.env.PAYHERO_USERNAME&&process.env.PAYHERO_PASSWORD&&process.env.PAYHERO_CHANNEL_ID)}
-function payheroAuth(){return 'Basic '+Buffer.from(process.env.PAYHERO_USERNAME+':'+process.env.PAYHERO_PASSWORD).toString('base64')}
+function payheroConfigured(){return !!(cred('payheroUsername')&&cred('payheroPassword')&&cred('payheroChannelId'))}
+function payheroAuth(){return 'Basic '+Buffer.from(cred('payheroUsername')+':'+cred('payheroPassword')).toString('base64')}
 // ---- Safaricom Daraja direct (primary when configured; PayHero fallback) ----
 // Secrets come only from Vercel env, filled by Bera himself. Shortcode/till are
 // public payment identifiers with safe defaults; env can override them.
@@ -272,6 +272,41 @@ function maskSecret(v){return v?'••••'+String(v).slice(-4):''}
 function darajaPublic(d){return{configured:!!(d.consumerKey&&d.consumerSecret&&d.passkey),
  source:d.source,shortcode:d.shortcode,till:d.till,updatedAt:d.updatedAt,
  consumerKey:maskSecret(d.consumerKey),consumerSecret:maskSecret(d.consumerSecret),passkey:maskSecret(d.passkey)}}
+
+// DB-stored credentials (Google/GitHub/Gmail/Brevo/Resend/TMDB/PayHero).
+// KV admin/credentials.json, AES-256-GCM via encField/decField, env fallback.
+const CRED_FIELDS={googleClientId:'GOOGLE_CLIENT_ID',googleClientSecret:'GOOGLE_CLIENT_SECRET',
+ githubClientId:'GITHUB_CLIENT_ID',githubClientSecret:'GITHUB_CLIENT_SECRET',
+ gmailUser:'GMAIL_USER',gmailAppPassword:'GMAIL_APP_PASSWORD',brevoApiKey:'BREVO_API_KEY',
+ resendApiKey:'RESEND_API_KEY',emailFrom:'EMAIL_FROM',emailFromName:'EMAIL_FROM_NAME',
+ tmdbApiKey:'TMDB_API_KEY',payheroUsername:'PAYHERO_USERNAME',payheroPassword:'PAYHERO_PASSWORD',
+ payheroChannelId:'PAYHERO_CHANNEL_ID'};
+let credCache=null,credCacheAt=0;
+async function loadCredSettings(force){
+ if(!force&&credCache&&Date.now()-credCacheAt<15000)return credCache;
+ const saved=storageReady()?await blobGetJson('admin/credentials.json').catch(()=>null):null;
+ const d=saved&&typeof saved==='object'?saved:{};
+ credCache={updatedAt:d.updatedAt||null};
+ for(const[k,env]of Object.entries(CRED_FIELDS))credCache[k]=decField(d[k]||'')||process.env[env]||'';
+ credCacheAt=Date.now();return credCache}
+function cred(k){return(credCache&&credCache[k])||process.env[CRED_FIELDS[k]]||''}
+async function saveCredSettings(b){
+ if(!storageReady())throw new Error('storage not connected');
+ const cur=await blobGetJson('admin/credentials.json')||{};
+ const next={...cur};
+ for(const k of Object.keys(CRED_FIELDS)){const v=b&&b[k]!=null?String(b[k]).trim():'';
+  if(v)next[k]=encField(v)}
+ next.updatedAt=new Date().toISOString();
+ await blobPutJson('admin/credentials.json',next);
+ credCache=null;credCacheAt=0;statusCacheAt=0;
+ return loadCredSettings(true)}
+function credPublic(c){const o={updatedAt:c.updatedAt||null,fields:{}};
+ for(const k of Object.keys(CRED_FIELDS))o.fields[k]={configured:!!c[k],masked:maskSecret(c[k])};
+ o.googleConfigured=!!(c.googleClientId&&c.googleClientSecret);
+ o.githubConfigured=!!(c.githubClientId&&c.githubClientSecret);
+ o.gmailConfigured=!!(c.gmailUser&&c.gmailAppPassword);
+ o.payheroConfigured=!!(c.payheroUsername&&c.payheroPassword&&c.payheroChannelId);
+ return o}
 let darajaTokenCache=null;
 async function darajaToken(){await loadDarajaSettings();
  if(darajaTokenCache&&Date.now()<darajaTokenCache.exp)return darajaTokenCache.token;
@@ -509,7 +544,7 @@ async function keysRoute(req,res,u,p){
     pendRec.checkoutRequestId=d.CheckoutRequestID;pendRec.merchantRequestId=d.MerchantRequestID||null;
     stkDetail={checkoutRequestId:d.CheckoutRequestID};
    }else{
-    const r=await fetch('https://backend.payhero.co.ke/api/v2/payments',{method:'POST',headers:{'content-type':'application/json',authorization:payheroAuth()},body:JSON.stringify({amount,phone_number:phone,channel_id:+process.env.PAYHERO_CHANNEL_ID,provider:'m-pesa',external_reference:ref,callback_url:'https://bera-api.vercel.app/api/keys/callback'}),signal:AbortSignal.timeout(30000)});
+    const r=await fetch('https://backend.payhero.co.ke/api/v2/payments',{method:'POST',headers:{'content-type':'application/json',authorization:payheroAuth()},body:JSON.stringify({amount,phone_number:phone,channel_id:+cred('payheroChannelId'),provider:'m-pesa',external_reference:ref,callback_url:'https://bera-api.vercel.app/api/keys/callback'}),signal:AbortSignal.timeout(30000)});
     const d=await r.json().catch(()=>({}));
     if(!r.ok){pendRec.status='failed';pendRec.failedAt=new Date().toISOString();
      if(storageReady())try{await blobPutJson('pending/'+ref+'.json',pendRec)}catch(e){}
@@ -684,7 +719,7 @@ function maskEmailFull(e){const m=String(e||'').match(/^([^@]{1,2})[^@]*(@.+)$/)
 function adminEmail(auth){return (auth&&auth.email)||process.env.ADMIN_EMAIL||process.env.BERA_ADMIN_EMAIL||''}
 // ---- Email via Gmail SMTP (free; app password, 2FA required; ~500/day) ----
 function cleanEnv(v){let x=String(v||'').trim();if(x.length>1&&((x[0]==='"'&&x.endsWith('"'))||(x[0]==="'"&&x.endsWith("'"))))x=x.slice(1,-1).trim();return x}
-function gmailCreds(){const rawUser=String(process.env.GMAIL_USER||''),rawPass=String(process.env.GMAIL_APP_PASSWORD||'');
+function gmailCreds(){const rawUser=String(cred('gmailUser')||''),rawPass=String(cred('gmailAppPassword')||'');
  const user=cleanEnv(rawUser).toLowerCase(),pass=cleanEnv(rawPass).replace(/\s+/g,'');
  return{user,pass,userQuoted:cleanEnv(rawUser)!==rawUser.trim(),passQuoted:cleanEnv(rawPass)!==rawPass.trim(),passHadSpaces:/\s/.test(cleanEnv(rawPass))}}
 function gmailDiag(){const c=gmailCreds();return{configured:!!(c.user&&c.pass),userMasked:c.user?maskEmailFull(c.user):null,
@@ -692,7 +727,7 @@ function gmailDiag(){const c=gmailCreds();return{configured:!!(c.user&&c.pass),u
  appPasswordLength:c.pass.length,appPasswordLengthOk:c.pass.length===16,passHadSpaces:c.passHadSpaces,
  quotedValuesRemoved:c.userQuoted||c.passQuoted}}
 function gmailConfigured(){const c=gmailCreds();return !!(c.user&&c.pass)}
-function emailProvider(){if(cleanEnv(process.env.BREVO_API_KEY))return 'brevo-https';if(cleanEnv(process.env.RESEND_API_KEY))return 'resend-https';if(gmailConfigured())return 'gmail-smtp';return null}
+function emailProvider(){if(cleanEnv(cred('brevoApiKey')))return 'brevo-https';if(cleanEnv(cred('resendApiKey')))return 'resend-https';if(gmailConfigured())return 'gmail-smtp';return null}
 function emailConfigured(){return !!emailProvider()}
 let lastEmail={ok:null,at:null,provider:null,error:null};
 // Node dual-stack connect failures arrive as AggregateError with EMPTY message
@@ -704,16 +739,16 @@ function errText(e){if(!e)return 'unknown error';
  if(Array.isArray(e.errors))for(const x of e.errors){const t=[x&&x.code,x&&x.message,x&&x.address?x.address+(x.port?':'+x.port:''):''].filter(Boolean).join(' ');if(t&&!parts.includes(t))parts.push(t)}
  if(!parts.length&&e.code)parts.push(e.code);
  return parts.join(' | ')||String(e)}
-function emailFrom(){const c=gmailCreds();const addr=cleanEnv(process.env.EMAIL_FROM)||c.user;const name=(cleanEnv(process.env.EMAIL_FROM_NAME)||'Bera API').replace(/[<>"\r\n]/g,'');return{addr,name}}
+function emailFrom(){const c=gmailCreds();const addr=cleanEnv(cred('emailFrom'))||c.user;const name=(cleanEnv(cred('emailFromName'))||'Bera API').replace(/[<>"\r\n]/g,'');return{addr,name}}
 async function sendEmailHttps(to,subject,text){
  const {addr,name}=emailFrom();
- if(cleanEnv(process.env.BREVO_API_KEY)){
-  const r=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':cleanEnv(process.env.BREVO_API_KEY),'content-type':'application/json',accept:'application/json'},
+ if(cleanEnv(cred('brevoApiKey'))){
+  const r=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':cleanEnv(cred('brevoApiKey')),'content-type':'application/json',accept:'application/json'},
    body:JSON.stringify({sender:{name,email:addr},to:[{email:to}],subject,textContent:text}),signal:AbortSignal.timeout(15000)});
   if(!r.ok)throw new Error('Brevo email failed '+r.status+': '+(await r.text()).slice(0,160));return 'brevo-https'}
- if(cleanEnv(process.env.RESEND_API_KEY)){
-  if(!cleanEnv(process.env.EMAIL_FROM))throw new Error('EMAIL_FROM not set for Resend (verified sender required)');
-  const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:'Bearer '+cleanEnv(process.env.RESEND_API_KEY),'content-type':'application/json'},
+ if(cleanEnv(cred('resendApiKey'))){
+  if(!cleanEnv(cred('emailFrom')))throw new Error('EMAIL_FROM not set for Resend (verified sender required)');
+  const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:'Bearer '+cleanEnv(cred('resendApiKey')),'content-type':'application/json'},
    body:JSON.stringify({from:name+' <'+addr+'>',to:[to],subject,text}),signal:AbortSignal.timeout(15000)});
   if(!r.ok)throw new Error('Resend email failed '+r.status+': '+(await r.text()).slice(0,160));return 'resend-https'}
  return null}
@@ -756,7 +791,7 @@ function sendGmailSmtp(to,subject,text,port){
     }catch(e){finish(e)}}}
   sock.on('data',onData);sock.on('error',finish);
  })}
-async function sendEmail(to,subject,text){
+async function sendEmail(to,subject,text){await loadCredSettings();
  // Record the attempt immediately so /api/status shows it even while SMTP hangs.
  lastEmail={ok:null,at:new Date().toISOString(),provider:emailProvider(),error:'sending…'};
  if(!emailConfigured()){lastEmail={ok:false,at:new Date().toISOString(),provider:null,error:'email not configured'};throw new Error('email not configured')}
@@ -1221,8 +1256,8 @@ async function saveOAuthSettings(v){oauthSettingsCache=v;oauthSettingsAt=Date.no
  if(storageReady())await blobPutJson('admin/oauth-settings.json',v)}
 async function oauthEnabled(provider){return oauthConfigured(provider)&&(await loadOAuthSettings())[provider].enabled}
 function oauthConfigured(provider){
- if(provider==='google')return !!(process.env.GOOGLE_CLIENT_ID&&process.env.GOOGLE_CLIENT_SECRET);
- if(provider==='github')return !!(process.env.GITHUB_CLIENT_ID&&process.env.GITHUB_CLIENT_SECRET);
+ if(provider==='google')return !!(cred('googleClientId')&&cred('googleClientSecret'));
+ if(provider==='github')return !!(cred('githubClientId')&&cred('githubClientSecret'));
  return false}
 function oauthOrigin(req){
  const host=String(req.headers['x-forwarded-host']||req.headers.host||'').split(',')[0].trim().toLowerCase();
@@ -1262,12 +1297,12 @@ async function oauthProfile(provider,code,verifier,redirectUri,nonce){
  if(provider==='google'){
   const tok=await oauthFetchJson('https://oauth2.googleapis.com/token',{method:'POST',
    headers:{'content-type':'application/x-www-form-urlencoded'},
-   body:new URLSearchParams({code,client_id:process.env.GOOGLE_CLIENT_ID,client_secret:process.env.GOOGLE_CLIENT_SECRET,
+   body:new URLSearchParams({code,client_id:cred('googleClientId'),client_secret:cred('googleClientSecret'),
     redirect_uri:redirectUri,grant_type:'authorization_code',code_verifier:verifier})});
   if(!tok.id_token)throw new Error('google returned no id_token');
   // Google's tokeninfo endpoint verifies the id_token signature + expiry.
   const info=await oauthFetchJson('https://oauth2.googleapis.com/tokeninfo?id_token='+enc(tok.id_token));
-  if(info.aud!==process.env.GOOGLE_CLIENT_ID)throw new Error('google id_token audience mismatch');
+  if(info.aud!==cred('googleClientId'))throw new Error('google id_token audience mismatch');
   if(!['accounts.google.com','https://accounts.google.com'].includes(info.iss))throw new Error('google id_token issuer mismatch');
   if(+info.exp*1000<Date.now())throw new Error('google id_token expired');
   if(nonce&&info.nonce!==nonce)throw new Error('google nonce mismatch');
@@ -1276,7 +1311,7 @@ async function oauthProfile(provider,code,verifier,redirectUri,nonce){
  if(provider==='github'){
   const tok=await oauthFetchJson('https://github.com/login/oauth/access_token',{method:'POST',
    headers:{'content-type':'application/x-www-form-urlencoded'},
-   body:new URLSearchParams({code,client_id:process.env.GITHUB_CLIENT_ID,client_secret:process.env.GITHUB_CLIENT_SECRET,
+   body:new URLSearchParams({code,client_id:cred('githubClientId'),client_secret:cred('githubClientSecret'),
     redirect_uri:redirectUri,code_verifier:verifier})});
   if(!tok.access_token)throw new Error('github returned no access token');
   const auth={authorization:'Bearer '+tok.access_token,'x-github-api-version':'2022-11-28'};
@@ -1310,7 +1345,7 @@ async function oauthLoginUser(req,provider,profile,refCode){
  audit(email,isNew?'register-'+provider:'login-'+provider,(isNew?'new buyer account via ':'buyer login via ')+provider);
  if(isNew)addAlert('new-buyer','New buyer registered via '+provider+': '+email);
  return user}
-async function oauthRoute(req,res,u,p){
+async function oauthRoute(req,res,u,p){await loadCredSettings();
  const m=p.match(/^\/auth\/(google|github)(\/callback)?$/);
  if(p==='/api/account/oauth/status'){const st=await loadOAuthSettings();
   return json(res,200,{google:{configured:oauthConfigured('google'),enabled:oauthConfigured('google')&&st.google.enabled,loginUrl:'/auth/google'},
@@ -1334,12 +1369,12 @@ async function oauthRoute(req,res,u,p){
   let url;
   if(provider==='google'){
    url='https://accounts.google.com/o/oauth2/v2/auth?'+new URLSearchParams({
-    client_id:process.env.GOOGLE_CLIENT_ID,redirect_uri:redirectUri,response_type:'code',
+    client_id:cred('googleClientId'),redirect_uri:redirectUri,response_type:'code',
     scope:'openid email profile',state,nonce,code_challenge:challenge,code_challenge_method:'S256',
     access_type:'online',prompt:'select_account'})}
   else{
    url='https://github.com/login/oauth/authorize?'+new URLSearchParams({
-    client_id:process.env.GITHUB_CLIENT_ID,redirect_uri:redirectUri,scope:'read:user user:email',
+    client_id:cred('githubClientId'),redirect_uri:redirectUri,scope:'read:user user:email',
     state,code_challenge:challenge,code_challenge_method:'S256',allow_signup:'true'})}
   return redirectTo(res,url,[cookie])}
  // callback
@@ -1566,7 +1601,7 @@ async function statusRoute(req,res){
  checks.api={ok:true};
  const storage=await storageStatus();const blobOk=storage.ok;
  checks.storage=storage;checks.blob={ok:blobOk,provider:storage.provider};
- await loadDarajaSettings();checks.payments={provider:paymentProvider(),configured:paymentsConfigured(),daraja:{configured:darajaConfigured()},payhero:{configured:payheroConfigured()},note:darajaConfigured()?('Daraja direct configured ('+(darajaCache?.source||'env')+')'):(payheroConfigured()?'PayHero fallback configured; Daraja env not filled yet':'not configured — buy returns 503, no fake success')};
+ await loadDarajaSettings();await loadCredSettings();checks.payments={provider:paymentProvider(),configured:paymentsConfigured(),daraja:{configured:darajaConfigured()},payhero:{configured:payheroConfigured()},note:darajaConfigured()?('Daraja direct configured ('+(darajaCache?.source||'env')+')'):(payheroConfigured()?'PayHero fallback configured; Daraja env not filled yet':'not configured — buy returns 503, no fake success')};
  checks.daraja={configured:darajaConfigured()};checks.payhero={configured:payheroConfigured()};
  checks.email={configured:emailConfigured(),provider:emailProvider(),lastSend:lastEmail};
  let upstreamOk=false,upstreamMs=null,upstreamError=null;
@@ -1673,6 +1708,11 @@ async function adminRoute(req,res,u,p){
  if(p==='/api/admin/daraja-settings'&&req.method==='POST'){const b=await readBody(req);
   try{const d=await saveDarajaSettings(b);audit('admin','daraja-settings','Daraja credentials saved in database (source '+d.source+')');
   return ajson(res,200,{...darajaPublic(d),message:'Daraja credentials saved in database. Env is fallback only.'})}
+  catch(e){return ajson(res,503,{error:e.message})}}
+ if(p==='/api/admin/credentials'&&req.method==='GET')return ajson(res,200,credPublic(await loadCredSettings(true)));
+ if(p==='/api/admin/credentials'&&req.method==='POST'){const b=await readBody(req);
+  try{const c=await saveCredSettings(b);audit('admin','credentials','Credentials saved in database: '+Object.keys(CRED_FIELDS).filter(k=>b[k]).join(', '));
+  return ajson(res,200,{...credPublic(c),message:'Credentials saved encrypted in database. Blank fields kept existing values. Env is fallback only.'})}
   catch(e){return ajson(res,503,{error:e.message})}}
  if(p==='/api/admin/test-key-settings'&&req.method==='GET'){
   return ajson(res,200,{dailyLimit:await loadTestLimit(true),defaultDailyLimit:TEST_PLAN.quotaPerDay,
@@ -2141,7 +2181,7 @@ async function servePublic(req,res,file){
  }
  throw new Error('public file not found: '+file);
 }
-async function handler(req,res){
+async function handler(req,res){try{await loadCredSettings()}catch(e){}
  const u=new URL(req.url,'http://x');let p=u.pathname;if(u.searchParams.get('__path')){const pp=u.searchParams.get('__path');p=pp==='playground'?'/playground':'/api/'+pp;u.searchParams.delete('__path')}
  secHeaders(res);
  const sensitive=p.startsWith('/api/admin/')||p.startsWith('/api/account/')||p.startsWith('/auth/')||p.startsWith('/api/keys/')||p.startsWith('/api/payments/');
@@ -3669,8 +3709,9 @@ async function handler(req,res){
     const PROVIDERS={'8':'Netflix','9':'Amazon Prime Video','337':'Disney Plus','350':'Apple TV+','15':'Hulu','1899':'HBO Max','2303':'Paramount Plus','2616':'Paramount Plus','386':'Peacock Premium','283':'Crunchyroll','43':'Starz','526':'AMC+','34':'MGM Plus','520':'Discovery+','99':'Shudder','151':'BritBox','258':'Criterion Channel','11':'MUBI','188':'YouTube Premium','207':'The Roku Channel','73':'Tubi TV','300':'Pluto TV'};
     const provName=PROVIDERS[String(prov).split('|')[0]]||'';
     // Real TMDB discover when a key is configured
-    if(process.env.TMDB_API_KEY&&prov){
-     const d=await getJson(`https://api.themoviedb.org/3/discover/${type}?api_key=${enc(process.env.TMDB_API_KEY)}&with_watch_providers=${enc(prov)}&watch_region=${enc(u.searchParams.get('region')||'KE')}&page=${enc(page)}&sort_by=popularity.desc`);
+    await loadCredSettings();
+    if(cred('tmdbApiKey')&&prov){
+     const d=await getJson(`https://api.themoviedb.org/3/discover/${type}?api_key=${enc(cred('tmdbApiKey'))}&with_watch_providers=${enc(prov)}&watch_region=${enc(u.searchParams.get('region')||'KE')}&page=${enc(page)}&sort_by=popularity.desc`);
      return json(res,200,{source:'tmdb-discover',type,provider:provName||prov,providerId:prov,page:+page,totalPages:d.total_pages,totalResults:d.total_results,results:(d.results||[]).map(x=>({id:x.id,tmdbId:x.id,title:x.title||x.name,type,year:(x.release_date||x.first_air_date||'').slice(0,4)||null,rating:x.vote_average,cover:x.poster_path?'https://image.tmdb.org/t/p/w500'+x.poster_path:null,description:x.overview||''}))});
     }
     if(provName){

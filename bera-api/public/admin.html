@@ -421,6 +421,17 @@ th{white-space:nowrap}
 <p class="muted">Sends a test email to the admin email above and shows the exact Gmail error if login fails.</p>
 <div class="row"><button id="secTestBtn" class="ghost">Send test email</button></div>
 <p class="muted" id="secMsg"></p></section>
+<section class="card" data-view="settings"><h2>Credentials (database)</h2>
+<p class="muted" id="credNote">Loading… All credentials encrypted in the database; leave blank to keep saved value. No Vercel env needed (env is fallback only).</p>
+<h3 style="margin:14px 0 6px">Google login</h3><div class="row"><input id="crGoogleId" type="password" placeholder="Google client ID" style="flex:1"><input id="crGoogleSecret" type="password" placeholder="Google client secret" style="flex:1"></div>
+<h3 style="margin:14px 0 6px">GitHub login</h3><div class="row"><input id="crGithubId" type="password" placeholder="GitHub client ID" style="flex:1"><input id="crGithubSecret" type="password" placeholder="GitHub client secret" style="flex:1"></div>
+<h3 style="margin:14px 0 6px">Email</h3><div class="row"><input id="crGmailUser" placeholder="Gmail user" style="flex:1"><input id="crGmailPass" type="password" placeholder="Gmail app password" style="flex:1"></div>
+<div class="row" style="margin-top:10px"><input id="crBrevo" type="password" placeholder="Brevo API key" style="flex:1"><input id="crResend" type="password" placeholder="Resend API key" style="flex:1"></div>
+<div class="row" style="margin-top:10px"><input id="crEmailFrom" placeholder="Email from address" style="flex:1"><input id="crEmailFromName" placeholder="Email from name" style="flex:1"></div>
+<h3 style="margin:14px 0 6px">TMDB + PayHero</h3><div class="row"><input id="crTmdb" type="password" placeholder="TMDB API key" style="flex:1"><input id="crPayUser" placeholder="PayHero username" style="flex:1"></div>
+<div class="row" style="margin-top:10px"><input id="crPayPass" type="password" placeholder="PayHero password" style="flex:1"><input id="crPayChannel" placeholder="PayHero channel ID" style="flex:1"></div>
+<div class="row" style="margin-top:12px"><button id="credBtn">Save credentials</button></div>
+<p class="muted" id="credMsg"></p></section>
 <section class="card" data-view="settings"><h2>Test key limit</h2>
 <p class="muted">Daily requests allowed on test keys — the site test key (per IP) and any test key you issue/claim for a user. Default 100/day. Paid Starter/Yearly keys stay unlimited.</p>
 <div class="row"><label class="muted">Requests/day <input id="testLimit" type="number" min="1" max="1000000" step="1" style="width:130px"></label>
@@ -903,7 +914,7 @@ $('keySearch').oninput=renderKeys;if($('keySort'))$('keySort').onchange=renderKe
 async function loadSecurity(){try{const d=await api('/api/admin/security');
  const g=d.gmail||{};$('secInfo').innerHTML='Reset email: <b>'+esc(d.email||'not set')+'</b> · Email sending: <b>'+(d.emailConfigured?'Gmail configured':'NOT configured — add GMAIL_USER + GMAIL_APP_PASSWORD in Vercel env')+'</b>'+(g.configured?' · Sender: <b>'+esc(g.userMasked||'')+'</b> · App password: <b>'+g.appPasswordLength+' chars'+(g.appPasswordLengthOk?' ✓':' — must be 16 ✗')+'</b>':'')+' · Password source: '+esc(d.passwordSource)+(d.updatedAt?' · updated '+esc(String(d.updatedAt).slice(0,10)):'');
  }catch(e){}}
-const _showDash=showDash;showDash=async()=>{await _showDash();loadSecurity();loadTestLimit();loadDaraja()};
+const _showDash=showDash;showDash=async()=>{await _showDash();loadSecurity();loadTestLimit();loadDaraja();loadCreds()};
 async function copyKey(key,btn){try{await navigator.clipboard.writeText(key)}
  catch(e){const t=document.createElement('textarea');t.value=key;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove()}
  if(btn){const o=btn.textContent;btn.textContent='Copied ✓';setTimeout(()=>btn.textContent=o,1600)}}
@@ -912,6 +923,15 @@ async function loadDaraja(){try{const d=await api('/api/admin/daraja-settings');
  $('djShort').value=d.shortcode||'';$('djTill').value=d.till||''}catch(e){$('darajaNote').textContent='Daraja settings unavailable: '+e.message}}
 $('djBtn').onclick=async()=>{try{const d=await api('/api/admin/daraja-settings',{method:'POST',body:JSON.stringify({consumerKey:$('djKey').value,consumerSecret:$('djSecret').value,passkey:$('djPass').value,shortcode:$('djShort').value,till:$('djTill').value})});
  $('djKey').value='';$('djSecret').value='';$('djPass').value='';$('darajaMsg').textContent=d.message;loadDaraja()}catch(e){$('darajaMsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}};
+
+const CRED_INPUTS={googleClientId:'crGoogleId',googleClientSecret:'crGoogleSecret',githubClientId:'crGithubId',githubClientSecret:'crGithubSecret',gmailUser:'crGmailUser',gmailAppPassword:'crGmailPass',brevoApiKey:'crBrevo',resendApiKey:'crResend',emailFrom:'crEmailFrom',emailFromName:'crEmailFromName',tmdbApiKey:'crTmdb',payheroUsername:'crPayUser',payheroPassword:'crPayPass',payheroChannelId:'crPayChannel'};
+async function loadCreds(){try{const d=await api('/api/admin/credentials');
+ $('credNote').textContent='Google '+(d.googleConfigured?'configured':'not set')+' · GitHub '+(d.githubConfigured?'configured':'not set')+' · Gmail '+(d.gmailConfigured?'configured':'not set')+' · PayHero '+(d.payheroConfigured?'configured':'not set')+' · '+Object.entries(d.fields).map(([k,v])=>k+' '+(v.masked||'—')).join(' · ')+(d.updatedAt?' · updated '+d.updatedAt.slice(0,16).replace('T',' '):'');
+}catch(e){$('credNote').textContent='Credentials unavailable: '+e.message}}
+$('credBtn').onclick=async()=>{const body={};for(const[k,id]of Object.entries(CRED_INPUTS))body[k]=$(id).value;
+ try{const d=await api('/api/admin/credentials',{method:'POST',body:JSON.stringify(body)});
+ for(const id of Object.values(CRED_INPUTS))$(id).value='';
+ $('credMsg').textContent=d.message;loadCreds();loadSecurity()}catch(e){$('credMsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}};
 async function loadTestLimit(){try{const d=await api('/api/admin/test-key-settings');
  $('testLimit').value=d.dailyLimit;$('testLimitMsg').textContent='Current limit: '+d.dailyLimit+' requests/day (default '+d.defaultDailyLimit+'). '+d.note}catch(e){}}
 $('testLimitBtn').onclick=async()=>{try{const d=await api('/api/admin/test-key-settings',{method:'POST',body:JSON.stringify({dailyLimit:+$('testLimit').value})});
