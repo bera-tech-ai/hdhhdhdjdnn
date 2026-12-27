@@ -88,6 +88,26 @@ const bcrypto=require('crypto');
 const SEG_BASE=(process.env.SEG_BASE||'').replace(/\/+$/,'');
 const NO_MEDIA_PROXY=process.env.BERA_NO_MEDIA_PROXY==='1'||!!SEG_BASE;
 function segUrl(token,idx,contentId){return SEG_BASE?`${SEG_BASE}/seg/${contentId}/${token}/${idx}.ts`:`/api/movies/hls-seg/${token}/${idx}.ts`}
+// Self-contained segment token (18 bytes = 36 hex, same shape as before):
+// playlist minted on Vercel, segments served by seg-origin (Termux) whose
+// DATABASE_URL may differ, so DB session lookup can miss. Token encodes
+// tmdbId/season/episode/quality/type/expiry; seg-origin re-resolves upstream
+// and caches in memory. HMAC secret must match on both hosts if set.
+function segTokenSecret(){return process.env.SEG_TOKEN_SECRET||'bera-seg-v2'}
+function makeSegToken(r,quality,cid){
+ const b=Buffer.alloc(18);b[0]=0xb2;b[1]=r.type==='tv'?1:0;
+ b.writeUInt32BE((+cid||+r.tmdbId||0)>>>0,2);b[6]=Math.min(255,r.se||0);
+ b.writeUInt16BE(Math.min(65535,r.ep||0),7);b.writeUInt16BE(Math.min(65535,parseInt(quality)||360),9);
+ b.writeUInt32BE(Math.floor((Date.now()+1800000)/1000),11);
+ const sig=bcrypto.createHmac('sha256',segTokenSecret()).update(b.subarray(0,15)).digest();
+ sig.copy(b,15,0,3);return b.toString('hex')}
+function parseSegToken(token){
+ try{const b=Buffer.from(token,'hex');if(b.length!==18||b[0]!==0xb2)return null;
+ const sig=bcrypto.createHmac('sha256',segTokenSecret()).update(b.subarray(0,15)).digest();
+ if(!bcrypto.timingSafeEqual(sig.subarray(0,3),b.subarray(15,18)))return null;
+ const exp=b.readUInt32BE(11)*1000;if(Date.now()>exp)return null;
+ return{type:b[1]?'tv':'movie',tmdbId:b.readUInt32BE(2),se:b[6],ep:b.readUInt16BE(7),quality:b.readUInt16BE(9),exp}}catch(e){return null}}
+const segSessCache=new Map();
 async function getJson(url,opts={}){const r=await fetch(url,{headers:{'user-agent':UA,accept:'application/json',...(opts.headers||{})},signal:AbortSignal.timeout(opts.timeout||20000),method:opts.method||'GET',body:opts.body});const t=await r.text();let d;try{d=JSON.parse(t)}catch(e){d={raw:t.slice(0,500)}}if(!r.ok)throw new Error('upstream HTTP '+r.status+' '+String(d.error||d.message||'').slice(0,120));return d}
 function assertPublicUrl(url){let u;try{u=new URL(url)}catch(e){throw new Error('bad upstream url')}
  if(u.protocol!=='https:'&&u.protocol!=='http:')throw new Error('bad upstream url');
@@ -3667,15 +3687,15 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
   // so playlist and segment requests can land on different instances.
   async function serveHlsPlaylist(res,r,quality){
    const resolved=await (async()=>{
-     if(r.tmdbId)return hlsSegments(r,quality);
+     if(r.tmdbId)return{...(await hlsSegments(r,quality)),cid:r.tmdbId};
      if(!r.title)throw new Error('no title for HLS lookup');
      const winKey=r.title+'|'+r.type+'|'+(r.se||0)+'|'+(r.ep||0);global.__hlsWin=global.__hlsWin||{};
      let cands=await tmdbCandidates(r.title,r.type);
      if(global.__hlsWin[winKey])cands=[global.__hlsWin[winKey],...cands.filter(x=>x!==global.__hlsWin[winKey])];
      let winner;try{winner=await Promise.any(cands.slice(0,4).map(cid=>hlsSegments({...r,tmdbId:cid},quality).then(x=>({cid,x}))))}catch(e){throw new Error('HLS providers unavailable for '+r.title+': '+((e.errors||[e]).map(x=>x&&x.message||x).join(' | ')||'no candidates'))}
-     global.__hlsWin[winKey]=winner.cid;return winner.x;
+     global.__hlsWin[winKey]=winner.cid;return{...winner.x,cid:winner.cid};
    })();
-   const token=bcrypto.randomBytes(18).toString('hex');
+   const token=makeSegToken(r,quality,resolved.cid);
    const durs=resolved.durs&&resolved.durs.length===resolved.segs.length?resolved.durs:resolved.segs.map(()=>10);
    await blobPutJson('hls/'+token+'.json',{segs:resolved.segs,init:resolved.init||null,headers:resolved.headers||{},exp:Date.now()+1800000});
    const target=Math.ceil(Math.max(...durs,1));
@@ -3688,7 +3708,17 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
   }
   async function serveHlsSeg(res,token,idx){
    if(SEG_BASE)return json(res,410,{error:'segments are served via '+SEG_BASE+' - reload the playlist'});
-   const sess=await blobGetJson('hls/'+token+'.json').catch(()=>null);
+   let sess=segSessCache.get(token);
+   if(!sess||Date.now()>sess.exp)sess=await blobGetJson('hls/'+token+'.json').catch(()=>null);
+   if((!sess||!sess.segs)&&parseSegToken(token)){
+     // Cross-host: playlist DB != seg-origin DB. Re-resolve from token.
+     const pt=parseSegToken(token);
+     try{const resolved=await hlsSegments({title:'',type:pt.type,se:pt.se,ep:pt.ep,tmdbId:pt.tmdbId},pt.quality);
+       sess={segs:resolved.segs,init:resolved.init||null,headers:resolved.headers||{},exp:pt.exp};
+       segSessCache.set(token,sess);
+       if(segSessCache.size>20)segSessCache.delete(segSessCache.keys().next().value);
+     }catch(e){return json(res,502,{error:'segment resolve failed: '+e.message})}
+   }
    if(!sess||!sess.segs||Date.now()>sess.exp||(idx<0?!sess.init:!sess.segs[idx]))return json(res,404,{error:'HLS session expired - reload the playlist'});
    let buf=null,lastErr='';
    for(let attempt=0;attempt<3&&!buf;attempt++){
