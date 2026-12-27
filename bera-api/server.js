@@ -3419,6 +3419,14 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
    if(!best)throw new Error('No MovieBox match for "'+meta.title+'"');
    return best;
   }
+  // MovieBox anti-scraper trap (seen 2026-12-27): subject/play+download now
+  // return ONLY a 23s "App Upgrade Notice" MP4 (macdn.../other/..., no
+  // resolution, signCookie empty) on every h5 host, token or not; the mobile
+  // BFF is region-blocked. That placeholder proxied "successfully", so the
+  // real HLS fallback in serveMovie never ran and Cinemax played the notice
+  // / download 402'd on dead segments. Filter it: placeholder-only means
+  // streams:[] and callers fall through to HLS (vidnest/vidrock).
+  const isPlaceholderStream=x=>/macdn\.aoneroom\.com\/other\//.test(x.url||'')||(!String(x.resolutions||x.resolution||'').match(/\d{3,4}/)&&(+x.duration||0)>0&&(+x.duration)<=30);
   const mbPlay=(subject,se,ep)=>cached(`mbplay:${subject.subjectId}:${se}:${ep}`,60000,()=>mbPlayRaw(subject,se,ep));
   async function mbPlayRaw(subject,se,ep){
    // Fresh mint, same method proven on Cinemax 2026-12-22: subject/play only
@@ -3426,7 +3434,7 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
    // title. h5-api.aoneroom.com + host=moviebox.ph + Bearer returns
    // hasResource:false / 0 streams, and the netfilm.world referer mints URLs
    // the CDN rejects. No token/cookie needed on the mint hosts.
-   const attempts=[[se,ep]];if(se||ep)attempts.push([0,0]);
+   const attempts=[[se,ep]];if(se||ep)attempts.push([0,0]);let sawPlaceholder=false;
    for(const [aSe,aEp] of attempts){
     for(const host of ['https://moviebox.ph','https://movie-box.co']){
      for(const path of ['/wefeed-h5api-bff/subject/play','/wefeed-h5api-bff/subject/download']){
@@ -3439,6 +3447,7 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
        const seen=new Set();const streams=[];
        for(const x of raw){
         if(!x.url||x.vipLocked||seen.has(x.url))continue;seen.add(x.url);
+        if(isPlaceholderStream(x)){sawPlaceholder=true;continue}
         const quality=String(x.resolutions||x.resolution||'').match(/\d{3,4}/)?.[0]||'';
         streams.push({quality,format:x.format||'MP4',url:x.url,size:x.size?+x.size:null,duration:x.duration||null,codec:x.codecName||null});
        }
@@ -3448,6 +3457,7 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
      }
     }
    }
+   if(sawPlaceholder)return{streams:[],placeholder:true,referer:'https://moviebox.ph/',hasResource:false};
    throw new Error('No playable streams on MovieBox for this title/episode');
   }
   function pickStream(streams,quality){
@@ -3756,7 +3766,7 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
     const subj=await resolveSubject(id,slug);const isTv=subj.subjectType===2;
     const se=+(u.searchParams.get('season')||(isTv?1:0)),ep=+(u.searchParams.get('episode')||(isTv?1:0));
     const play=await mbPlay(subj,se,ep);
-    return json(res,200,{source:'moviebox-direct',subject:mbItem(subj),season:se,episode:ep,streams:play.streams,download:`/api/movies/download/${subj.subjectId}?season=${se}&episode=${ep}&quality=${u.searchParams.get('quality')||360}`})}
+    return json(res,200,{source:'moviebox-direct',subject:mbItem(subj),season:se,episode:ep,streams:play.streams,...(play.placeholder?{placeholder:true,note:'MovieBox returned only its upgrade-notice placeholder; use the HLS playlist route for real playback'}:{}),hls:`/api/movies/hls/${subj.subjectId}?season=${se}&episode=${ep}&quality=${u.searchParams.get('quality')||360}`,download:`/api/movies/download/${subj.subjectId}?season=${se}&episode=${ep}&quality=${u.searchParams.get('quality')||360}`})}
    const tab=sub.match(/^(movie|tv|anime|kids|nollywood|kdrama)$/);
    if(tab){const kw={movie:'movie',tv:'series',anime:'anime',kids:'kids',nollywood:'nollywood',kdrama:'korean drama'}[tab[1]];const d=await mbSearch(kw,page,24);return json(res,200,{source:'moviebox-direct',category:tab[1],results:mbItems(d)})}
    if(sub==='drama'||sub==='drama/search'){const d=await mbSearch(q||'short drama',page,24);return json(res,200,{source:'moviebox-direct',results:mbItems(d)})}
