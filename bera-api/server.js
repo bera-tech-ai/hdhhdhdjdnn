@@ -3760,7 +3760,11 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
    return res.end(pl);
   }
   async function serveHlsSeg(res,token,idx){
-   if(SEG_BASE)return json(res,410,{error:'segments are served via '+SEG_BASE+' - reload the playlist'});
+   // SEG_BASE instance also serves segments: playlist session lives in THIS
+   // DB, and seg Worker caches by contentId/index, so origin bandwidth is
+   // once per segment. 410 here made playback depend solely on the Termux
+   // seg-origin phone process; when it died every segment 502'd (2026-12-27).
+   // Point seg Worker ORIGIN at this API (api.beratech.loc.cc), seg-origin fallback.
    let sess=segSessCache.get(token);
    if(!sess||Date.now()>sess.exp)sess=await blobGetJson('hls/'+token+'.json').catch(()=>null);
    if((!sess||!sess.segs)&&parseSegToken(token)){
@@ -3795,7 +3799,7 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
     }catch(e){lastErr=e.message}
    }
    if(!buf)return json(res,502,{error:lastErr||'segment unavailable'});
-   res.writeHead(200,{'content-type':buf[0]===0x47?'video/mp2t':'video/mp4','content-length':String(buf.length),'cache-control':'private, max-age=600','access-control-allow-origin':'*'});
+   res.writeHead(200,{'content-type':buf[0]===0x47?'video/mp2t':'video/mp4','content-length':String(buf.length),'cache-control':'public, max-age=86400, s-maxage=86400, immutable','access-control-allow-origin':'*'});
    return res.end(buf);
   }
  async function resolveSubject(id,slug){
