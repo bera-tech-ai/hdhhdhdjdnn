@@ -1,12 +1,55 @@
-// Bera seg cache Worker (seg.beratech.loc.cc) — paste into Cloudflare
-// dashboard Worker "bera-seg-cache" and Deploy.
-// Primary origin is the Vercel API (session DB lives there); Termux
-// seg-origin is only a fallback, so playback no longer dies when the
-// phone process/tunnel drops. Segments cache by contentId/index.
-const ORIGINS = [
-  "https://hdhhdhdjdnn.vercel.app", // NOT api.beratech.loc.cc: same-zone Worker fetch -> 522
+// Bera seg Worker (seg.beratech.loc.cc) — paste into Cloudflare dashboard
+// Worker "bera-seg-cache" and Deploy.
+//
+// Vercel bypass: playlist segment URLs carry the upstream segment URL
+// (?u=base64url, HMAC-signed ?s=, expiry ?e=, referer ?r=, origin ?o=),
+// so this Worker fetches segment bytes DIRECT from upstream and caches
+// them — Vercel only serves the small playlist, never segment bytes,
+// not even on cache MISS. Fallback origin (Vercel hls-seg) is used only
+// if the signed upstream fetch fails or returns non-video.
+// Secret: set Worker env SEG_SIGNING_SECRET = same value as Vercel env;
+// default matches server.js default until then.
+const FALLBACK_ORIGINS = [
+  "https://hdhhdhdjdnn.vercel.app",
   "https://seg-origin.beratech.loc.cc",
 ];
+const UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36";
+function b64urlDecode(x) {
+  const s = String(x || "").replace(/-/g, "+").replace(/_/g, "/");
+  const pad = s.length % 4 ? "=".repeat(4 - (s.length % 4)) : "";
+  return atob(s + pad);
+}
+async function hmacHex(secret, msg) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(msg));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function publicUpstream(raw) {
+  let u;
+  try { u = new URL(raw); } catch (e) { return null; }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+  const h = u.hostname.toLowerCase();
+  if (h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") ||
+      /^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(h) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(h) || h === "::1") return null;
+  return u;
+}
+function stripSeg(buf) {
+  const b = new Uint8Array(buf);
+  if (b.length >= 400) {
+    for (let i = 0; i < Math.min(2048, b.length - 376); i++) {
+      if (b[i] === 0x47 && b[i + 188] === 0x47 && b[i + 376] === 0x47)
+        return i > 0 ? b.subarray(i) : b;
+    }
+  }
+  return b;
+}
+function isVideoSeg(b) {
+  if (!b || b.length <= 100) return false;
+  if (b[0] === 0x47) return true;
+  const box = String.fromCharCode(b[4], b[5], b[6], b[7]);
+  return ["ftyp", "styp", "moof", "mdat"].includes(box);
+}
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -17,29 +60,58 @@ export default {
     if (!m || !["GET", "HEAD"].includes(request.method))
       return new Response("not found", { status: 404, headers: cors });
     const [, contentId, token, index] = m;
+    const q = url.searchParams;
+    let upstream = null, referer = "", origin = "";
+    if (q.get("u")) {
+      const e = +(q.get("e") || 0);
+      const secret = (env && (env.SEG_SIGNING_SECRET || env.SEG_TOKEN_SECRET)) || "bera-seg-v2";
+      const expect = (await hmacHex(secret, ["v1", contentId, token, index, e, q.get("u"), q.get("r") || "", q.get("o") || ""].join("|"))).slice(0, 32);
+      if (!e || Date.now() / 1000 > e || expect !== (q.get("s") || ""))
+        return new Response("bad segment signature", { status: 403, headers: cors });
+      try {
+        upstream = publicUpstream(b64urlDecode(q.get("u")));
+        referer = b64urlDecode(q.get("r") || "");
+        origin = b64urlDecode(q.get("o") || "");
+      } catch (err) { upstream = null; }
+    }
     const cacheKey = new Request(`https://seg-cache.internal/${contentId}/${index}.ts`);
     const cache = caches.default;
     let res = await cache.match(cacheKey);
-    let status = "HIT";
+    let status = "HIT", source = "cache";
     if (!res) {
       status = "MISS";
-      let originRes = null;
-      for (const origin of ORIGINS) {
+      let body = null;
+      if (upstream) {
         try {
-          const r = await fetch(`${origin}/api/movies/hls-seg/${token}/${index}.ts`);
-          if (r.ok) { originRes = r; break; }
-        } catch (e) { /* try next origin */ }
+          const headers = { "user-agent": UA, accept: "*/*" };
+          if (referer) headers.referer = referer;
+          if (origin) headers.origin = origin;
+          const r = await fetch(upstream.href, { headers, signal: AbortSignal.timeout(20000) });
+          if (r.ok) {
+            const b = stripSeg(await r.arrayBuffer());
+            if (isVideoSeg(b)) { body = b; source = "upstream"; }
+          }
+        } catch (err) {}
       }
-      if (!originRes) return new Response("segment unavailable", { status: 502, headers: cors });
-      const headers = new Headers(originRes.headers);
-      headers.set("Cache-Control", "public, max-age=86400, immutable");
-      headers.delete("set-cookie");
-      res = new Response(originRes.body, { status: 200, headers });
+      if (!body) {
+        for (const o of FALLBACK_ORIGINS) {
+          try {
+            const r = await fetch(`${o}/api/movies/hls-seg/${token}/${index}.ts`);
+            if (r.ok) {
+              const b = stripSeg(await r.arrayBuffer());
+              if (isVideoSeg(b)) { body = b; source = "fallback:" + new URL(o).hostname; break; }
+            }
+          } catch (err) {}
+        }
+      }
+      if (!body) return new Response("segment unavailable", { status: 502, headers: cors });
+      res = new Response(body, { status: 200, headers: { "Content-Type": body[0] === 0x47 ? "video/mp2t" : "video/mp4", "Cache-Control": "public, max-age=86400, immutable" } });
       ctx.waitUntil(cache.put(cacheKey, res.clone()));
     }
     const out = new Headers(res.headers);
     for (const [k, v] of Object.entries(cors)) out.set(k, v);
     out.set("X-Bera-Seg-Cache", status);
+    out.set("X-Bera-Seg-Source", source);
     out.set("Cache-Control", "public, max-age=86400, immutable");
     return new Response(request.method === "HEAD" ? null : res.body, { status: 200, headers: out });
   },

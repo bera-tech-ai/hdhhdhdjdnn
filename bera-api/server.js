@@ -87,7 +87,22 @@ const bcrypto=require('crypto');
 // sessions live in Postgres KV), e.g. https://seg-origin.beratech.loc.cc.
 const SEG_BASE=(process.env.SEG_BASE||'').replace(/\/+$/,'');
 const NO_MEDIA_PROXY=process.env.BERA_NO_MEDIA_PROXY==='1'||!!SEG_BASE;
-function segUrl(token,idx,contentId){return SEG_BASE?`${SEG_BASE}/seg/${contentId}/${token}/${idx}.ts`:`/api/movies/hls-seg/${token}/${idx}.ts`} // SEG_BASE=https://seg.beratech.loc.cc; Worker origin hdhhdhdjdnn.vercel.app (deployed d469aaa3) — same-zone api.beratech fetch 522'd, direct vercel.app origin fixes it; Worker caches by contentId/index
+function segUrl(token,idx,contentId){return SEG_BASE?`${SEG_BASE}/seg/${contentId}/${token}/${idx}.ts`:`/api/movies/hls-seg/${token}/${idx}.ts`}
+// Vercel bypass: playlist embeds each upstream segment URL (base64url) +
+// referer/origin, HMAC-signed, so the seg Worker fetches upstream DIRECT
+// and caches — segment bytes never touch Vercel, not even on cache MISS.
+// Worker falls back to the Vercel hls-seg origin only if upstream fails.
+// Secret: set SEG_SIGNING_SECRET to the same value on Vercel + Worker env;
+// default keeps current deploys working until then.
+function segDirectUrl(token,idx,contentId,upstream,headers){
+ if(!SEG_BASE||!upstream)return segUrl(token,idx,contentId);
+ const b64=x=>Buffer.from(String(x||''),'utf8').toString('base64url');
+ const u=b64(upstream),r=b64(headers&&headers.referer),o=b64(headers&&headers.origin);
+ const e=Math.floor(Date.now()/1000)+1800;
+ const secret=process.env.SEG_SIGNING_SECRET||process.env.SEG_TOKEN_SECRET||'bera-seg-v2';
+ const sig=bcrypto.createHmac('sha256',secret).update(['v1',contentId,token,idx,e,u,r,o].join('|')).digest('hex').slice(0,32);
+ return `${SEG_BASE}/seg/${contentId}/${token}/${idx}.ts?u=${u}&r=${r}&o=${o}&e=${e}&s=${sig}`;
+}
 // Self-contained segment token (18 bytes = 36 hex, same shape as before):
 // playlist minted on Vercel, segments served by seg-origin (Termux) whose
 // DATABASE_URL may differ, so DB session lookup can miss. Token encodes
@@ -3752,10 +3767,11 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
    await blobPutJson('hls/'+token+'.json',{segs:resolved.segs,init:resolved.init||null,headers:resolved.headers||{},exp:Date.now()+1800000});
    const target=Math.ceil(Math.max(...durs,1));
    const contentId=bcrypto.createHash('sha256').update([r.title||r.name||'',r.type||'',r.se||0,r.ep||0,quality||'',resolved.server||'',resolved.segs.length].join('|')).digest('hex').slice(0,32);
-   let pl='#EXTM3U\n#EXT-X-VERSION:'+(resolved.init?'6':'3')+'\n#EXT-X-TARGETDURATION:'+target+'\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n'+(resolved.init?'#EXT-X-MAP:URI="'+segUrl(token,'init',contentId)+'"\n':'');
-   resolved.segs.forEach((_,i)=>{pl+='#EXTINF:'+durs[i].toFixed(3)+',\n'+segUrl(token,i,contentId)+'\n'});
+   const segAt=(idx,up)=>segDirectUrl(token,idx,contentId,up,resolved.headers);
+   let pl='#EXTM3U\n#EXT-X-VERSION:'+(resolved.init?'6':'3')+'\n#EXT-X-TARGETDURATION:'+target+'\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n'+(resolved.init?'#EXT-X-MAP:URI="'+segAt('init',resolved.init)+'"\n':'');
+   resolved.segs.forEach((up,i)=>{pl+='#EXTINF:'+durs[i].toFixed(3)+',\n'+segAt(i,up)+'\n'});
    pl+='#EXT-X-ENDLIST\n';
-   if(SEG_BASE){fetch(segUrl(token,0,contentId)).catch(()=>{});if(resolved.init)fetch(segUrl(token,'init',contentId)).catch(()=>{})}
+   if(SEG_BASE){fetch(segAt(0,resolved.segs[0])).catch(()=>{});if(resolved.init)fetch(segAt('init',resolved.init)).catch(()=>{})}
    res.writeHead(200,{'content-type':'application/vnd.apple.mpegurl','cache-control':'private, no-store','access-control-allow-origin':'*','x-bera-source':'hls-playlist','x-bera-server':String(resolved.server||'')});
    return res.end(pl);
   }
@@ -3910,4 +3926,4 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
  }catch(e){console.error('handler',p,e&&e.message);if(e&&e.statusCode===413)return json(res,413,{error:'request body too large'});const detail=/HLS|segment|vidrock|videm|playlist|variant|promises|no title/i.test(e&&e.message||'')?String(e.message).slice(0,300):undefined;return json(res,502,{error:'upstream or server error — retry',...(detail?{detail}:{})})}
 }
 if(require.main===module)http.createServer(handler).listen(process.env.PORT||8096,()=>{const d=gmailDiag();console.log('Bera API on '+(process.env.PORT||8096)+' email provider='+(emailProvider()||'none')+' gmailUser='+(d.userMasked||'unset')+' appPasswordLength='+d.appPasswordLength)});
-module.exports=handler;module.exports.segUrl=segUrl;module.exports.parseMpesaMessage=parseMpesaMessage;module.exports.receiptHash=receiptHash;
+module.exports=handler;module.exports.segUrl=segUrl;module.exports.segDirectUrl=segDirectUrl;module.exports.parseMpesaMessage=parseMpesaMessage;module.exports.receiptHash=receiptHash;
