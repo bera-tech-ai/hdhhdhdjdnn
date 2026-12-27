@@ -339,6 +339,11 @@ th{white-space:nowrap}
 <div class="chartcard" style="margin:0 0 16px"><h3>Key usage leaders today</h3><p class="sub">Most active keys, real counted requests</p><div id="keyLeaders"></div></div>
 <div class="row" style="margin-bottom:10px"><label class="muted">Sort</label><select id="keySort"><option value="new">Newest</option><option value="used">Most used today</option><option value="expiry">Expiry soonest</option></select></div>
 <div class="scroll"><table><thead><tr><th>Key</th><th>Plan</th><th>Status</th><th>Phone</th><th>Used today</th><th>IPs / devices</th><th>Last IP</th><th>Expires</th><th></th></tr></thead><tbody id="keys"></tbody></table></div></section>
+<section class="card" data-view="payments"><h2>Daraja credentials (database)</h2>
+<p class="muted" id="darajaNote">Loading… Keys are encrypted in the database; leave a field blank to keep the saved value. No Vercel env needed.</p>
+<div class="row"><input id="djKey" type="password" placeholder="Consumer key" style="flex:1"><input id="djSecret" type="password" placeholder="Consumer secret" style="flex:1"><input id="djPass" type="password" placeholder="Passkey" style="flex:1"></div>
+<div class="row" style="margin-top:10px"><input id="djShort" placeholder="Shortcode" style="width:160px"><input id="djTill" placeholder="Till number" style="width:160px"><button id="djBtn">Save Daraja keys</button></div>
+<p class="muted" id="darajaMsg"></p></section>
 <section class="card" data-view="payments"><h2>Test payment — KES 1</h2><p class="muted">Admin-only Daraja test. Sends a real KES 1 M-Pesa prompt to the number you confirm. On payment, a 1-day test key is issued and the order is labelled TEST — excluded from revenue. No public KES 1 plan.</p>
 <div class="row"><input id="testPayPhone" placeholder="M-Pesa number e.g. 0712345678" style="flex:1">
 <label class="muted"><input id="testPayConfirm" type="checkbox"> This is the correct number</label>
@@ -898,10 +903,15 @@ $('keySearch').oninput=renderKeys;if($('keySort'))$('keySort').onchange=renderKe
 async function loadSecurity(){try{const d=await api('/api/admin/security');
  const g=d.gmail||{};$('secInfo').innerHTML='Reset email: <b>'+esc(d.email||'not set')+'</b> · Email sending: <b>'+(d.emailConfigured?'Gmail configured':'NOT configured — add GMAIL_USER + GMAIL_APP_PASSWORD in Vercel env')+'</b>'+(g.configured?' · Sender: <b>'+esc(g.userMasked||'')+'</b> · App password: <b>'+g.appPasswordLength+' chars'+(g.appPasswordLengthOk?' ✓':' — must be 16 ✗')+'</b>':'')+' · Password source: '+esc(d.passwordSource)+(d.updatedAt?' · updated '+esc(String(d.updatedAt).slice(0,10)):'');
  }catch(e){}}
-const _showDash=showDash;showDash=async()=>{await _showDash();loadSecurity();loadTestLimit()};
+const _showDash=showDash;showDash=async()=>{await _showDash();loadSecurity();loadTestLimit();loadDaraja()};
 async function copyKey(key,btn){try{await navigator.clipboard.writeText(key)}
  catch(e){const t=document.createElement('textarea');t.value=key;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove()}
  if(btn){const o=btn.textContent;btn.textContent='Copied ✓';setTimeout(()=>btn.textContent=o,1600)}}
+async function loadDaraja(){try{const d=await api('/api/admin/daraja-settings');
+ $('darajaNote').textContent=(d.configured?'Configured':'Not configured')+' · source: '+d.source+' · key '+d.consumerKey+' · secret '+d.consumerSecret+' · passkey '+d.passkey+(d.updatedAt?' · updated '+d.updatedAt.slice(0,16).replace('T',' '):'');
+ $('djShort').value=d.shortcode||'';$('djTill').value=d.till||''}catch(e){$('darajaNote').textContent='Daraja settings unavailable: '+e.message}}
+$('djBtn').onclick=async()=>{try{const d=await api('/api/admin/daraja-settings',{method:'POST',body:JSON.stringify({consumerKey:$('djKey').value,consumerSecret:$('djSecret').value,passkey:$('djPass').value,shortcode:$('djShort').value,till:$('djTill').value})});
+ $('djKey').value='';$('djSecret').value='';$('djPass').value='';$('darajaMsg').textContent=d.message;loadDaraja()}catch(e){$('darajaMsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}};
 async function loadTestLimit(){try{const d=await api('/api/admin/test-key-settings');
  $('testLimit').value=d.dailyLimit;$('testLimitMsg').textContent='Current limit: '+d.dailyLimit+' requests/day (default '+d.defaultDailyLimit+'). '+d.note}catch(e){}}
 $('testLimitBtn').onclick=async()=>{try{const d=await api('/api/admin/test-key-settings',{method:'POST',body:JSON.stringify({dailyLimit:+$('testLimit').value})});

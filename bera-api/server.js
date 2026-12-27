@@ -229,21 +229,53 @@ function payheroAuth(){return 'Basic '+Buffer.from(process.env.PAYHERO_USERNAME+
 // ---- Safaricom Daraja direct (primary when configured; PayHero fallback) ----
 // Secrets come only from Vercel env, filled by Bera himself. Shortcode/till are
 // public payment identifiers with safe defaults; env can override them.
-function darajaConfigured(){return !!(process.env.DARAJA_CONSUMER_KEY&&process.env.DARAJA_CONSUMER_SECRET&&process.env.DARAJA_PASSKEY)}
+function darajaConfigured(){const d=darajaCache;return d?!!(d.consumerKey&&d.consumerSecret&&d.passkey):!!(process.env.DARAJA_CONSUMER_KEY&&process.env.DARAJA_CONSUMER_SECRET&&process.env.DARAJA_PASSKEY)}
 function paymentProvider(){return darajaConfigured()?'daraja':(payheroConfigured()?'payhero':null)}
 function paymentsConfigured(){return !!paymentProvider()}
-function darajaShortcode(){return String(process.env.DARAJA_SHORTCODE||'8727875')}
-function darajaTill(){return String(process.env.DARAJA_TILL_NUMBER||'6520888')}
+function darajaShortcode(){return String(darajaCache?.shortcode||process.env.DARAJA_SHORTCODE||'8727875')}
+function darajaTill(){return String(darajaCache?.till||process.env.DARAJA_TILL_NUMBER||'6520888')}
 function darajaBase(){return String(process.env.DARAJA_BASE_URL||'https://api.safaricom.co.ke').replace(/\/$/,'')}
 function darajaTimestamp(){return new Date(Date.now()+3*3600e3).toISOString().replace(/[-:T.Z]/g,'').slice(0,14)} // EAT YYYYMMDDHHmmss
-function darajaPassword(ts){return Buffer.from(darajaShortcode()+process.env.DARAJA_PASSKEY+ts).toString('base64')}
+function darajaPassword(ts){return Buffer.from(darajaShortcode()+(darajaCache?.passkey||process.env.DARAJA_PASSKEY)+ts).toString('base64')}
 // Daraja AccountReference is max 12 chars, so the prompt shows a short form of
 // the order ref; the full ref stays internal and in the callback mapping.
 function darajaAccountRef(ref){return ('BERA'+String(ref).replace(/[^A-Z0-9]/gi,'').slice(-8)).toUpperCase()}
+// DB-stored Daraja credentials for Bera API. KV key: admin/daraja-settings.json
+// Secrets AES-256-GCM encrypted via existing encField/decField (BERA_DATA_KEY
+// or DATABASE_URL derivation). Env is bootstrap/fallback only.
+let darajaCache=null,darajaCacheAt=0;
+async function loadDarajaSettings(force){
+ if(!force&&darajaCache&&Date.now()-darajaCacheAt<15000)return darajaCache;
+ const saved=storageReady()?await blobGetJson('admin/daraja-settings.json'):null;
+ const d=saved&&typeof saved==='object'?saved:{};
+ darajaCache={
+  consumerKey:decField(d.consumerKey||'')||process.env.DARAJA_CONSUMER_KEY||'',
+  consumerSecret:decField(d.consumerSecret||'')||process.env.DARAJA_CONSUMER_SECRET||'',
+  passkey:decField(d.passkey||'')||process.env.DARAJA_PASSKEY||'',
+  shortcode:String(d.shortcode||process.env.DARAJA_SHORTCODE||'8727875'),
+  till:String(d.till||process.env.DARAJA_TILL_NUMBER||'6520888'),
+  source:d.consumerKey?'database':'env',updatedAt:d.updatedAt||null};
+ darajaCacheAt=Date.now();return darajaCache}
+async function saveDarajaSettings(b){
+ const cur=storageReady()?await blobGetJson('admin/daraja-settings.json')||{}:{};
+ const keep=(v,old)=>v?encField(String(v).trim()):(old||'');
+ const next={consumerKey:keep(b.consumerKey,cur.consumerKey),
+  consumerSecret:keep(b.consumerSecret,cur.consumerSecret),
+  passkey:keep(b.passkey,cur.passkey),
+  shortcode:String(b.shortcode||cur.shortcode||'').trim(),
+  till:String(b.till||cur.till||'').trim(),updatedAt:new Date().toISOString()};
+ if(!storageReady())throw new Error('storage not connected');
+ await blobPutJson('admin/daraja-settings.json',next);
+ darajaCache=null;darajaCacheAt=0;darajaTokenCache=null; // invalidate
+ return loadDarajaSettings(true)}
+function maskSecret(v){return v?'••••'+String(v).slice(-4):''}
+function darajaPublic(d){return{configured:!!(d.consumerKey&&d.consumerSecret&&d.passkey),
+ source:d.source,shortcode:d.shortcode,till:d.till,updatedAt:d.updatedAt,
+ consumerKey:maskSecret(d.consumerKey),consumerSecret:maskSecret(d.consumerSecret),passkey:maskSecret(d.passkey)}}
 let darajaTokenCache=null;
-async function darajaToken(){
+async function darajaToken(){await loadDarajaSettings();
  if(darajaTokenCache&&Date.now()<darajaTokenCache.exp)return darajaTokenCache.token;
- const auth='Basic '+Buffer.from(process.env.DARAJA_CONSUMER_KEY+':'+process.env.DARAJA_CONSUMER_SECRET).toString('base64');
+ const auth='Basic '+Buffer.from(darajaCache.consumerKey+':'+darajaCache.consumerSecret).toString('base64');
  const r=await fetch(darajaBase()+'/oauth/v1/generate?grant_type=client_credentials',{headers:{authorization:auth},signal:AbortSignal.timeout(30000)});
  const d=await r.json().catch(()=>({}));
  if(!r.ok||!d.access_token)throw new Error('Daraja auth failed HTTP '+r.status);
@@ -254,15 +286,15 @@ async function darajaPost(path,body){
  const r=await fetch(darajaBase()+path,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
  const d=await r.json().catch(()=>({}));
  return{ok:r.ok,status:r.status,data:d}}
-async function darajaStkPush({amount,phone,ref}){
+async function darajaStkPush({amount,phone,ref}){await loadDarajaSettings();
  const ts=darajaTimestamp();
  return darajaPost('/mpesa/stkpush/v1/processrequest',{
   BusinessShortCode:darajaShortcode(),Password:darajaPassword(ts),Timestamp:ts,
   TransactionType:'CustomerBuyGoodsOnline',Amount:Math.round(amount),
   PartyA:phone,PartyB:darajaTill(),PhoneNumber:phone,
-  CallBackURL:'https://bera-api.vercel.app/api/payments/daraja/callback',
+  CallBackURL:process.env.DARAJA_CALLBACK_URL||'https://beratech.loc.cc/api/payments/daraja/callback',
   AccountReference:darajaAccountRef(ref),TransactionDesc:'Bera API key'})}
-async function darajaStkQuery(checkoutRequestId){
+async function darajaStkQuery(checkoutRequestId){await loadDarajaSettings();
  const ts=darajaTimestamp();
  return darajaPost('/mpesa/stkpushquery/v1/query',{
   BusinessShortCode:darajaShortcode(),Password:darajaPassword(ts),Timestamp:ts,
@@ -432,7 +464,7 @@ async function keysRoute(req,res,u,p){
   let renewKey=null;
   if(b.key){renewKey=await lookupKey(b.key);if(!renewKey||renewKey.plan==='test')return json(res,400,{error:'renew key not found'})}
   const provider=paymentProvider();
-  if(!provider)return json(res,503,{error:'Payments not configured yet: set DARAJA_CONSUMER_KEY, DARAJA_CONSUMER_SECRET, DARAJA_PASSKEY in Vercel env',plan:plan.id,amount,promo:promo?promo.code:null,loggedIn:!!buyer});
+  if(!provider)return json(res,503,{error:'Payments not configured yet: add Daraja keys in Admin > Payments',plan:plan.id,amount,promo:promo?promo.code:null,loggedIn:!!buyer});
   // ---- Duplicate-STK guard ----
   // One prompt per checkout: reuse a recent pending checkout for the same
   // account/phone+plan (or same idempotency key) instead of sending another
@@ -1534,7 +1566,7 @@ async function statusRoute(req,res){
  checks.api={ok:true};
  const storage=await storageStatus();const blobOk=storage.ok;
  checks.storage=storage;checks.blob={ok:blobOk,provider:storage.provider};
- checks.payments={provider:paymentProvider(),configured:paymentsConfigured(),daraja:{configured:darajaConfigured()},payhero:{configured:payheroConfigured()},note:darajaConfigured()?'Daraja direct configured':(payheroConfigured()?'PayHero fallback configured; Daraja env not filled yet':'not configured — buy returns 503, no fake success')};
+ await loadDarajaSettings();checks.payments={provider:paymentProvider(),configured:paymentsConfigured(),daraja:{configured:darajaConfigured()},payhero:{configured:payheroConfigured()},note:darajaConfigured()?('Daraja direct configured ('+(darajaCache?.source||'env')+')'):(payheroConfigured()?'PayHero fallback configured; Daraja env not filled yet':'not configured — buy returns 503, no fake success')};
  checks.daraja={configured:darajaConfigured()};checks.payhero={configured:payheroConfigured()};
  checks.email={configured:emailConfigured(),provider:emailProvider(),lastSend:lastEmail};
  let upstreamOk=false,upstreamMs=null,upstreamError=null;
@@ -1637,6 +1669,11 @@ async function adminRoute(req,res,u,p){
   auth.email=email;auth.updatedAt=new Date().toISOString();await saveAdminAuth(auth);
   audit('admin','security-email','admin reset email set to '+maskEmailFull(email));
   return ajson(res,200,{email:maskEmailFull(email),message:'Admin reset email saved.'})}
+ if(p==='/api/admin/daraja-settings'&&req.method==='GET')return ajson(res,200,darajaPublic(await loadDarajaSettings(true)));
+ if(p==='/api/admin/daraja-settings'&&req.method==='POST'){const b=await readBody(req);
+  try{const d=await saveDarajaSettings(b);audit('admin','daraja-settings','Daraja credentials saved in database (source '+d.source+')');
+  return ajson(res,200,{...darajaPublic(d),message:'Daraja credentials saved in database. Env is fallback only.'})}
+  catch(e){return ajson(res,503,{error:e.message})}}
  if(p==='/api/admin/test-key-settings'&&req.method==='GET'){
   return ajson(res,200,{dailyLimit:await loadTestLimit(true),defaultDailyLimit:TEST_PLAN.quotaPerDay,
    note:'Applies to the site test key (per IP) and every claimed/issued test key. Paid Starter/Yearly keys stay unlimited.'})}
@@ -1707,7 +1744,7 @@ async function adminRoute(req,res,u,p){
   const b=await readBody(req);const phone=normPhone(b.phone);
   if(b.confirm!==true)return ajson(res,400,{error:'Confirm the number first — tick confirm to send the KES 1 test prompt.'});
   if(!phone)return ajson(res,400,{error:'Type the M-Pesa number for the test, e.g. 0712345678'});
-  if(!darajaConfigured())return ajson(res,503,{error:'Daraja not configured in Vercel env'});
+  if(!darajaConfigured())return ajson(res,503,{error:'Daraja not configured: add keys in Admin > Payments'});
   const pendings=storageReady()?await listBlobJson('pending/'):[];
   const recent=pendings.filter(o=>o&&o.testPayment&&o.phone===phone&&(o.status==='pending'||o.status==='sending')&&Date.now()-Date.parse(o.createdAt)<10*60*1000)
    .sort((a,c)=>Date.parse(c.createdAt)-Date.parse(a.createdAt))[0];
