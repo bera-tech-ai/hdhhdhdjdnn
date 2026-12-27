@@ -4,7 +4,7 @@
 // seg-origin is only a fallback, so playback no longer dies when the
 // phone process/tunnel drops. Segments cache by contentId/index.
 const ORIGINS = [
-  "https://api.beratech.loc.cc",
+  "https://hdhhdhdjdnn.vercel.app", // NOT api.beratech.loc.cc: same-zone Worker fetch -> 522
   "https://seg-origin.beratech.loc.cc",
 ];
 export default {
