@@ -3456,21 +3456,30 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
   // canonical METHOD\naccept\ncontent-type\ncontent-length\nts\nbodyMD5\n
   // path?sorted_query. X-Client-Token: ts,md5(reversed ts).
   const MB_VER='4.0.05.1217.03',MB_CODE=50020142,MB_SECRET='76iRl07s0xSN9jqmEWAt79EBJZulIQIsV64FZr2O';
-  function mbMobileHeaders(url,method='GET',body=''){
+  function mbMobileHeaders(url,method='GET',body='',token=''){
    const ts=Date.now(),u=new URL(url);
    const q=[...u.searchParams.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
    const resource=u.pathname+(q.length?'?'+q.map(([k,v])=>k+'='+v).join('&'):'');
    const canon=[method,'application/json','application/json;charset=UTF-8',body?String(Buffer.byteLength(body)):'',String(ts),body?bcrypto.createHash('md5').update(body).digest('hex'):'',resource].join('\n');
    const sign=bcrypto.createHmac('md5',Buffer.from(MB_SECRET,'base64')).update(canon).digest('base64');
-   const info={package_name:'com.community.oneroom',version_name:MB_VER,version_code:MB_CODE,os:'android',os_version:'14',install_ch:'ps',device_id:bcrypto.randomBytes(16).toString('hex'),install_store:'ps',gaid:bcrypto.randomUUID(),brand:'Redmi',model:'23078RKD5C',system_language:'en',net:'NETWORK_WIFI',region:'KE',timezone:'Africa/Nairobi',sp_code:'63902','X-Play-Mode':'2'};
-   return{'user-agent':`com.community.oneroom/${MB_CODE} (Linux; U; Android 14; en_US; 23078RKD5C; Build/UQ1A.240105.004; Cronet/135.0.7012.3)`,accept:'application/json','content-type':'application/json;charset=UTF-8','x-m-version':MB_VER,referer:u.origin+'/','x-sign-version':'2.0','x-client-token':`${ts},${bcrypto.createHash('md5').update(String(ts).split('').reverse().join('')).digest('hex')}`,'x-client-info':JSON.stringify(info),'x-client-status':'0','x-play-mode':'2',appid:'4U01pxRu278GqCZKY9',region:'KE',lang:'en',os:'android','x-timestamp':String(ts),'x-tr-signature':`${ts}|2|${sign}`};
+   const info={package_name:'com.community.oneroom',version_name:MB_VER,version_code:MB_CODE,os:'android',os_version:'14',install_ch:'ps',device_id:global.__mbDevice||(global.__mbDevice=bcrypto.randomBytes(16).toString('hex')),install_store:'ps',gaid:global.__mbGaid||(global.__mbGaid=bcrypto.randomUUID()),brand:'Redmi',model:'23078RKD5C',system_language:'en',net:'NETWORK_WIFI',region:'KE',timezone:'Africa/Nairobi',sp_code:'63902','X-Play-Mode':'2'};
+   return{'user-agent':`com.community.oneroom/${MB_CODE} (Linux; U; Android 14; en_US; 23078RKD5C; Build/UQ1A.240105.004; Cronet/135.0.7012.3)`,accept:'application/json','content-type':'application/json;charset=UTF-8','x-m-version':MB_VER,referer:u.origin+'/','x-sign-version':'2.0','x-client-token':`${ts},${bcrypto.createHash('md5').update(String(ts).split('').reverse().join('')).digest('hex')}`,'x-client-info':JSON.stringify(info),'x-client-status':'0','x-play-mode':'2',appid:'4U01pxRu278GqCZKY9',region:'KE',lang:'en',os:'android','x-timestamp':String(ts),'x-tr-signature':`${ts}|2|${sign}`,...(token?{authorization:'Bearer '+token}:{})};
   }
-  async function mbMobilePlay(subject,se,ep){
+  async function mbVisitorToken(){
+  if(global.__mbMobileToken)return global.__mbMobileToken;
+  const url='https://api6.aoneroom.com/wefeed-mobile-bff/user-api/visitor-login',body='{}';
+  const r=await fetch(url,{method:'POST',body,headers:mbMobileHeaders(url,'POST',body),signal:AbortSignal.timeout(10000)});
+  const j=await r.json().catch(()=>({}));const xu=r.headers.get('x-user');
+  const t=j.data?.token||j.data?.accessToken||(xu?JSON.parse(xu).token:'')||'';
+  if(t)global.__mbMobileToken=t;return t;
+ }
+ async function mbMobilePlay(subject,se,ep){
    const host='https://api6.aoneroom.com';
    const q=new URLSearchParams({subjectId:subject.subjectId,host:'api6.aoneroom.com'});
    if(se)q.set('se',se);if(ep)q.set('ep',ep);
    const url=`${host}/wefeed-mobile-bff/subject-api/play-info/v2?${q}`;
-   const r=await fetch(url,{headers:mbMobileHeaders(url),signal:AbortSignal.timeout(10000)});
+   const token=await mbVisitorToken().catch(()=> '');
+   const r=await fetch(url,{headers:mbMobileHeaders(url,'GET','',token),signal:AbortSignal.timeout(10000)});
    const j=await r.json().catch(()=>({}));
    if(!r.ok||(j.code!==undefined&&j.code!==0))throw new Error('mobile play-info HTTP '+r.status+' '+(j.message||''));
    const d=j.data||{};
