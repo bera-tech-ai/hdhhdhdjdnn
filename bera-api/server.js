@@ -345,6 +345,7 @@ async function saveDarajaSettings(b){
  await blobPutJson('admin/daraja-settings.json',next);
  darajaCache=null;darajaCacheAt=0;darajaTokenCache=null; // invalidate
  return loadDarajaSettings(true)}
+async function loadPaymentSettings(){await loadDarajaSettings();await loadCredSettings()}
 function maskSecret(v){return v?'••••'+String(v).slice(-4):''}
 function darajaPublic(d){return{configured:!!(d.consumerKey&&d.consumerSecret&&d.passkey),
  source:d.source,shortcode:d.shortcode,till:d.till,updatedAt:d.updatedAt,
@@ -494,6 +495,7 @@ async function verifyAndFulfill(ref){
   return{state:'paid',apiKey:done.key,plan:done.plan,expiresAt:rec?rec.expiresAt:null,provider:done.provider||null,testPayment:true,receipt:done.receipt||null}}
  if(done&&isRealPaidOrder(done)){const rec=await lookupKey(done.key);
   return{state:'paid',apiKey:done.key,plan:done.plan,expiresAt:rec?rec.expiresAt:null,provider:done.provider||null}}
+ await loadPaymentSettings();
  const pend=await blobGetJson('pending/'+ref+'.json');
  const wasCancelled=!!(pend&&pend.status==='cancelled');
  const provider=(pend&&pend.provider)||paymentProvider();
@@ -581,7 +583,7 @@ async function verifyAndFulfill(ref){
 const recoveryAttempts=new Map();
 const stkInFlight=new Set();
 async function keysRoute(req,res,u,p){
- if(p==='/api/keys/plans')return json(res,200,{plans:Object.values(PLANS),currency:'KES',payment:darajaConfigured()?'M-Pesa Till (Daraja direct)':(payheroConfigured()?'M-Pesa':'M-Pesa Till'),paymentProvider:paymentProvider(),paymentsConfigured:paymentsConfigured(),darajaConfigured:darajaConfigured(),paystackConfigured:paystackConfigured(),cardPayment:paystackConfigured()?'Visa/Mastercard via Paystack (charged in KES, your bank converts)':'Card payment not configured yet',keyFormat:'BERA-XXXXXX',movieApiKeyRequired:true,note:'Every /api/movies/* request requires a valid API key. There is no free/no-key movie access.',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX) on every /api/movies/* request',pricing:'https://beratech.loc.cc/pricing'});
+ if(p==='/api/keys/plans'){await loadPaymentSettings();return json(res,200,{plans:Object.values(PLANS),currency:'KES',payment:darajaConfigured()?'M-Pesa Till (Daraja direct)':(payheroConfigured()?'M-Pesa':'M-Pesa Till'),paymentProvider:paymentProvider(),paymentsConfigured:paymentsConfigured(),darajaConfigured:darajaConfigured(),paystackConfigured:paystackConfigured(),cardPayment:paystackConfigured()?'Visa/Mastercard via Paystack (charged in KES, your bank converts)':'Card payment not configured yet',keyFormat:'BERA-XXXXXX',movieApiKeyRequired:true,note:'Every /api/movies/* request requires a valid API key. There is no free/no-key movie access.',usage:'Send header x-api-key: BERA-XXXXXX (or Authorization: Bearer BERA-XXXXXX, or ?api_key=BERA-XXXXXX) on every /api/movies/* request',pricing:'https://beratech.loc.cc/pricing'})}
  if(req.method==='POST'&&p==='/api/keys/buy'){
   const b=await readBody(req),plan=PLANS[b.plan];
   const buyer=await sessionUser(req);
@@ -598,6 +600,7 @@ async function keysRoute(req,res,u,p){
   if(referralDiscount)amount=Math.max(1,Math.round(plan.price*0.9));
   let renewKey=null;
   if(b.key){renewKey=await lookupKey(b.key);if(!renewKey||renewKey.plan==='test')return json(res,400,{error:'renew key not found'})}
+  await loadPaymentSettings();
   const provider=paymentProvider();
   if(!provider)return json(res,503,{error:'Payments not configured yet: add Daraja keys in Admin > Payments',plan:plan.id,amount,promo:promo?promo.code:null,loggedIn:!!buyer});
   // ---- Duplicate-STK guard ----
@@ -661,6 +664,7 @@ async function keysRoute(req,res,u,p){
   const buyer=await sessionUser(req);
   if(!plan)return json(res,400,{error:'plan must be starter or unlimited'});
   if(!buyer)return json(res,401,{error:'Log in or create an account first so your key is attached to your account',loggedIn:false});
+  await loadPaymentSettings();
   if(!paystackConfigured())return json(res,503,{error:'Card payment is not configured yet — pay with M-Pesa, or contact support on WhatsApp',plan:plan.id,cardConfigured:false,loggedIn:true});
   const promo=b.promo?await promoFor(b.promo,plan.id):null;
   if(promo&&promo.error)return json(res,400,{error:promo.error});
@@ -697,6 +701,7 @@ async function keysRoute(req,res,u,p){
  if(p==='/api/payments/paystack/webhook'||p==='/api/payments/paystack/callback'){
   // Raw body required: signature is HMAC-SHA512 of the exact bytes.
   let raw='';for await(const c of req){raw+=c;if(raw.length>65536)return json(res,413,{error:'body too large'})}
+  await loadPaymentSettings();
   if(!paystackConfigured())return json(res,503,{error:'Card payment not configured yet'});
   const sig=String(req.headers['x-paystack-signature']||'');
   const expect=bcrypto.createHmac('sha512',cred('paystackSecretKey')).update(raw).digest('hex');
@@ -1964,6 +1969,7 @@ async function adminRoute(req,res,u,p){
   const b=await readBody(req);const phone=normPhone(b.phone);
   if(b.confirm!==true)return ajson(res,400,{error:'Confirm the number first — tick confirm to send the KES 1 test prompt.'});
   if(!phone)return ajson(res,400,{error:'Type the M-Pesa number for the test, e.g. 0712345678'});
+  await loadPaymentSettings();
   if(!darajaConfigured())return ajson(res,503,{error:'Daraja not configured: add keys in Admin > Payments'});
   const pendings=storageReady()?await listBlobJson('pending/'):[];
   const recent=pendings.filter(o=>o&&o.testPayment&&o.phone===phone&&(o.status==='pending'||o.status==='sending')&&Date.now()-Date.parse(o.createdAt)<10*60*1000)
