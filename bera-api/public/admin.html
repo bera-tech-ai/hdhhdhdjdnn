@@ -271,6 +271,20 @@ th{white-space:nowrap}
 @media(max-width:400px){.kpi .l{font-size:10.5px}.kpi .n{font-size:21px}}
 #regionCountries input[type=checkbox]{width:18px;height:18px;min-height:0;flex:none;accent-color:var(--red)}
 #alerts .it{align-items:flex-start}#alerts .it button{flex:none;margin-top:2px}
+</style><style id="mobile-polish-1228">
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin;margin:10px -16px 0;padding:0 16px 6px}
+.scroll table{width:max-content;min-width:100%}
+.scroll th,.scroll td{white-space:nowrap;vertical-align:middle;padding:8px 12px 8px 0}
+.scroll th:first-child,.scroll td:first-child{position:sticky;left:0;background:var(--panel);padding-right:14px;z-index:1}
+.card .row input,.card .row select{min-width:0}
+@media(max-width:760px){
+ .card{padding:16px 14px}
+ .card>.row{flex-direction:column;align-items:stretch;gap:10px}
+ .card>.row h2{margin:0}
+ .card>.row input,.card>.row select{width:100%;flex:none}
+ .scroll{margin-left:-14px;margin-right:-14px;padding-left:14px;padding-right:14px}
+ .viewhead{align-items:center}
+}
 </style></head><body>
 <header class="adminbar"><span class="wordmark"><span class="mark">B<i>▶</i></span>Bera API <span style="color:var(--dim);font-weight:600">Admin</span></span><div class="row"><a href="/">Docs</a><a href="/pricing">Pricing</a><button class="ghost small" id="logout" style="display:none">Log out</button></div></header>
 <main class="adminmain">
