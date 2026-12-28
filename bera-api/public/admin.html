@@ -477,6 +477,9 @@ header.adminbar{background:#070d1d!important;z-index:40}
 <div class="row" style="margin-top:10px"><input id="crEmailFrom" placeholder="Email from address" style="flex:1"><input id="crEmailFromName" placeholder="Email from name" style="flex:1"></div>
 <h3 style="margin:14px 0 6px">TMDB + PayHero</h3><div class="row"><input id="crTmdb" type="password" placeholder="TMDB API key" style="flex:1"><input id="crPayUser" placeholder="PayHero username" style="flex:1"></div>
 <div class="row" style="margin-top:10px"><input id="crPayPass" type="password" placeholder="PayHero password" style="flex:1"><input id="crPayChannel" placeholder="PayHero channel ID" style="flex:1"></div>
+<h3 style="margin:14px 0 6px">Paystack card payments (foreign buyers)</h3>
+<p class="muted">Paste keys from your Paystack dashboard (Settings → API Keys &amp; Webhooks). Set the Paystack webhook URL to <b>https://beratech.loc.cc/api/payments/paystack/webhook</b>. Card checkout stays disabled until the secret key is saved here.</p>
+<div class="row"><input id="crPaystackPublic" placeholder="Paystack public key (pk_…)" style="flex:1"><input id="crPaystackSecret" type="password" placeholder="Paystack secret key (sk_…)" style="flex:1"></div>
 <div class="row" style="margin-top:12px"><button id="credBtn">Save credentials</button></div>
 <p class="muted" id="credMsg"></p></section>
 <section class="card" data-view="settings"><h2>Test key limit</h2>
@@ -982,9 +985,9 @@ async function loadDaraja(){try{const d=await api('/api/admin/daraja-settings');
 $('djBtn').onclick=async()=>{try{const d=await api('/api/admin/daraja-settings',{method:'POST',body:JSON.stringify({consumerKey:$('djKey').value,consumerSecret:$('djSecret').value,passkey:$('djPass').value,shortcode:$('djShort').value,till:$('djTill').value})});
  $('djKey').value='';$('djSecret').value='';$('djPass').value='';$('darajaMsg').textContent=d.message;loadDaraja()}catch(e){$('darajaMsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}};
 
-const CRED_INPUTS={googleClientId:'crGoogleId',googleClientSecret:'crGoogleSecret',githubClientId:'crGithubId',githubClientSecret:'crGithubSecret',gmailUser:'crGmailUser',gmailAppPassword:'crGmailPass',brevoApiKey:'crBrevo',resendApiKey:'crResend',emailFrom:'crEmailFrom',emailFromName:'crEmailFromName',tmdbApiKey:'crTmdb',payheroUsername:'crPayUser',payheroPassword:'crPayPass',payheroChannelId:'crPayChannel'};
+const CRED_INPUTS={googleClientId:'crGoogleId',googleClientSecret:'crGoogleSecret',githubClientId:'crGithubId',githubClientSecret:'crGithubSecret',gmailUser:'crGmailUser',gmailAppPassword:'crGmailPass',brevoApiKey:'crBrevo',resendApiKey:'crResend',emailFrom:'crEmailFrom',emailFromName:'crEmailFromName',tmdbApiKey:'crTmdb',payheroUsername:'crPayUser',payheroPassword:'crPayPass',payheroChannelId:'crPayChannel',paystackPublicKey:'crPaystackPublic',paystackSecretKey:'crPaystackSecret'};
 async function loadCreds(){try{const d=await api('/api/admin/credentials');
- $('credNote').textContent='Google '+(d.googleConfigured?'configured':'not set')+' · GitHub '+(d.githubConfigured?'configured':'not set')+' · Gmail '+(d.gmailConfigured?'configured':'not set')+' · PayHero '+(d.payheroConfigured?'configured':'not set')+' · '+Object.entries(d.fields).map(([k,v])=>k+' '+(v.masked||'—')).join(' · ')+(d.updatedAt?' · updated '+d.updatedAt.slice(0,16).replace('T',' '):'');
+ $('credNote').textContent='Google '+(d.googleConfigured?'configured':'not set')+' · GitHub '+(d.githubConfigured?'configured':'not set')+' · Gmail '+(d.gmailConfigured?'configured':'not set')+' · PayHero '+(d.payheroConfigured?'configured':'not set')+' · Paystack card '+(d.paystackConfigured?'configured':'not set')+' · '+Object.entries(d.fields).map(([k,v])=>k+' '+(v.masked||'—')).join(' · ')+(d.updatedAt?' · updated '+d.updatedAt.slice(0,16).replace('T',' '):'');
 }catch(e){$('credNote').textContent='Credentials unavailable: '+e.message}}
 $('credBtn').onclick=async()=>{const body={};for(const[k,id]of Object.entries(CRED_INPUTS))body[k]=$(id).value;
  try{const d=await api('/api/admin/credentials',{method:'POST',body:JSON.stringify(body)});
