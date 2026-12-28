@@ -385,7 +385,7 @@ header.adminbar{background:#070d1d!important;z-index:40}
 <section class="card" data-view="keys"><div class="row" style="justify-content:space-between"><h2>API keys</h2><input id="keySearch" placeholder="Search key / phone / plan"></div>
 <div class="chartcard" style="margin:0 0 16px"><h3>Key usage leaders today</h3><p class="sub">Most active keys, real counted requests</p><div id="keyLeaders"></div></div>
 <div class="row" style="margin-bottom:10px"><label class="muted">Sort</label><select id="keySort"><option value="new">Newest</option><option value="used">Most used today</option><option value="expiry">Expiry soonest</option></select></div>
-<div class="scroll"><table><thead><tr><th>Key</th><th>Plan</th><th>Status</th><th>Phone</th><th>Used today</th><th>IPs / devices</th><th>Last IP</th><th>Expires</th><th></th></tr></thead><tbody id="keys"></tbody></table></div></section>
+<div class="scroll"><table><thead><tr><th>Key</th><th>Plan</th><th>Status</th><th>Phone</th><th>Used today</th><th>Users today (IPs)</th><th>Last IP</th><th>Expires</th><th></th></tr></thead><tbody id="keys"></tbody></table></div></section>
 <section class="card" data-view="payments"><h2>Daraja credentials (database)</h2>
 <p class="muted" id="darajaNote">Loading… Keys are encrypted in the database; leave a field blank to keep the saved value. No Vercel env needed.</p>
 <div class="row"><input id="djKey" type="password" placeholder="Consumer key" style="flex:1"><input id="djSecret" type="password" placeholder="Consumer secret" style="flex:1"><input id="djPass" type="password" placeholder="Passkey" style="flex:1"></div>
@@ -415,7 +415,7 @@ header.adminbar{background:#070d1d!important;z-index:40}
 <div class="chartcard"><h3>Latency today</h3><p class="sub">Average and p95, milliseconds</p><div id="latChart"></div></div>
 </div>
 <div class="grid" id="anaTops" style="margin-top:14px"></div>
-<h3 style="margin:18px 0 6px">API today</h3><p class="muted" id="anaApi"></p>
+<div class="chartcard" id="apiTodayCard" style="margin-top:16px"><h3>API today</h3><p class="sub">Real counted requests today</p><div id="anaApi"></div></div>
 <h3 style="margin:18px 0 6px">Recent visits</h3>
 <div class="scroll"><table><thead><tr><th>Time</th><th>Page</th><th>Country</th><th>Device</th><th>Browser</th><th>Referrer</th><th>Visitor</th></tr></thead><tbody id="anaRecent"></tbody></table></div></section>
 <section class="card" data-view="users"><h2>Buyers</h2><div class="row"><input id="userSearch" placeholder="Search email / phone / plan" style="flex:1">
@@ -597,12 +597,15 @@ function renderKeys(){const q=$('keySearch').value.toLowerCase();
  hBars($('keyLeaders'),allKeys.slice().sort((a,b)=>(b.usedToday||0)-(a.usedToday||0)).slice(0,8).map(k=>({name:k.key,value:k.usedToday||0})));
  $('keys').innerHTML=rows.slice(0,100).map(k=>`<tr>
  <td class="mono">${esc(k.key)} <button class="ghost small" onclick="copyKey('${esc(k.key)}',this)">Copy</button></td><td>${esc(k.label||k.plan)}</td><td><span class="pill ${esc(k.status)}">${esc(k.status)}</span></td>
- <td>${esc(k.phone||'—')}</td><td>${esc(k.usedToday)} / ${esc(k.quotaPerDay||'unlimited')}</td><td>${esc((k.ipList||[]).length)} IPs · ${esc((k.deviceList||[]).length)} dev</td><td>${esc(k.lastIp||'—')}</td>
+ <td>${esc(k.phone||'—')}</td><td>${esc(k.usedToday)} / ${esc(k.quotaPerDay||'unlimited')}</td><td><b>${esc(k.usersToday??(k.ipList||[]).length)} user${(k.usersToday??(k.ipList||[]).length)===1?'':'s'}</b> · ${esc((k.deviceList||[]).length)} dev${(k.ipList||[]).length?`<details><summary>View IPs</summary>${k.ipList.map(x=>`<div class="mono">${esc(x.ip)} ×${esc(x.count)} <span class="muted">${esc(String(x.lastAt||'').slice(11,16))}</span></div>`).join('')}</details>`:''}</td><td>${esc(k.lastIp||'—')}</td>
  <td>${esc(String(k.expiresAt||'').slice(0,10))}</td>
  <td>${k.status==='revoked'?`<button class="ghost small" onclick="keyAction('reactivate','${esc(k.key)}')">Reactivate</button>`:`<button class="small" onclick="keyAction('revoke','${esc(k.key)}')">Revoke</button>`}
+ <button class="ghost small" onclick="deleteKey('${esc(k.key)}')">Delete</button>
  <button class="ghost small" onclick="blockIt('key','${esc(k.key)}')">Block key</button>${k.lastIp?` <button class="ghost small" onclick="blockIt('ip','${esc(k.lastIp)}')">Block IP</button>`:''}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">No keys yet</td></tr>'}
 async function keyAction(action,key){if(action==='revoke'&&!confirm('Revoke '+key+'? It stops working immediately.'))return;
  await api('/api/admin/keys/'+action,{method:'POST',body:JSON.stringify({key})});loadAll()}
+async function deleteKey(key){if(!confirm('Delete '+key+' permanently? This cannot be undone. Revoke keeps the record; Delete removes it.'))return;
+ await api('/api/admin/keys/delete',{method:'POST',body:JSON.stringify({key,confirm:true})});loadAll()}
 function drawChart(series){barChart($('chart'),series.map(x=>({label:x.date.slice(5),value:x.total})),'#e5322b')}
 
 async function loadAll(){
@@ -722,12 +725,12 @@ async function loadAnalytics(){
   $('anaTops').innerHTML=[topList('Top pages',a.topPages),topList('Referrers',a.topReferrers),topList('Countries',a.topCountries),
    topList('Devices',a.topDevices),topList('Browsers',a.topBrowsers),topList('OS',a.topOs)].join('');
   const t=a.apiToday;
-  $('anaApi').innerHTML='Requests today <b>'+esc(t.requests)+'</b> · unique IPs <b>'+esc(t.uniqueIps)+'</b> · avg latency <b>'+esc(t.latencyMs.avg??'—')+'ms</b> · p95 <b>'+esc(t.latencyMs.p95??'—')+'ms</b> ('+esc(t.latencyMs.samples)+' samples)<br>'+
+  $('anaApi').innerHTML='<div class="grid" style="margin-bottom:10px">'+stat(t.requests,'Requests today')+stat(t.uniqueIps,'Unique IPs')+stat((t.latencyMs.avg??'—')+'ms','Avg latency')+stat((t.latencyMs.p95??'—')+'ms','p95 ('+t.latencyMs.samples+' samples)')+'</div><p class="muted" style="line-height:1.9">'+
    'Movie searches <b>'+esc(t.movieKinds.search||0)+'</b> · streams <b>'+esc(t.movieKinds.stream||0)+'</b> · downloads <b>'+esc(t.movieKinds.download||0)+'</b><br>'+
    'Sports live <b>'+esc((t.sportsKinds||{}).live||0)+'</b> · data <b>'+esc((t.sportsKinds||{}).data||0)+'</b> · streams/channels <b>'+esc((t.sportsKinds||{}).streams||0)+'</b> · search <b>'+esc((t.sportsKinds||{}).search||0)+'</b> · news <b>'+esc((t.sportsKinds||{}).news||0)+'</b> · highlights <b>'+esc((t.sportsKinds||{}).highlights||0)+'</b> · replays <b>'+esc((t.sportsKinds||{}).replays||0)+'</b><br>'+
    'Errors by status: '+Object.entries(t.byStatus).map(([k,v])=>esc(k)+' '+esc(v)).join(' · ')+'<br>'+
    'Top endpoints: '+(t.topEndpoints.map(r=>esc(r.name)+' ('+esc(r.count)+')').join(' · ')||'none yet')+'<br>'+
-   'Top movie searches: '+(t.topSearchTerms.map(r=>esc(r.name)+' ('+esc(r.count)+')').join(' · ')||'none yet');
+   'Top movie searches: '+(t.topSearchTerms.map(r=>esc(r.name)+' ('+esc(r.count)+')').join(' · ')||'none yet')+'</p>';
   activityItems=activityItems.filter(x=>x.src!=='visit').concat(a.recentVisits.slice(0,8).map(v=>({src:'visit',at:v.at,cls:'b',text:'Visit '+v.page+' · '+v.country+' · '+v.device})));renderActivity();
   $('anaRecent').innerHTML=a.recentVisits.map(v=>`<tr><td>${esc(String(v.at).slice(5,16).replace('T',' '))}</td><td>${esc(v.page)}</td><td>${esc(v.country)}${v.city?' · '+esc(v.city):''}</td><td>${esc(v.device)}</td><td>${esc(v.browser)}</td><td>${esc(v.referrer)}</td><td>${v.newVisitor?'new':'returning'}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">No visits tracked yet</td></tr>';
  }catch(e){$('anaNote').textContent='Analytics unavailable: '+e.message}

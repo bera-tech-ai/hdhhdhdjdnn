@@ -1821,7 +1821,8 @@ async function adminRoute(req,res,u,p){
    lastIp:st.keyInfo&&st.keyInfo[k.key]?st.keyInfo[k.key].lastIp:null,
    ipList:st.keyInfo&&st.keyInfo[k.key]?Object.entries(st.keyInfo[k.key].ips).map(([ip,v])=>({ip,...v})).sort((a,b)=>b.count-a.count):[],
    deviceList:st.keyInfo&&st.keyInfo[k.key]?Object.entries(st.keyInfo[k.key].devices).map(([fp,v])=>({fp,...v})).sort((a,b)=>b.count-a.count):[],
-   ipsToday:keyIps.get(k.key)?keyIps.get(k.key).size:0})).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))})}
+   ipsToday:keyIps.get(k.key)?keyIps.get(k.key).size:0,
+   usersToday:st.keyInfo&&st.keyInfo[k.key]?Object.keys(st.keyInfo[k.key].ips||{}).length:0})).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))})}
  if(p==='/api/admin/keys/issue'&&req.method==='POST'){
   const b=await readBody(req),plan=ALL_PLANS[b.plan];
   if(!plan)return ajson(res,400,{error:'plan must be starter, unlimited or test'});
@@ -1834,6 +1835,14 @@ async function adminRoute(req,res,u,p){
   rec.revoked=p.endsWith('revoke');rec.revokedAt=rec.revoked?new Date().toISOString():null;
   await blobPutJson('keys/'+keyHash(key)+'.json',rec);keyCache.delete(key);
   return ajson(res,200,{apiKey:key,revoked:rec.revoked})}
+ if(p==='/api/admin/keys/delete'&&req.method==='POST'){
+  const b=await readBody(req),key=String(b.key||'').trim().toUpperCase();
+  if(b.confirm!==true)return ajson(res,400,{error:'confirm:true required to delete a key permanently'});
+  const rec=await blobGetJson('keys/'+keyHash(key)+'.json');
+  if(!rec)return ajson(res,404,{error:'key not found'});
+  await kvDel('keys/'+keyHash(key)+'.json');keyCache.delete(key);
+  audit('admin','delete-key',key+' ('+(rec.plan||'')+') deleted permanently');
+  return ajson(res,200,{apiKey:key,deleted:true})}
  if(p==='/api/admin/payments/test'&&req.method==='POST'){
   const b=await readBody(req);const phone=normPhone(b.phone);
   if(b.confirm!==true)return ajson(res,400,{error:'Confirm the number first — tick confirm to send the KES 1 test prompt.'});
