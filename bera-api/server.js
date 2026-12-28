@@ -971,6 +971,9 @@ async function sendResetEmail(to,link,kind){
   'If you did not request this, ignore this email — your password stays unchanged.\n\nBera API — beratech.loc.cc')}
 const reqLog=[],fraudEvents=[],loginFails=new Map(),burst=new Map(),keyIps=new Map(),invalidByIp=new Map();
 let statsCache=null,statsDirty=0,statsFlushAt=0;
+function sameIp(a,b){const n=x=>String(x||'').trim().toLowerCase().replace(/^::ffff:/,'');
+ const x=n(a),y=n(b);if(x===y)return true;
+ const loop=v=>v==='::1'||v==='127.0.0.1'||v==='localhost';return loop(x)&&loop(y)}
 function ipOf(req){return String(req.headers['x-vercel-forwarded-for']||req.headers['x-real-ip']||req.headers['x-forwarded-for']||req.socket?.remoteAddress||'anon').split(',')[0].trim()}
 const invalidKeyHits=new Map(),ipRate=new Map(),registerHits=new Map();
 function rateHit(map,key,limit,windowMs){const now=Date.now();const arr=(map.get(key)||[]).filter(t=>now-t<windowMs);arr.push(now);map.set(key,arr);if(map.size>5000)for(const[k,v]of map)if(!v.length||now-v[v.length-1]>windowMs)map.delete(k);return arr.length>limit}
@@ -989,6 +992,7 @@ async function saveBlocks(list){blockCache=list;blockCacheAt=Date.now();
 function activeBlock(list,type,value){const now=Date.now();
  return list.find(b=>b.active&&b.type===type&&b.value===value&&(!b.expiresAt||Date.parse(b.expiresAt)>now))||null}
 async function blockCheck(req,{key,userId}={}){
+ try{if(await isAdmin(req))return null}catch(e){}
  const list=await loadBlocks();
  return activeBlock(list,'ip',ipOf(req))||activeBlock(list,'device',deviceFp(req))
   ||(key?activeBlock(list,'key',String(key).toUpperCase()):null)
@@ -1994,17 +1998,29 @@ async function adminRoute(req,res,u,p){
   return ajson(res,200,{count:rows.length,paidCount:paid.length,manualCount:manualRows.length,revenueKES:paid.reduce((a,o)=>a+(o.amount||PLANS[o.plan].price),0),configured:paymentsConfigured(),paymentProvider:paymentProvider(),note:'Revenue counts only real paid orders (Daraja/PayHero); manual/test entries are KES 0.',payments:rows})}
  if(p==='/api/admin/abuse'){
   const st=await loadStats();const list=await loadBlocks(true);
+  // Owner self-heal: an authenticated admin visit auto-unblocks their own
+  // current IP/device, so a mistaken self-block can never lock the owner out.
+  const myIp=ipOf(req),myFp=deviceFp(req);let healed=0;
+  for(const b of list){if(b.active&&((b.type==='ip'&&sameIp(b.value,myIp))||(b.type==='device'&&b.value===myFp))){
+   b.active=false;b.unblockedAt=new Date().toISOString();b.unblockedBy='owner-self-heal';healed++}}
+  if(healed){await saveBlocks(list);audit('admin','unblock-self','auto-unblocked owner ip/device x'+healed)}
   const keySignals=Object.entries(st.keyInfo||{}).map(([key,v])=>({key,requests:v.count,lastAt:v.lastAt,lastIp:v.lastIp,
    distinctIps:Object.keys(v.ips).length,distinctDevices:Object.keys(v.devices).length,
    ips:Object.entries(v.ips).map(([ip,x])=>({ip,...x})).sort((a,b)=>b.count-a.count),
    devices:Object.entries(v.devices).map(([fp,x])=>({fp,...x})).sort((a,b)=>b.count-a.count)}))
    .sort((a,b)=>(b.distinctIps+b.distinctDevices)-(a.distinctIps+a.distinctDevices));
   const ipSignals=Object.values(st.ipInfo||{}).sort((a,b)=>b.count-a.count).slice(0,100);
-  return ajson(res,200,{blocklist:list,keySignals,ipSignals,
+  return ajson(res,200,{blocklist:list,keySignals,ipSignals,you:{ip:myIp,device:myFp,autoUnblocked:healed},
    note:'IPs/devices shown only in admin. Device = hashed browser fingerprint (user-agent + language). Sharing signal = many distinct IPs/devices on one key.'})}
  if((p==='/api/admin/abuse/block'||p==='/api/admin/abuse/unblock')&&req.method==='POST'){
   const b=await readBody(req);const list=await loadBlocks(true);
-  if(p.endsWith('/unblock')){const blk=list.find(x=>x.id===b.id)||list.find(x=>x.active&&x.type===b.type&&x.value===String(b.value||'').trim());if(!blk)return ajson(res,404,{error:'block not found'});
+  if(p.endsWith('/unblock')){
+   if(b.mine){const myIp=ipOf(req),myFp=deviceFp(req);let n=0;
+    for(const x of list){if(x.active&&((x.type==='ip'&&sameIp(x.value,myIp))||(x.type==='device'&&x.value===myFp))){
+     x.active=false;x.unblockedAt=new Date().toISOString();n++}}
+    if(n)await saveBlocks(list);audit('admin','unblock-mine','owner ip/device x'+n);
+    return ajson(res,200,{unblockedMine:n,ip:myIp,device:myFp})}
+   const blk=list.find(x=>x.id===b.id)||list.find(x=>x.active&&x.type===b.type&&x.value===String(b.value||'').trim());if(!blk)return ajson(res,404,{error:'block not found'});
    blk.active=false;blk.unblockedAt=new Date().toISOString();await saveBlocks(list);
    audit('admin','unblock',blk.type+' '+blk.value);return ajson(res,200,{unblocked:blk})}
   const type=['ip','device','key','user'].includes(b.type)?b.type:null;
@@ -2013,6 +2029,8 @@ async function adminRoute(req,res,u,p){
   if(type==='ip'&&!/^(\d{1,3}\.){3}\d{1,3}$/.test(norm)&&!/^[0-9a-fA-F:]{3,45}$/.test(norm))return ajson(res,400,{error:'enter a real IP address to block'});
   if(type==='device'&&!/^[0-9a-f]{16}$/.test(norm))return ajson(res,400,{error:'device fingerprint not recognised'});
   if(type==='key'&&!/^BERA-[A-Z2-9]{6}$/.test(norm))return ajson(res,400,{error:'enter a full BERA-XXXXXX key to block'});
+  if((type==='ip'&&sameIp(norm,ipOf(req)))||(type==='device'&&norm===deviceFp(req)))
+   return ajson(res,400,{error:'That is your own '+(type==='ip'?'IP':'device')+' — blocking it would lock you out, so it was not blocked.'});
   const existing=activeBlock(list,type,norm);if(existing)return ajson(res,200,{block:existing,already:true});
   const blk={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),type,value:norm,
    label:String(b.label||'').slice(0,120),reason:String(b.reason||'abuse').slice(0,200),

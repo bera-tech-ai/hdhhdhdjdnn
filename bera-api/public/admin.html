@@ -518,6 +518,9 @@ header.adminbar{background:#070d1d!important;z-index:40}
 <a href="/api/admin/export?type=payments"><button class="ghost">Payments CSV</button></a>
 <a href="/api/admin/export?type=visitors"><button class="ghost">Visitors CSV</button></a><a href="/api/admin/export?type=audit"><button class="ghost">Audit CSV</button></a><a href="/api/admin/export?type=alerts"><button class="ghost">Alerts CSV</button></a></div></section>
 <section class="card" data-view="abuse"><h2>Blocklist</h2><p class="muted" id="abuseNote">Loading…</p>
+<div class="row" style="margin:10px 0"><button onclick="unblockMine()">✓ Unblock my device &amp; IP</button><span class="muted" id="youInfo"></span></div>
+<div class="row"><select id="manualUnblockType"><option value="ip">IP address</option><option value="device">Device fingerprint</option><option value="key">API key</option><option value="user">Buyer id</option></select>
+<input id="manualUnblockValue" placeholder="Value to unblock" style="flex:1"><button class="ghost" onclick="manualUnblock()">Unblock</button></div><p class="muted" id="manualUnblockMsg"></p>
 <div class="scroll"><table><thead><tr><th>Type</th><th>Value</th><th>Reason</th><th>Expires</th><th>Status</th><th></th></tr></thead><tbody id="blocklist"></tbody></table></div></section>
 <section class="card" data-view="abuse"><h2>Key sharing signals</h2><p class="muted">Many distinct IPs/devices on one key can mean sharing. IPs shown only here in admin.</p>
 <div class="scroll"><table><thead><tr><th>Key</th><th>Requests</th><th>IPs</th><th>Devices</th><th>Last IP</th><th>Last seen</th><th>Block</th></tr></thead><tbody id="keySignals"></tbody></table></div></section>
@@ -791,12 +794,20 @@ async function blockIt(type,value,label){
   alert('Blocked '+type+' '+value);loadAbuse();loadAll()}catch(e){alert(e.message)}}
 async function unblockIt(id){if(!confirm('Unblock this entry?'))return;
  await api('/api/admin/abuse/unblock',{method:'POST',body:JSON.stringify({id})});loadAbuse()}
+async function unblockMine(){try{const d=await api('/api/admin/abuse/unblock',{method:'POST',body:JSON.stringify({mine:true})});
+ alert(d.unblockedMine?'Unblocked your device/IP ('+d.unblockedMine+' entr'+(d.unblockedMine===1?'y':'ies')+'). You are clear.':'Your device & IP are not blocked — you are clear.');loadAbuse()}catch(e){alert(e.message)}}
+async function manualUnblock(){const type=$('manualUnblockType').value,value=$('manualUnblockValue').value.trim();
+ if(!value){$('manualUnblockMsg').textContent='Enter a value to unblock.';return}
+ try{await api('/api/admin/abuse/unblock',{method:'POST',body:JSON.stringify({type,value})});
+  $('manualUnblockMsg').textContent='Unblocked '+type+' '+value;loadAbuse()}
+ catch(e){$('manualUnblockMsg').textContent=e.message}}
 async function loadAbuse(){
  try{const a=await api('/api/admin/abuse');$('abuseNote').textContent=a.note;
+  if(a.you)$('youInfo').textContent='You: '+a.you.ip+' · device '+a.you.device+(a.you.autoUnblocked?' · auto-unblocked ✓':' · not blocked ✓');
   $('blocklist').innerHTML=a.blocklist.map(b=>`<tr><td>${esc(b.type)}</td><td class="mono">${esc(b.label&&b.label!==b.value?b.label+' ('+b.value+')':b.value)}</td>
    <td>${esc(b.reason)}</td><td>${esc(b.expiresAt?String(b.expiresAt).slice(0,10):'permanent')}</td>
    <td>${b.active&&(!b.expiresAt||Date.parse(b.expiresAt)>Date.now())?'<span class="pill revoked">blocked</span>':'<span class="pill">inactive</span>'}</td>
-   <td>${b.active?`<button class="ghost small" onclick="unblockIt('${esc(b.id)}')">Unblock</button>`:''}</td></tr>`).join('')
+   <td>${b.active?`<button class="small" onclick="unblockIt('${esc(b.id)}')">✓ Unblock</button>`:''}</td></tr>`).join('')
    ||'<tr><td colspan="6" class="ok">No blocks. Clean.</td></tr>';
   $('keySignals').innerHTML=a.keySignals.map(k=>`<tr><td class="mono">${esc(k.key)}</td><td>${esc(k.requests)}</td>
    <td>${k.distinctIps>3?'<b class="err">'+esc(k.distinctIps)+'</b>':esc(k.distinctIps)}</td><td>${esc(k.distinctDevices)}</td>
