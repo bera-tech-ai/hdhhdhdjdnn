@@ -2174,6 +2174,32 @@ async function adminRoute(req,res,u,p){
   const r=await loadRegions(true);
   return ajson(res,200,{regions:r,currentCountry:countryOf(req),
    note:'Country from Vercel geo headers. Block = listed countries denied. Allow only = everyone else denied (unknown country denied). Applies to API, Movies, Sports and try-it; admin, status and payment callbacks are exempt.'})}
+ if(p==='/api/admin/activity/clear'&&req.method==='POST'){
+  // Clears ONLY the recent-activity log sources: audit events, alerts and
+  // recent visits. Keys, buyers, payments and analytics totals untouched.
+  const auditRows=storageReady()?await blobGetJson('admin/audit.json')||[]:[];
+  const alertRows=storageReady()?await blobGetJson('admin/alerts.json')||[]:[];
+  const visitRows=recentCache||(storageReady()?await blobGetJson('analytics/recent.json')||[]:[]);
+  // Suppress currently-derived alerts too, else error-spike/key-expiring
+  // would reappear in the feed immediately after clearing.
+  const derivedIds=[];const stA=await loadStats();
+  if((stA.byStatus['5xx']||0)>=20)derivedIds.push(alertId('error-spike',stA.date));
+  const nowA=Date.now();
+  for(const k of await listBlobJson('keys/')){const left=Date.parse(k.expiresAt)-nowA;
+   if(!k.revoked&&left>0&&left<3*864e5)derivedIds.push(alertId('key-expiring',k.key+k.expiresAt))}
+  const fraudSaved=storageReady()?await blobGetJson('admin/fraud.json')||[]:[];
+  for(const f of fraudSaved.slice(0,50))derivedIds.push(alertId('fraud',f.type+f.detail,f.at));
+  if(storageReady()){
+   const state=await blobGetJson('admin/alert-state.json')||{deleted:[],read:[]};
+   state.deleted=[...new Set([...(state.deleted||[]),...alertRows.map(x=>x.id||alertId(x.type,x.detail,x.at)),...derivedIds])].slice(-1000);
+   state.read=[];
+   await blobPutJson('admin/alert-state.json',state);
+   await blobPutJson('admin/audit.json',[]);
+   await blobPutJson('admin/alerts.json',[]);
+   await blobPutJson('analytics/recent.json',[])}
+  recentCache=[];
+  return ajson(res,200,{cleared:{audit:auditRows.length,alerts:alertRows.length+derivedIds.length,visits:visitRows.length},
+   message:'Recent activity cleared'})}
  if(p==='/api/admin/audit/clear'&&req.method==='POST'){
   const rows=storageReady()?await blobGetJson('admin/audit.json')||[]:[];
   if(storageReady())await blobPutJson('admin/audit.json',[]);

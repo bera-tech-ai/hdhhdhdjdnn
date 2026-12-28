@@ -353,7 +353,7 @@ th{white-space:nowrap}
 <a href="/api/admin/export?type=payments"><button class="ghost small">Export payments CSV</button></a>
 <a href="/status"><button class="ghost small">Public status</button></a></div></section>
 <section class="card" data-view="overview"><h2>System health</h2><div class="health" id="health"><p class="muted">Checking…</p></div></section>
-<section class="card" data-view="overview"><h2>Recent activity</h2><div class="feed" id="activity"><p class="muted">Loading activity…</p></div></section>
+<section class="card" data-view="overview"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2 style="margin:0">Recent activity</h2><button class="ghost small" id="clearActivityBtn" onclick="clearActivity()">Delete all</button></div><p class="muted" id="activityMsg"></p><div class="feed" id="activity"><p class="muted">Loading activity…</p></div></section>
 <div class="chartgrid" data-view="overview" style="margin-top:16px">
 <div class="chartcard"><h3>API requests</h3><p class="sub">Last 14 days, real counted requests</p><div id="chart"></div><p class="muted" id="cats"></p></div>
 <div class="chartcard"><h3>Revenue</h3><p class="sub">Paid orders only, last 30 days (KES)</p><div id="revChart"></div></div>
@@ -668,6 +668,14 @@ async function loadHealth(){
    item('Uptime checks',true,(st.uptime?st.uptime.percentOk+'% of '+st.uptime.checks+' checks':''))].join('');
   $('health').innerHTML=html;if($('health2'))$('health2').innerHTML=html;
  }catch(e){$('health').innerHTML='<p class="err">Health check unavailable</p>'}}
+async function clearActivity(){
+ if(!confirm('Delete ALL recent activity? This clears the activity log (audit events, alerts and recent visits) only. Keys, buyers, payments and analytics totals are not touched.'))return;
+ const btn=$('clearActivityBtn');btn.disabled=true;btn.textContent='Deleting…';
+ try{const d=await api('/api/admin/activity/clear',{method:'POST',body:'{}'});
+  activityItems=[];renderActivity();
+  $('activityMsg').textContent='Recent activity deleted ('+(d.cleared.audit+d.cleared.alerts+d.cleared.visits)+' entries cleared).'}
+ catch(e){$('activityMsg').textContent=e.message}
+ btn.disabled=false;btn.textContent='Delete all'}
 function renderActivity(){
  const items=activityItems.slice().sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,15);
  $('activity').innerHTML=items.length?items.map(x=>'<div class="it"><span class="dot '+(x.cls||'')+'"></span><div style="flex:1">'+esc(x.text)+'</div><time>'+esc(String(x.at).slice(5,16).replace('T',' '))+'</time></div>').join('')
