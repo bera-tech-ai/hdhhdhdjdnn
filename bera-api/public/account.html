@@ -324,7 +324,7 @@ const refParam=(new URLSearchParams(location.search).get('ref')||'').trim().toUp
 if(refParam)try{sessionStorage.setItem('beraRef',refParam)}catch(e){}
 const refCode=refParam||(()=>{try{return sessionStorage.getItem('beraRef')||''}catch(e){return ''}})();
 const nextUrl=/^\/(pricing|account|movies)?(#[a-z]+)?$/.test(nextRaw)?nextRaw:null;
-async function api(path,opts){const r=await fetch(path,{headers:{'content-type':'application/json'},...(opts||{})});
+async function api(path,opts){const r=await fetch(path,{credentials:'same-origin',cache:'no-store',headers:{'content-type':'application/json'},...(opts||{})});
  const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d}
 
 const oauthErr=new URLSearchParams(location.search).get('oauth_error');
@@ -346,7 +346,10 @@ function showAuth(){
  $('authSwitch').innerHTML=mode==='register'?'Already have an account? <a href="/login'+(nextUrl?'?next='+encodeURIComponent(nextUrl):'')+'">Log in</a>':'New here? <a href="/register'+(nextUrl?'?next='+encodeURIComponent(nextUrl):'')+'">Create account</a>';
 }
 async function loadMe(){
- try{me=await api('/api/account/me')}catch(e){showAuth();return}
+ try{me=await api('/api/account/me')}catch(e){
+  // Just after Google/GitHub redirect the session may need one beat to land.
+  await new Promise(r=>setTimeout(r,900));
+  try{me=await api('/api/account/me')}catch(e2){showAuth();return}}
  if(nextUrl&&(location.pathname==='/register'||location.pathname==='/login')){location.href=nextUrl;return}
  $('authView').style.display='none';$('dashView').style.display='block';
  $('who').textContent=me.user.email+' · '+me.user.phone+' · joined '+String(me.user.createdAt).slice(0,10);

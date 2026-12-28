@@ -229,7 +229,7 @@ async function kvGetRaw(p){
  if(!found&&blob){const b=await blobGetJsonRaw(p);
    if(b!=null){v=storedForm(p,b);found=true;
     if(dbUrl()){try{await pgInit();await pg().query('INSERT INTO bera_kv(key,value,updated) VALUES($1,$2,now()) ON CONFLICT(key) DO NOTHING',[p,JSON.stringify(v)])}catch(e){console.error('kvBackfill',p,e.message)}}}}
- kvCache.set(p,{t:Date.now(),v:found?kvClone(v):null});
+ if(found)kvCache.set(p,{t:Date.now(),v:kvClone(v)});else kvCache.delete(p);
  return found?kvClone(v):null}
 async function blobGetJson(p){const o=await kvGetRaw(p);
  if(o&&typeof o==='object'){if(o.key)o.key=decField(o.key);const m=String(p).match(/^keys\/([a-f0-9]{64})\.json$/);if(m)o._hash=m[1]}return o}
@@ -1190,14 +1190,22 @@ async function loadUser(id){return id?await blobGetJson('users/'+id+'.json'):nul
 async function saveUser(u){await blobPutJson('users/'+u.id+'.json',u)}
 function sessionSig(userId,exp,ver){return bcrypto.createHmac('sha256',sessionSecret()).update(userId+'.'+exp+(ver?'.v'+ver:'')).digest('hex')}
 function sessionToken(userId,ver){const exp=Date.now()+30*864e5;return userId+'.'+exp+'.'+sessionSig(userId,exp,ver||0)}
-function setSession(res,userId,ver,req){res.setHeader('set-cookie',sessionCookie(req,sessionToken(userId,ver),SESSION_MAX_AGE))}
+function sessionCookies(req,value,maxAge){
+ // Domain + host-only twins with the same token: a stale cookie of either
+ // kind can never shadow the fresh login (the /account login loop).
+ const base='bera_session='+encodeURIComponent(value)+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age='+maxAge+'; Expires='+new Date(Date.now()+maxAge*1000).toUTCString();
+ const dom=cookieDomain(req);return dom?[base+dom,base]:[base]}
+function setSession(res,userId,ver,req){res.setHeader('set-cookie',sessionCookies(req,sessionToken(userId,ver),SESSION_MAX_AGE))}
 async function sessionUser(req){
- const m=String(req.headers.cookie||'').match(/bera_session=([^;]+)/);if(!m)return null;
- const parts=decodeURIComponent(m[1]).split('.');if(parts.length!==3)return null;
- const[id,exp,sig]=parts;if(Date.now()>+exp)return null;
- const u=await loadUser(id);if(!u||u.disabled)return null;
- if(!safeEq(sig,sessionSig(id,exp,u.sessionVersion||0)))return null;
- if(activeBlock(await loadBlocks(),'user',u.id))return null;return u}
+ const all=[...String(req.headers.cookie||'').matchAll(/bera_session=([^;]+)/g)].map(m=>m[1]);
+ for(const raw of all){
+  let parts;try{parts=decodeURIComponent(raw).split('.')}catch(e){continue}
+  if(parts.length!==3)continue;
+  const[id,exp,sig]=parts;if(Date.now()>+exp)continue;
+  const u=await loadUser(id);if(!u||u.disabled)continue;
+  if(!safeEq(sig,sessionSig(id,exp,u.sessionVersion||0)))continue;
+  if(activeBlock(await loadBlocks(),'user',u.id))return null;return u}
+ return null}
 function publicUser(u){return{id:u.id,email:u.email,phone:u.phone,name:u.name||null,providers:Object.keys(u.oauth||{}),hasPassword:!!u.passHash,createdAt:u.createdAt,lastLoginAt:u.lastLoginAt||null}}
 async function audit(actor,action,detail){
  const ev={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),at:new Date().toISOString(),actor,action,detail:String(detail||'').slice(0,200)};
@@ -1542,8 +1550,8 @@ async function oauthRoute(req,res,u,p){await loadCredSettings();
   const profile=await oauthProfile(provider,code,saved.verifier,redirectUri,saved.nonce);
   const user=await oauthLoginUser(req,provider,profile,saved.ref);
   const clear='bera_oauth=; HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=0';
-  const session=sessionCookie(req,sessionToken(user.id,user.sessionVersion||0),SESSION_MAX_AGE);
-  return redirectTo(res,safeNextPath(saved.next),[clear,session]);
+  const session=sessionCookies(req,sessionToken(user.id,user.sessionVersion||0),SESSION_MAX_AGE);
+  return redirectTo(res,safeNextPath(saved.next),[clear,...session]);
  }catch(e){
   console.error('oauth callback',provider,e.message);
   return oauthFail(res,provider,/disabled/.test(e.message)?e.message:/verified email/.test(e.message)?'Your '+provider+' email is not verified — verify it there, or use email + password':'Login failed — try again or use email + password')}}
@@ -1618,7 +1626,7 @@ async function accountRoute(req,res,u,p){
   audit(user.email,'reset-password','password reset via email link; sessions invalidated');
   return json(res,200,{reset:true,message:'Password updated. Log in with your new password.'})}
  if(p==='/api/account/logout'&&req.method==='POST'){
-  res.setHeader('set-cookie',[sessionCookie(req,'',0),'bera_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0']);
+  res.setHeader('set-cookie',sessionCookies(req,'',0));
   return json(res,200,{loggedIn:false})}
  const user=await sessionUser(req);
  if(!user)return json(res,401,{error:'login required',login:'/login'});
