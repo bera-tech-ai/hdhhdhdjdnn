@@ -55,7 +55,26 @@ async function fileName(id,title,artist){
  const name=safeName((artist||m.artist)?(artist||m.artist)+' - '+m.title:m.title);
  return name||id;
 }
+// Music audio via Cloudflare: when SEG_BASE is set (Vercel), never proxy
+// audio bytes through this instance. Redirect to the seg Worker /audio
+// route with HMAC-signed upstream converter URLs; the Worker fetches
+// upstream direct and streams/caches — audio bytes bypass Vercel, same
+// as movie segments. Movie seg chain untouched.
+function audioWorkerUrl(id,upstreamUrls,download,fname){
+ const b64=x=>Buffer.from(String(x||''),'utf8').toString('base64url');
+ const u=b64(JSON.stringify(upstreamUrls)),n=b64(fname),dl=download?'1':'0';
+ const e=Math.floor(Date.now()/1000)+1800;
+ const secret=process.env.SEG_SIGNING_SECRET||process.env.SEG_TOKEN_SECRET||'bera-seg-v2';
+ const sig=bcrypto.createHmac('sha256',secret).update(['audio',id,dl,e,u,n].join('|')).digest('hex').slice(0,32);
+ return `${SEG_BASE}/audio/${enc(id)}.mp3?u=${u}&n=${n}&dl=${dl}&e=${e}&s=${sig}`;
+}
 async function streamAudio(req,res,id,download,title,artist){
+ if(SEG_BASE){
+  const fname=(download||title)?await fileName(id,title,artist):id;
+  const urls=[`https://ytm.xcasper.tech/api/s4/${enc(id)}`,`https://ytv.xcasper.tech/api/s4/${enc(id)}`,`https://ytv.xcasper.tech/api/download/${enc(id)}?format=mp3&bitrate=128`];
+  res.writeHead(302,{location:audioWorkerUrl(id,urls,download,fname),'x-bera-source':'cloudflare','cache-control':'private, no-store','access-control-allow-origin':'*'});
+  return res.end();
+ }
  if(NO_MEDIA_PROXY){res.writeHead(503,{'content-type':'application/json','access-control-allow-origin':'*'});return res.end(JSON.stringify({error:'music streaming proxy disabled on this host'}))}
  // Inline play with no title: skip metadata lookup so first byte is not delayed.
  const fname=(download||title)?await fileName(id,title,artist):id;
@@ -2349,7 +2368,9 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
   if(p==='/api/download/facebook'){const url=u.searchParams.get('url')||'';if(!/(facebook\.com|fb\.watch)\//i.test(url))return json(res,400,{error:'valid Facebook url required'});const d=await getJson('https://fb.xcasper.tech/scrape-best?url='+enc(url));return json(res,200,{result:d})}
   if(p==='/api/audiomack/search'){const d=await getJson('https://am.xcasper.tech/api/search?q='+enc(q));return json(res,200,{query:q,count:d.count,results:d.results})}
   const amdl=p.match(/^\/api\/audiomack\/download\/(.+)$/);
-  if(amdl)return proxyBinary(res,`https://am.xcasper.tech/api/download/${enc(decodeURIComponent(amdl[1]))}`,'audio/mpeg',(u.searchParams.get('title')||'song')+'.mp3');
+  if(amdl){const amid=decodeURIComponent(amdl[1]),amname=safeName(u.searchParams.get('title')||'song')||'song';
+   if(SEG_BASE){res.writeHead(302,{location:audioWorkerUrl('am-'+bcrypto.createHash('sha256').update(amid).digest('hex').slice(0,16),[`https://am.xcasper.tech/api/download/${enc(amid)}`],true,amname),'x-bera-source':'cloudflare','cache-control':'private, no-store','access-control-allow-origin':'*'});return res.end()}
+   return proxyBinary(res,`https://am.xcasper.tech/api/download/${enc(amid)}`,'audio/mpeg',amname+'.mp3')}
   if(p==='/api/spotify/info'){const url=u.searchParams.get('url')||'';const id=(url.match(/track\/([A-Za-z0-9]+)/)||[])[1];if(!id)return json(res,400,{error:'spotify track url required'});
    const r=await fetch('https://open.spotify.com/embed/track/'+id,{headers:{'user-agent':UA},signal:AbortSignal.timeout(15000)});const h=await r.text();
    const title=stripTags((h.match(/<title[^>]*>([^<]+)<\/title>/)||[])[1]||'');return json(res,200,{id,title:title.replace(/\s*\|\s*Spotify$/,''),embed:'https://open.spotify.com/embed/track/'+id})}

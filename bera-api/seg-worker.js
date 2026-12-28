@@ -50,12 +50,76 @@ function isVideoSeg(b) {
   const box = String.fromCharCode(b[4], b[5], b[6], b[7]);
   return ["ftyp", "styp", "moof", "mdat"].includes(box);
 }
+
+// Music audio (separate from movie seg chain above/below — seg logic
+// untouched): /audio/<id>.mp3?u=base64url(JSON upstream urls)&n=name
+// &dl=0|1&e=expiry&s=HMAC(['audio',id,dl,e,u,n]) — server.js redirects
+// here so audio bytes flow upstream -> Cloudflare -> client, never Vercel.
+async function handleAudio(request, env, ctx, url, cors) {
+  const m = url.pathname.match(/^\/audio\/([A-Za-z0-9_-]{1,64})\.mp3$/);
+  if (!m || !["GET", "HEAD"].includes(request.method))
+    return new Response("not found", { status: 404, headers: cors });
+  const id = m[1], q = url.searchParams;
+  const e = +(q.get("e") || 0), dl = q.get("dl") === "1" ? "1" : "0";
+  const secret = (env && (env.SEG_SIGNING_SECRET || env.SEG_TOKEN_SECRET)) || "bera-seg-v2";
+  const expect = (await hmacHex(secret, ["audio", id, dl, e, q.get("u") || "", q.get("n") || ""].join("|"))).slice(0, 32);
+  if (!e || Date.now() / 1000 > e || expect !== (q.get("s") || ""))
+    return new Response("bad audio signature", { status: 403, headers: cors });
+  let upstreams = [], name = id;
+  try {
+    upstreams = JSON.parse(b64urlDecode(q.get("u") || "")).map(publicUpstream).filter(Boolean);
+    name = b64urlDecode(q.get("n") || "") || id;
+  } catch (err) { upstreams = []; }
+  if (!upstreams.length) return new Response("no upstream", { status: 502, headers: cors });
+  name = name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "").slice(0, 120) || id;
+  const disposition = `${dl === "1" ? "attachment" : "inline"}; filename="${name.replace(/[^\x20-\x7e]/g, "")}.mp3"; filename*=UTF-8''${encodeURIComponent(name + ".mp3")}`;
+  const range = request.headers.get("Range");
+  const cache = caches.default;
+  const cacheKey = new Request(`https://audio-cache.internal/${id}.mp3`);
+  const serve = (res, source) => {
+    const out = new Headers(res.headers);
+    for (const [k, v] of Object.entries(cors)) out.set(k, v);
+    out.set("Content-Type", "audio/mpeg");
+    out.set("Content-Disposition", disposition);
+    out.set("Accept-Ranges", "bytes");
+    out.set("X-Bera-Source", "cloudflare");
+    out.set("X-Bera-Audio-Source", source);
+    out.set("Access-Control-Expose-Headers", "Content-Length, Content-Range, Content-Disposition, X-Bera-Source, X-Bera-Audio-Source");
+    return new Response(request.method === "HEAD" ? null : res.body, { status: res.status, headers: out });
+  };
+  if (!range && request.method === "GET") {
+    const hit = await cache.match(cacheKey);
+    if (hit) return serve(hit, "cloudflare-cache");
+  }
+  let lastErr = null;
+  for (const up of upstreams) {
+    try {
+      const headers = { "user-agent": UA, accept: "audio/*,*/*" };
+      if (range) headers.range = range;
+      const r = await fetch(up.href, { headers, redirect: "follow", signal: AbortSignal.timeout(55000) });
+      const ct = r.headers.get("content-type") || "";
+      if ((!r.ok && r.status !== 206) || !(ct.includes("audio") || ct.includes("octet-stream"))) {
+        lastErr = new Error("upstream " + r.status + " " + ct); continue;
+      }
+      const h = new Headers();
+      for (const k of ["content-length", "content-range"]) if (r.headers.get(k)) h.set(k, r.headers.get(k));
+      h.set("Cache-Control", "public, max-age=86400");
+      const res = new Response(r.body, { status: r.status, headers: h });
+      if (!range && request.method === "GET" && r.status === 200)
+        ctx.waitUntil(cache.put(cacheKey, res.clone()));
+      return serve(res, "cloudflare-upstream");
+    } catch (err) { lastErr = err; }
+  }
+  return new Response("audio unavailable: " + (lastErr && lastErr.message || ""), { status: 502, headers: cors });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS" };
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (url.pathname === "/healthz") return new Response("ok", { headers: cors });
+    if (url.pathname.startsWith("/audio/")) return handleAudio(request, env, ctx, url, cors);
     const m = url.pathname.match(/^\/seg\/([a-f0-9]{16,64})\/([a-f0-9]{36})\/(\d+|init)\.ts$/);
     if (!m || !["GET", "HEAD"].includes(request.method))
       return new Response("not found", { status: 404, headers: cors });
