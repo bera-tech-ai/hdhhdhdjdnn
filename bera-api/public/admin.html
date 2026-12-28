@@ -285,6 +285,21 @@ th{white-space:nowrap}
  .scroll{margin-left:-14px;margin-right:-14px;padding-left:14px;padding-right:14px}
  .viewhead{align-items:center}
 }
+</style><style id="mobile-cards-1228">
+@media(max-width:760px){
+ .scroll:has(>#keys),.scroll:has(table #keys),.scroll:has(table #users){overflow:visible;margin:12px 0 0;padding:0}
+ .scroll:has(table #keys) table,.scroll:has(table #users) table{width:100%;min-width:0}
+ .scroll:has(table #keys) thead,.scroll:has(table #users) thead{display:none}
+ .scroll:has(table #keys) tbody,.scroll:has(table #users) tbody{display:grid;gap:12px}
+ .scroll:has(table #keys) tr,.scroll:has(table #users) tr{display:block;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:6px 14px}
+ .scroll:has(table #keys) td,.scroll:has(table #users) td{display:flex;justify-content:space-between;align-items:center;gap:16px;white-space:normal;word-break:break-word;text-align:right;padding:9px 0;border-bottom:1px solid #16203a;position:static;background:transparent}
+ .scroll:has(table #keys) td:last-child,.scroll:has(table #users) td:last-child{border-bottom:0;flex-wrap:wrap;justify-content:flex-end}
+ .scroll:has(table #keys) td::before,.scroll:has(table #users) td::before{content:"";color:var(--dim);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;text-align:left;flex:none}
+ .scroll:has(table #keys) td[colspan]::before,.scroll:has(table #users) td[colspan]::before{display:none}
+ .scroll:has(table #keys) td:first-child,.scroll:has(table #users) td:first-child{font-weight:700;font-size:15px}
+ #keys td:nth-child(1)::before{content:"Key"}#keys td:nth-child(2)::before{content:"Plan"}#keys td:nth-child(3)::before{content:"Status"}#keys td:nth-child(4)::before{content:"Phone"}#keys td:nth-child(5)::before{content:"Used today"}#keys td:nth-child(6)::before{content:"IPs / devices"}#keys td:nth-child(7)::before{content:"Last IP"}#keys td:nth-child(8)::before{content:"Expires"}#keys td:nth-child(9)::before{content:"Actions"}
+ #users td:nth-child(1)::before{content:"Email"}#users td:nth-child(2)::before{content:"Sign-in"}#users td:nth-child(3)::before{content:"Phone"}#users td:nth-child(4)::before{content:"Plan"}#users td:nth-child(5)::before{content:"Key"}#users td:nth-child(6)::before{content:"Expiry"}#users td:nth-child(7)::before{content:"Last IP / device"}#users td:nth-child(8)::before{content:"Joined"}#users td:nth-child(9)::before{content:"Last login"}#users td:nth-child(10)::before{content:"Actions"}
+}
 </style></head><body>
 <header class="adminbar"><span class="wordmark"><span class="mark">B<i>▶</i></span>Bera API <span style="color:var(--dim);font-weight:600">Admin</span></span><div class="row"><a href="/">Docs</a><a href="/pricing">Pricing</a><button class="ghost small" id="logout" style="display:none">Log out</button></div></header>
 <main class="adminmain">
