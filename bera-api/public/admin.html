@@ -318,6 +318,23 @@ header.adminbar{background:#070d1d!important;z-index:40}
  .scroll td::before{flex:0 1 auto}
 }
 @media(max-width:380px){#anaTops{grid-template-columns:1fr}}
+</style><style id="admin-keys-nav-1228">
+/* Keys card: key + actions wrap cleanly, never overflow the card */
+#keys td.mono{word-break:break-all}
+#keys td .keynote{display:block;font-size:11px;color:var(--dim);font-weight:400;margin-top:2px}
+@media(max-width:760px){
+ #keys td:first-child{justify-content:space-between;gap:10px}
+ #keys td:first-child .keywrap{text-align:right;min-width:0}
+ #keys td:last-child{gap:8px}
+ #keys td:last-child button{flex:1 1 30%;min-width:86px}
+ #keys details{text-align:right}
+ #keys details .mono{word-break:break-all}
+ /* Bottom nav: every section reachable, active tab never clipped off-screen */
+ .bottomnav{scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;padding-left:8px;padding-right:24px;gap:4px}
+ .bottomnav::-webkit-scrollbar{display:none}
+ .bottomnav a{flex:0 0 auto;min-width:62px;scroll-snap-align:center}
+ main.adminmain{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+}
 </style></head><body>
 <header class="adminbar"><span class="wordmark"><span class="mark">B<i>▶</i></span>Bera API <span style="color:var(--dim);font-weight:600">Admin</span></span><div class="row"><a href="/">Docs</a><a href="/pricing">Pricing</a><button class="ghost small" id="logout" style="display:none">Log out</button></div></header>
 <main class="adminmain">
@@ -554,7 +571,7 @@ function showView(v){if(!VIEWS.includes(v))v='overview';
  let h=document.getElementById('viewhead');
  if(!h){h=document.createElement('div');h.id='viewhead';h.className='viewhead';document.getElementById('views').prepend(h)}
  h.innerHTML='<div><h1>'+TITLES[v][0]+'</h1><p>'+TITLES[v][1]+'</p></div><button class="ghost small" onclick="loadAll();loadAnalytics();loadExtras()">Refresh</button>';
- window.scrollTo({top:0});}
+ window.scrollTo({top:0});const bn=document.querySelector('.bottomnav a.on');if(bn)bn.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});}
 window.addEventListener('hashchange',()=>showView(location.hash.slice(1)));
 function emptyChart(el,msg){el.innerHTML='<div class="chartempty">'+esc(msg||'No data yet — real activity will appear here.')+'</div>'}
 function barChart(el,series,color,fmt){ // series [{label,value}]
@@ -599,16 +616,16 @@ function renderKeys(){const q=$('keySearch').value.toLowerCase();
  else if(sort==='expiry')rows.sort((a,b)=>String(a.expiresAt).localeCompare(String(b.expiresAt)));
  hBars($('keyLeaders'),allKeys.slice().sort((a,b)=>(b.usedToday||0)-(a.usedToday||0)).slice(0,8).map(k=>({name:k.key,value:k.usedToday||0})));
  $('keys').innerHTML=rows.slice(0,100).map(k=>`<tr>
- <td class="mono">${esc(k.key)} <button class="ghost small" onclick="copyKey('${esc(k.key)}',this)">Copy</button></td><td>${esc(k.label||k.plan)}</td><td><span class="pill ${esc(k.status)}">${esc(k.status)}</span></td>
+ <td class="mono"><span class="keywrap">${esc(k.key)}${k.keyReadable?` <button class="ghost small" onclick="copyKey('${esc(k.key)}',this)">Copy</button>`:'<span class="keynote">stored encrypted — revoke/delete still work</span>'}</span></td><td>${esc(k.label||k.plan)}</td><td><span class="pill ${esc(k.status)}">${esc(k.status)}</span></td>
  <td>${esc(k.phone||'—')}</td><td>${esc(k.usedToday)} / ${esc(k.quotaPerDay||'unlimited')}</td><td><b>${esc(k.usersToday??(k.ipList||[]).length)} user${(k.usersToday??(k.ipList||[]).length)===1?'':'s'}</b> · ${esc((k.deviceList||[]).length)} dev${(k.ipList||[]).length?`<details><summary>View IPs</summary>${k.ipList.map(x=>`<div class="mono">${esc(x.ip)} ×${esc(x.count)} <span class="muted">${esc(String(x.lastAt||'').slice(11,16))}</span></div>`).join('')}</details>`:''}</td><td>${esc(k.lastIp||'—')}</td>
  <td>${esc(String(k.expiresAt||'').slice(0,10))}</td>
- <td>${k.status==='revoked'?`<button class="ghost small" onclick="keyAction('reactivate','${esc(k.key)}')">Reactivate</button>`:`<button class="small" onclick="keyAction('revoke','${esc(k.key)}')">Revoke</button>`}
- <button class="ghost small" onclick="deleteKey('${esc(k.key)}')">Delete</button>
- <button class="ghost small" onclick="blockIt('key','${esc(k.key)}')">Block key</button>${k.lastIp?` <button class="ghost small" onclick="blockIt('ip','${esc(k.lastIp)}')">Block IP</button>`:''}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">No keys yet</td></tr>'}
-async function keyAction(action,key){if(action==='revoke'&&!confirm('Revoke '+key+'? It stops working immediately.'))return;
- await api('/api/admin/keys/'+action,{method:'POST',body:JSON.stringify({key})});loadAll()}
-async function deleteKey(key){if(!confirm('Delete '+key+' permanently? This cannot be undone. Revoke keeps the record; Delete removes it.'))return;
- await api('/api/admin/keys/delete',{method:'POST',body:JSON.stringify({key,confirm:true})});loadAll()}
+ <td>${k.status==='revoked'?`<button class="ghost small" onclick="keyAction('reactivate','${esc(k.key)}','${esc(k.keyHash||'')}')">Reactivate</button>`:`<button class="small" onclick="keyAction('revoke','${esc(k.key)}','${esc(k.keyHash||'')}')">Revoke</button>`}
+ <button class="ghost small" onclick="deleteKey('${esc(k.key)}','${esc(k.keyHash||'')}')">Delete</button>
+ ${k.keyReadable?`<button class="ghost small" onclick="blockIt('key','${esc(k.key)}')">Block key</button>`:''}${k.lastIp?` <button class="ghost small" onclick="blockIt('ip','${esc(k.lastIp)}')">Block IP</button>`:''}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">No keys yet</td></tr>'}
+async function keyAction(action,key,hash){if(action==='revoke'&&!confirm('Revoke '+key+'? It stops working immediately.'))return;
+ await api('/api/admin/keys/'+action,{method:'POST',body:JSON.stringify({key,hash})});loadAll()}
+async function deleteKey(key,hash){if(!confirm('Delete '+key+' permanently? This cannot be undone. Revoke keeps the record; Delete removes it.'))return;
+ await api('/api/admin/keys/delete',{method:'POST',body:JSON.stringify({key,hash,confirm:true})});loadAll()}
 function drawChart(series){barChart($('chart'),series.map(x=>({label:x.date.slice(5),value:x.total})),'#e5322b')}
 
 async function loadAll(){

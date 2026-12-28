@@ -180,9 +180,23 @@ const KEY_ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const usage=new Map(),orders=new Map(),keyCache=new Map();
 function newKey(){let s='';const b=bcrypto.randomBytes(6);for(let i=0;i<6;i++)s+=KEY_ALPHA[b[i]%KEY_ALPHA.length];return 'BERA-'+s}
 function keyHash(k){return bcrypto.createHash('sha256').update(String(k).trim().toUpperCase()).digest('hex')}
-function blobEncKey(){const sec=process.env.BERA_DATA_KEY||process.env.BLOB_READ_WRITE_TOKEN||process.env.DATABASE_URL||'';return sec?bcrypto.createHash('sha256').update('bera-data:'+sec).digest():null}
-function encField(v){const k=blobEncKey();if(!k||typeof v!=='string'||!v)return v;const iv=bcrypto.randomBytes(12),c=bcrypto.createCipheriv('aes-256-gcm',k,iv);const ct=Buffer.concat([c.update(v,'utf8'),c.final()]);return 'enc:v1:'+iv.toString('base64')+':'+c.getAuthTag().toString('base64')+':'+ct.toString('base64')}
-function decField(v){if(typeof v!=='string'||!v.startsWith('enc:v1:'))return v;const k=blobEncKey();if(!k)return v;try{const[, ,iv,tag,ct]=v.split(':');const d=bcrypto.createDecipheriv('aes-256-gcm',k,Buffer.from(iv,'base64'));d.setAuthTag(Buffer.from(tag,'base64'));return Buffer.concat([d.update(Buffer.from(ct,'base64')),d.final()]).toString('utf8')}catch(e){return v}}
+function encSecrets(){return [...new Set([process.env.BERA_DATA_KEY,process.env.BLOB_READ_WRITE_TOKEN,process.env.DATABASE_URL,process.env.POSTGRES_URL,process.env.NEON_DATABASE_URL].filter(Boolean))]}
+function blobEncKey(){const sec=encSecrets()[0]||'';return sec?bcrypto.createHash('sha256').update('bera-data:'+sec).digest():null}
+function isEncField(v){return typeof v==='string'&&v.startsWith('enc:v1:')}
+function encField(v){if(isEncField(v))return v;const k=blobEncKey();if(!k||typeof v!=='string'||!v)return v;const iv=bcrypto.randomBytes(12),c=bcrypto.createCipheriv('aes-256-gcm',k,iv);const ct=Buffer.concat([c.update(v,'utf8'),c.final()]);return 'enc:v1:'+iv.toString('base64')+':'+c.getAuthTag().toString('base64')+':'+ct.toString('base64')}
+// Try every configured secret: records encrypted before a DATABASE_URL/token
+// change stay readable while the old value exists under another env name.
+function decField(v){if(!isEncField(v))return v;const[, ,iv,tag,ct]=v.split(':');
+ for(const sec of encSecrets()){try{const k=bcrypto.createHash('sha256').update('bera-data:'+sec).digest();
+  const d=bcrypto.createDecipheriv('aes-256-gcm',k,Buffer.from(iv,'base64'));d.setAuthTag(Buffer.from(tag,'base64'));
+  return Buffer.concat([d.update(Buffer.from(ct,'base64')),d.final()]).toString('utf8')}catch(e){}}
+ return v}
+// A stored key is only displayable when it decrypted to a real BERA- key;
+// otherwise show a mask, never the raw enc:v1 ciphertext.
+function readableKey(k){return typeof k==='string'&&/^BERA-[A-Z2-9]{6}$/.test(k)?k:null}
+function displayKey(k){return readableKey(k)||'BERA-••••••'}
+function recHash(rec){if(rec&&/^[a-f0-9]{64}$/.test(rec._hash||''))return rec._hash;const rk=readableKey(rec&&rec.key);return rk?keyHash(rk):null}
+function keyPath(rec){const h=recHash(rec);return h?'keys/'+h+'.json':null}
 async function blobGetJsonRaw(p){if(!blob)return null;try{let t=null;try{const r=await blob.get(p,{access:'private',useCache:false,token:blobToken()});if(r&&r.stream)t=await new Response(r.stream).text()}catch(e){console.error('blobGet',p,e.message)}
  if(t===null){const l=await blob.list({prefix:p,limit:10,token:blobToken()});const b=(l.blobs||[]).find(x=>x.pathname===p);if(!b)return null;const r=await fetch(b.downloadUrl||b.url,{headers:{authorization:'Bearer '+blobToken()}});if(!r.ok)throw new Error('blob fetch '+r.status);t=await r.text()}
  const o=JSON.parse(t);if(o&&typeof o==='object'&&o.key)o.key=decField(o.key);return o}catch(e){console.error('blobGetFallback',p,e.message);return null}}
@@ -206,7 +220,7 @@ async function pgInit(){const pool=pg();if(!pool)return false;
  return pgReady}
 const kvCache=new Map();
 function kvClone(v){return v==null?v:JSON.parse(JSON.stringify(v))}
-function storedForm(p,obj){let out=obj;if(obj&&typeof obj==='object'&&!Array.isArray(obj)&&obj.key&&/^(keys|orders|manual)\//.test(p))out={...obj,key:encField(obj.key)};return out}
+function storedForm(p,obj){let out=obj;if(obj&&typeof obj==='object'&&!Array.isArray(obj)){out={...obj};delete out._path;delete out._hash;if(out.key&&/^(keys|orders|manual)\//.test(p))out.key=encField(out.key)}return out}
 async function kvGetRaw(p){
  const c=kvCache.get(p);if(c&&Date.now()-c.t<30000)return kvClone(c.v);
  let v=null,found=false;
@@ -218,8 +232,8 @@ async function kvGetRaw(p){
  kvCache.set(p,{t:Date.now(),v:found?kvClone(v):null});
  return found?kvClone(v):null}
 async function blobGetJson(p){const o=await kvGetRaw(p);
- if(o&&typeof o==='object'&&o.key)o.key=decField(o.key);return o}
-async function blobPutJson(p,obj){const out=storedForm(p,obj);
+ if(o&&typeof o==='object'){if(o.key)o.key=decField(o.key);const m=String(p).match(/^keys\/([a-f0-9]{64})\.json$/);if(m)o._hash=m[1]}return o}
+async function blobPutJson(p,obj){if(!p)throw new Error('record path unknown');const out=storedForm(p,obj);
  if(dbUrl()){await pgInit();await pg().query('INSERT INTO bera_kv(key,value,updated) VALUES($1,$2,now()) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated=now()',[p,JSON.stringify(out)]);
   kvCache.set(p,{t:Date.now(),v:kvClone(out)});return}
  await blobPutJsonRaw(p,obj);kvCache.set(p,{t:Date.now(),v:kvClone(out)})}
@@ -272,6 +286,7 @@ async function lookupKey(k){
  const key=String(k||'').trim().toUpperCase();if(!/^BERA-[A-Z2-9]{6}$/.test(key))return null;
  const c=keyCache.get(key);if(c&&Date.now()-c.t<60000)return c.v;
  const rec=await blobGetJson('keys/'+keyHash(key)+'.json');
+ if(rec&&isEncField(rec.key))rec.key=key; // hash matched: presented key IS the plaintext
  keyCache.set(key,{t:Date.now(),v:rec});return rec}
 function today(){return new Date().toISOString().slice(0,10)}
 function peekUsage(id){return usage.get(id+':'+today())||0}
@@ -437,11 +452,11 @@ async function fulfillPaidOrder(ref,o,receipt){
   rec=existing;rec.plan=o.plan;rec.revoked=false;rec.suspended=false;
   rec.expiresAt=new Date(Math.max(Date.now(),Date.parse(rec.expiresAt)||0)+PLANS[o.plan].days*864e5).toISOString();
   if(o.userId)rec.userId=o.userId;
-  await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+  await blobPutJson(keyPath(rec),rec);keyCache.delete(rec.key);
  }else{
   rec=await issueKey(o.plan,o.phone,ref,{paid:true,provider:o.provider||'payhero'});
-  if(o.userId){rec.userId=o.userId;await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);
-   const bu=await loadUser(o.userId);if(bu&&!bu.keyHashes.includes(keyHash(rec.key))){bu.keyHashes.push(keyHash(rec.key));await saveUser(bu)}}
+  if(o.userId){rec.userId=o.userId;await blobPutJson(keyPath(rec),rec);
+   const bu=await loadUser(o.userId);if(bu&&!bu.keyHashes.includes(recHash(rec))){bu.keyHashes.push(recHash(rec));await saveUser(bu)}}
  }
  const order={ref,plan:o.plan,phone:o.phone,key:rec.key,paid:true,provider:o.provider||'payhero',...((o.provider==='daraja')?{daraja:true}:(o.provider==='paystack')?{paystack:true}:{payhero:true}),amount,paidAt:new Date().toISOString(),
   ...(o.userId?{userId:o.userId}:{}),...(o.promo?{promo:o.promo}:{}),...(o.referralDiscount?{referralDiscount:true,discountPct:10}:{}),...(existing?{renewed:true}:{}),
@@ -457,10 +472,10 @@ async function issueOrExtendForUser(user,planId,ref,amount,receipt){
  let rec=ks.find(k=>!k.revoked&&k.plan!=='test')||null;
  if(rec){rec.plan=planId;rec.revoked=false;rec.suspended=false;rec.userId=user.id;
   rec.expiresAt=new Date(Math.max(Date.now(),Date.parse(rec.expiresAt)||0)+PLANS[planId].days*864e5).toISOString();
-  await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+  await blobPutJson(keyPath(rec),rec);keyCache.delete(rec.key);
  }else{rec=await issueKey(planId,user.phone,ref,{paid:true,provider:'daraja'});rec.userId=user.id;
-  await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);
-  if(!user.keyHashes.includes(keyHash(rec.key))){user.keyHashes.push(keyHash(rec.key));await saveUser(user)}}
+  await blobPutJson(keyPath(rec),rec);
+  if(!user.keyHashes.includes(recHash(rec))){user.keyHashes.push(recHash(rec));await saveUser(user)}}
  const order={ref,plan:planId,phone:user.phone,key:rec.key,paid:true,provider:'recovery',amount:amount||PLANS[planId].price,
   paidAt:new Date().toISOString(),userId:user.id,claimedByUserId:user.id,recoveryClaimedAt:new Date().toISOString(),
   ...(receipt?{receipt,receiptHash:receiptHash(receipt)}:{})};
@@ -1073,9 +1088,9 @@ async function listBlobJson(prefix,cap){
  if(cc&&Date.now()-cc.t<60000)return kvClone(cc.v);
  const byPath=new Map();
  if(dbUrl()){try{await pgInit();const r=await pg().query('SELECT key,value FROM bera_kv WHERE key LIKE $1 ORDER BY key LIMIT $2',[prefix.replace(/[%_\\]/g,'\\$&')+'%',cap||500]);
-   for(const row of r.rows){const v=row.value;if(v&&typeof v==='object'&&v.key)v.key=decField(v.key);byPath.set(row.key,v)}}catch(e){console.error('kvList',prefix,e.message)}}
+   for(const row of r.rows){const v=row.value;if(v&&typeof v==='object'){if(v.key)v.key=decField(v.key);v._path=row.key;const m=String(row.key).match(/^keys\/([a-f0-9]{64})\.json$/);if(m)v._hash=m[1]}byPath.set(row.key,v)}}catch(e){console.error('kvList',prefix,e.message)}}
  if(blob&&(!dbUrl()||byPath.size===0)){try{const l=await blob.list({prefix,limit:cap||500,token:blobToken()});
-   for(const b of l.blobs){if(byPath.has(b.pathname))continue;const v=await blobGetJson(b.pathname);if(v)byPath.set(b.pathname,v)}}catch(e){}}
+   for(const b of l.blobs){if(byPath.has(b.pathname))continue;const v=await blobGetJson(b.pathname);if(v){v._path=b.pathname;byPath.set(b.pathname,v)}}}catch(e){}}
  const out=[...byPath.values()];listCache.set(ck,{t:Date.now(),v:kvClone(out)});return out}
 
 // ---- Visitor analytics: anonymous beacon, daily aggregates in Blob ----
@@ -1201,10 +1216,10 @@ async function userKeys(u){
  return out}
 function keyView(rec,st){
  const now=Date.now();
- return{key:rec.key,masked:'BERA-••••'+rec.key.slice(-2),plan:rec.plan,label:rec.label||(rec.plan==='test'?'Test key':rec.plan),
+ return{key:displayKey(rec.key),keyReadable:!!readableKey(rec.key),masked:maskKey(rec.key),plan:rec.plan,label:rec.label||(rec.plan==='test'?'Test key':rec.plan),
   status:rec.revoked?'revoked':rec.suspended?'suspended':Date.parse(rec.expiresAt)<=now?'expired':'active',
   expiresAt:rec.expiresAt,daysLeft:Math.max(0,Math.ceil((Date.parse(rec.expiresAt)-now)/864e5)),
-  quotaPerDay:effectiveQuota(rec)||'unlimited',usedToday:st?(st.byKey[rec.key]||st.byKey['BERA-••••'+rec.key.slice(-2)]||0):0,
+  quotaPerDay:effectiveQuota(rec)||'unlimited',usedToday:st&&readableKey(rec.key)?(st.byKey[rec.key]||st.byKey[maskKey(rec.key)]||0):0,
   ipAllowlist:rec.ipAllowlist||[],ipLimit:rec.ipLimit||null,bonusCredits:rec.bonusCredits||0,createdAt:rec.createdAt}}
 // Premium subscription = the account's best usable key. One key covers
 // Movies + Sports + TV (movieGate is category-agnostic), so Try-it and the
@@ -1254,8 +1269,8 @@ async function ensureCreditsKey(user){
  let rec=keys.find(k=>!k.revoked&&k.plan!=='test')||keys.find(k=>!k.revoked);
  if(!rec){rec=await issueKey('test',user.phone,'REFERRAL-'+Date.now().toString(36).toUpperCase());
   rec.label='Referral credits key';rec.userId=user.id;rec.bonusCredits=0;
-  await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
-  if(!user.keyHashes.includes(keyHash(rec.key)))user.keyHashes.push(keyHash(rec.key))}
+  await blobPutJson(keyPath(rec),rec);keyCache.delete(rec.key);
+  if(!user.keyHashes.includes(recHash(rec)))user.keyHashes.push(recHash(rec))}
  return rec}
 function rewardHistory(user,entry){user.rewardsHistory=user.rewardsHistory||[];user.rewardsHistory.unshift({at:new Date().toISOString(),...entry});user.rewardsHistory=user.rewardsHistory.slice(0,100)}
 async function addCredits(user,n,type,detail){
@@ -1263,7 +1278,7 @@ async function addCredits(user,n,type,detail){
  user.credits=(user.credits||0)+n;user.creditsEarned=(user.creditsEarned||0)+n;
  rewardHistory(user,{type,credits:n,detail});
  rec.bonusCredits=(rec.bonusCredits||0)+n;
- await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+ await blobPutJson(keyPath(rec),rec);keyCache.delete(rec.key);
  await saveUser(user);return rec}
 async function grantFreeDays(user,days,type,detail){
  const keys=await userKeys(user);
@@ -1271,8 +1286,8 @@ async function grantFreeDays(user,days,type,detail){
  if(rec){rec.expiresAt=new Date(Math.max(Date.now(),Date.parse(rec.expiresAt)||0)+days*864e5).toISOString();rec.revoked=false;rec.suspended=false}
  else{rec=await issueKey('starter',user.phone,'REFERRAL-'+Date.now().toString(36).toUpperCase());
   rec.expiresAt=new Date(Date.now()+days*864e5).toISOString();rec.userId=user.id;rec.label='Referral free Starter';
-  if(!user.keyHashes.includes(keyHash(rec.key)))user.keyHashes.push(keyHash(rec.key))}
- await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+  if(!user.keyHashes.includes(recHash(rec)))user.keyHashes.push(recHash(rec))}
+ await blobPutJson(keyPath(rec),rec);keyCache.delete(rec.key);
  user.freeDaysEarned=(user.freeDaysEarned||0)+days;
  rewardHistory(user,{type,days,detail});
  await saveUser(user);return rec}
@@ -1348,7 +1363,7 @@ async function referralPaidReward(order){
  addAlert('referral-paid',referrer.email+' earned +'+REFERRAL.paidDays+' days (referral paid)')}
 async function deductCredit(rec){
  rec.bonusCredits=Math.max(0,(rec.bonusCredits||0)-1);
- await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+ await blobPutJson(keyPath(rec),rec);keyCache.delete(rec.key);
  if(rec.userId){const u=await loadUser(rec.userId);
   if(u){u.credits=Math.max(0,(u.credits||0)-1);await saveUser(u)}}}
 async function referralLeaderboard(n){
@@ -1620,8 +1635,8 @@ async function accountRoute(req,res,u,p){
   if(!rec)return json(res,404,{error:'key not found'});
   if(rec.plan==='test')return json(res,400,{error:'the site Test key cannot be claimed'});
   if(rec.userId&&rec.userId!==user.id)return json(res,409,{error:'key already linked to another account'});
-  rec.userId=user.id;await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
-  const h=keyHash(rec.key);if(!user.keyHashes.includes(h)){user.keyHashes.push(h);await saveUser(user)}
+  rec.userId=user.id;await blobPutJson(keyPath(rec),rec);keyCache.delete(rec.key);
+  const h=recHash(rec);if(!user.keyHashes.includes(h)){user.keyHashes.push(h);await saveUser(user)}
   audit(user.email,'claim-key','claimed '+rec.plan+' key');
   return json(res,200,{claimed:true,plan:rec.plan,expiresAt:rec.expiresAt})}
  if(p==='/api/account/regenerate'&&req.method==='POST'){
@@ -1630,10 +1645,10 @@ async function accountRoute(req,res,u,p){
   if(!old)return json(res,400,{error:'no key to regenerate — buy or claim one first'});
   const rec=await issueKey(old.plan,user.phone,'REGEN-'+Date.now().toString(36).toUpperCase());
   rec.expiresAt=old.expiresAt;rec.userId=user.id;rec.ipAllowlist=old.ipAllowlist||[];rec.ipLimit=old.ipLimit||null;
-  await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);
-  old.revoked=true;old.revokedAt=new Date().toISOString();old.replacedBy=keyHash(rec.key);
-  await blobPutJson('keys/'+keyHash(old.key)+'.json',old);keyCache.delete(old.key);keyCache.delete(rec.key);
-  user.keyHashes=user.keyHashes.filter(h=>h!==keyHash(old.key));user.keyHashes.push(keyHash(rec.key));await saveUser(user);
+  await blobPutJson(keyPath(rec),rec);
+  old.revoked=true;old.revokedAt=new Date().toISOString();old.replacedBy=recHash(rec);
+  await blobPutJson('keys/'+recHash(old)+'.json',old);keyCache.delete(old.key);keyCache.delete(rec.key);
+  user.keyHashes=user.keyHashes.filter(h=>h!==recHash(old));user.keyHashes.push(recHash(rec));await saveUser(user);
   audit(user.email,'regenerate-key','old key revoked, new key issued');
   return json(res,200,{apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,note:'Save your new key now. The old key is revoked.'})}
  if(p==='/api/account/key-controls'&&req.method==='POST'){
@@ -1641,7 +1656,7 @@ async function accountRoute(req,res,u,p){
   if(!rec)return json(res,400,{error:'no active key'});
   if(Array.isArray(b.ipAllowlist))rec.ipAllowlist=b.ipAllowlist.map(x=>String(x).trim()).filter(x=>/^[0-9a-fA-F:.]{3,45}$/.test(x)).slice(0,20);
   if(b.ipLimit!==undefined)rec.ipLimit=b.ipLimit?Math.max(1,Math.min(100,+b.ipLimit||0)):null;
-  await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+  await blobPutJson(keyPath(rec),rec);keyCache.delete(rec.key);
   audit(user.email,'key-controls','IP allowlist/limit updated');
   return json(res,200,{ipAllowlist:rec.ipAllowlist||[],ipLimit:rec.ipLimit||null})}
 
@@ -1670,8 +1685,8 @@ async function accountRoute(req,res,u,p){
    if(!rec){
     const out=await issueOrExtendForUser(user,match.plan,match.ref,amount,parsed.receipt);rec=out.rec;
    }else{
-    rec.userId=user.id;await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
-    const h=keyHash(rec.key);if(!user.keyHashes.includes(h)){user.keyHashes.push(h);await saveUser(user)}
+    rec.userId=user.id;await blobPutJson(keyPath(rec),rec);keyCache.delete(rec.key);
+    const h=recHash(rec);if(!user.keyHashes.includes(h)){user.keyHashes.push(h);await saveUser(user)}
     match.claimedByUserId=user.id;match.recoveryClaimedAt=new Date().toISOString();match.receipt=parsed.receipt;match.receiptHash=rHash;
     await blobPutJson('orders/'+match.ref+'.json',match);
    }
@@ -1763,7 +1778,7 @@ async function statusRoute(req,res){
  statusCacheAt=Date.now();
  return json(res,200,statusCache)}
 function csvCell(v){return '"'+String(v??'').replace(/"/g,'""')+'"'}
-function maskKey(k){return k?'BERA-••••'+String(k).slice(-2):''}
+function maskKey(k){const rk=readableKey(k);return rk?'BERA-••••'+rk.slice(-2):(k?'BERA-••••••':'')}
 
 async function adminRoute(req,res,u,p){
  if(p==='/api/admin/login'&&req.method==='POST'){
@@ -1902,13 +1917,13 @@ async function adminRoute(req,res,u,p){
  if(p==='/api/admin/keys'){
   await loadTestLimit();
   const st=await loadStats();const keys=await listBlobJson('keys/');const now=Date.now();
-  return ajson(res,200,{count:keys.length,keys:keys.map(k=>({...k,label:k.plan==='test'?'Test key':(k.manual?'manual':undefined),quotaPerDay:effectiveQuota(k)||'unlimited',status:k.revoked?'revoked':Date.parse(k.expiresAt)<=now?'expired':'active',
-   usedToday:(st.keyInfo&&st.keyInfo[k.key]?st.keyInfo[k.key].count:0)||st.byKey['BERA-••••'+k.key.slice(-2)]||0,
-   lastIp:st.keyInfo&&st.keyInfo[k.key]?st.keyInfo[k.key].lastIp:null,
-   ipList:st.keyInfo&&st.keyInfo[k.key]?Object.entries(st.keyInfo[k.key].ips).map(([ip,v])=>({ip,...v})).sort((a,b)=>b.count-a.count):[],
-   deviceList:st.keyInfo&&st.keyInfo[k.key]?Object.entries(st.keyInfo[k.key].devices).map(([fp,v])=>({fp,...v})).sort((a,b)=>b.count-a.count):[],
-   ipsToday:keyIps.get(k.key)?keyIps.get(k.key).size:0,
-   usersToday:st.keyInfo&&st.keyInfo[k.key]?Object.keys(st.keyInfo[k.key].ips||{}).length:0})).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))})}
+  return ajson(res,200,{count:keys.length,keys:keys.map(k=>{const rk=readableKey(k.key);const{_path,_hash,...rest}=k;return{...rest,key:rk||maskKey(k.key),keyReadable:!!rk,keyHash:recHash(k),label:k.plan==='test'?'Test key':(k.manual?'manual':undefined),quotaPerDay:effectiveQuota(k)||'unlimited',status:k.revoked?'revoked':Date.parse(k.expiresAt)<=now?'expired':'active',
+   usedToday:rk?((st.keyInfo&&st.keyInfo[rk]?st.keyInfo[rk].count:0)||st.byKey[maskKey(rk)]||0):0,
+   lastIp:rk&&st.keyInfo&&st.keyInfo[rk]?st.keyInfo[rk].lastIp:null,
+   ipList:rk&&st.keyInfo&&st.keyInfo[rk]?Object.entries(st.keyInfo[rk].ips).map(([ip,v])=>({ip,...v})).sort((a,b)=>b.count-a.count):[],
+   deviceList:rk&&st.keyInfo&&st.keyInfo[rk]?Object.entries(st.keyInfo[rk].devices).map(([fp,v])=>({fp,...v})).sort((a,b)=>b.count-a.count):[],
+   ipsToday:rk&&keyIps.get(rk)?keyIps.get(rk).size:0,
+   usersToday:rk&&st.keyInfo&&st.keyInfo[rk]?Object.keys(st.keyInfo[rk].ips||{}).length:0}}).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))})}
  if(p==='/api/admin/keys/issue'&&req.method==='POST'){
   const b=await readBody(req),plan=ALL_PLANS[b.plan];
   if(!plan)return ajson(res,400,{error:'plan must be starter, unlimited or test'});
@@ -1916,19 +1931,23 @@ async function adminRoute(req,res,u,p){
   return ajson(res,200,{apiKey:rec.key,plan:rec.plan,expiresAt:rec.expiresAt,quotaPerDay:effectiveQuota(rec)||'unlimited'})}
  if((p==='/api/admin/keys/revoke'||p==='/api/admin/keys/reactivate')&&req.method==='POST'){
   const b=await readBody(req),key=String(b.key||'').trim().toUpperCase();
-  const rec=await blobGetJson('keys/'+keyHash(key)+'.json');
+  const hash=/^[a-f0-9]{64}$/.test(String(b.hash||''))?b.hash:(readableKey(key)?keyHash(key):null);
+  if(!hash)return ajson(res,400,{error:'key or hash required'});
+  const rec=await blobGetJson('keys/'+hash+'.json');
   if(!rec)return ajson(res,404,{error:'key not found'});
   rec.revoked=p.endsWith('revoke');rec.revokedAt=rec.revoked?new Date().toISOString():null;
-  await blobPutJson('keys/'+keyHash(key)+'.json',rec);keyCache.delete(key);
-  return ajson(res,200,{apiKey:key,revoked:rec.revoked})}
+  await blobPutJson(keyPath(rec),rec);if(readableKey(rec.key))keyCache.delete(rec.key);
+  return ajson(res,200,{apiKey:displayKey(rec.key),revoked:rec.revoked})}
  if(p==='/api/admin/keys/delete'&&req.method==='POST'){
   const b=await readBody(req),key=String(b.key||'').trim().toUpperCase();
   if(b.confirm!==true)return ajson(res,400,{error:'confirm:true required to delete a key permanently'});
-  const rec=await blobGetJson('keys/'+keyHash(key)+'.json');
+  const hash=/^[a-f0-9]{64}$/.test(String(b.hash||''))?b.hash:(readableKey(key)?keyHash(key):null);
+  if(!hash)return ajson(res,400,{error:'key or hash required'});
+  const rec=await blobGetJson('keys/'+hash+'.json');
   if(!rec)return ajson(res,404,{error:'key not found'});
-  await kvDel('keys/'+keyHash(key)+'.json');keyCache.delete(key);
-  audit('admin','delete-key',key+' ('+(rec.plan||'')+') deleted permanently');
-  return ajson(res,200,{apiKey:key,deleted:true})}
+  await kvDel('keys/'+hash+'.json');if(readableKey(rec.key))keyCache.delete(rec.key);
+  audit('admin','delete-key',maskKey(rec.key)+' ('+(rec.plan||'')+') deleted permanently');
+  return ajson(res,200,{apiKey:displayKey(rec.key),deleted:true})}
  if(p==='/api/admin/payments/test'&&req.method==='POST'){
   const b=await readBody(req);const phone=normPhone(b.phone);
   if(b.confirm!==true)return ajson(res,400,{error:'Confirm the number first — tick confirm to send the KES 1 test prompt.'});
@@ -1963,7 +1982,7 @@ async function adminRoute(req,res,u,p){
   const rows=[...paid.map(o=>({...o,status:'paid',kind:'paid',amount:o.amount||PLANS[o.plan].price})),
    ...manualRows.map(o=>({...o,status:o.testPayment?'test':orderKind(o),kind:o.testPayment?'test':orderKind(o),amount:o.testPayment?1:0})),
    ...pending.filter(x=>!doneRefs.has(x.ref)).map(x=>({...x,status:x.testPayment?'test-pending':'pending',kind:x.testPayment?'test':'pending',amount:x.testPayment?1:(PLANS[x.plan]?PLANS[x.plan].price:0)}))]
-   .sort((a,b)=>String(b.paidAt||b.createdAt).localeCompare(String(a.paidAt||a.createdAt)));
+   .sort((a,b)=>String(b.paidAt||b.createdAt).localeCompare(String(a.paidAt||a.createdAt))).map(x=>{const{_path,_hash,...r}=x;if(r.key)r.key=displayKey(r.key);return r});
   return ajson(res,200,{count:rows.length,paidCount:paid.length,manualCount:manualRows.length,revenueKES:paid.reduce((a,o)=>a+(o.amount||PLANS[o.plan].price),0),configured:paymentsConfigured(),paymentProvider:paymentProvider(),note:'Revenue counts only real paid orders (Daraja/PayHero); manual/test entries are KES 0.',payments:rows})}
  if(p==='/api/admin/abuse'){
   const st=await loadStats();const list=await loadBlocks(true);
@@ -2021,18 +2040,18 @@ async function adminRoute(req,res,u,p){
   if(p==='/api/admin/users/extend'){
    const days=Math.max(1,Math.min(730,+b.days||0));const ks=await userKeys(usr);let n=0;
    for(const k of ks){if(k.revoked)continue;k.expiresAt=new Date(Math.max(Date.now(),Date.parse(k.expiresAt)||0)+days*864e5).toISOString();
-    await blobPutJson('keys/'+keyHash(k.key)+'.json',k);keyCache.delete(k.key);n++}
+    await blobPutJson(keyPath(k),k);keyCache.delete(k.key);n++}
    audit('admin','extend-days',usr.email+' +'+days+'d on '+n+' key(s)');
    return ajson(res,200,{email:usr.email,extendedKeys:n,days})}
   return ajson(res,404,{error:'unknown user action'})}
  if(p==='/api/admin/keys/controls'&&req.method==='POST'){
-  const b=await readBody(req);const rec=await blobGetJson('keys/'+keyHash(String(b.key||'').toUpperCase())+'.json');
+  const b=await readBody(req);const chash=/^[a-f0-9]{64}$/.test(String(b.hash||''))?b.hash:(readableKey(String(b.key||'').toUpperCase())?keyHash(String(b.key).toUpperCase()):null);const rec=chash?await blobGetJson('keys/'+chash+'.json'):null;
   if(!rec)return ajson(res,404,{error:'key not found'});
   if(b.suspend!==undefined)rec.suspended=!!b.suspend;
   if(b.extendDays)rec.expiresAt=new Date(Math.max(Date.now(),Date.parse(rec.expiresAt)||0)+Math.min(730,+b.extendDays)*864e5).toISOString();
   if(Array.isArray(b.ipAllowlist))rec.ipAllowlist=b.ipAllowlist.map(x=>String(x).trim()).filter(x=>/^[0-9a-fA-F:.]{3,45}$/.test(x)).slice(0,20);
   if(b.ipLimit!==undefined)rec.ipLimit=b.ipLimit?Math.max(1,Math.min(100,+b.ipLimit||0)):null;
-  await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+  await blobPutJson(keyPath(rec),rec);if(readableKey(rec.key))keyCache.delete(rec.key);
   audit('admin','key-controls',rec.plan+' key controls updated');
   return ajson(res,200,{plan:rec.plan,suspended:!!rec.suspended,expiresAt:rec.expiresAt,ipAllowlist:rec.ipAllowlist||[],ipLimit:rec.ipLimit||null})}
 
@@ -2064,7 +2083,7 @@ async function adminRoute(req,res,u,p){
    const keys=await userKeys(referrer);
    const rec=keys.find(k=>!k.revoked&&(k.bonusCredits||0)>0);
    if(rec){rec.bonusCredits=Math.max(0,(rec.bonusCredits||0)-creditsBack);
-    await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key)}
+    await blobPutJson(keyPath(rec),rec);keyCache.delete(rec.key)}
    await saveUser(referrer)}
   record.status='revoked';record.revokedAt=new Date().toISOString();
   record.revokeReason=String(b.reason||'admin review').slice(0,200);
@@ -2214,15 +2233,15 @@ async function adminRoute(req,res,u,p){
     if(!rec)return ajson(res,400,{error:'no existing key to extend — use Issue new gift key'});
     rec.plan=plan;rec.quotaPerDay=quota;rec.expiresAt=expiresAt.toISOString();
     rec.gift=true;rec.giftId=giftId;rec.giftNote=note||undefined;rec.email=email;rec.userId=user.id;rec.manual=true;
-    await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
+    await blobPutJson(keyPath(rec),rec);keyCache.delete(rec.key);
     await blobPutJson('manual/GIFT-'+giftId+'.json',{ref:'GIFT-'+giftId,plan,phone:user.phone||'',key:rec.key,amount:0,kind:'gift',gift:true,giftId,email,expiresAt:rec.expiresAt,createdAt:new Date().toISOString()});
    }else{
     rec=await issueKey(plan,user.phone||'', 'GIFT-'+giftId,{kind:'gift',expiresAt:expiresAt.toISOString(),quotaPerDay:quota,
      extra:{gift:true,giftId,giftNote:note||undefined,email,userId:user.id}});
-    rec.userId=user.id;await blobPutJson('keys/'+keyHash(rec.key)+'.json',rec);keyCache.delete(rec.key);
-    user.keyHashes=[...new Set([...(user.keyHashes||[]),keyHash(rec.key)])];await saveUser(user)}
+    rec.userId=user.id;await blobPutJson(keyPath(rec),rec);keyCache.delete(rec.key);
+    user.keyHashes=[...new Set([...(user.keyHashes||[]),recHash(rec)])];await saveUser(user)}
    const gift={id:giftId,email,userId:user.id,isNewUser,mode,plan,quotaPerDay:quota,note,
-    maskedKey:maskKey(rec.key),keyHash:keyHash(rec.key),expiresAt:expiresAt.toISOString(),
+    maskedKey:maskKey(rec.key),keyHash:recHash(rec),expiresAt:expiresAt.toISOString(),
     status:'active',amountKES:0,createdAt:new Date().toISOString(),emailed:false,emailError:null};
    if(b.sendEmail!==false){
     if(!emailConfigured())gift.emailError='Gmail email not configured in Vercel env';
@@ -2235,9 +2254,9 @@ async function adminRoute(req,res,u,p){
    audit('admin','gift-key','gift '+gift.maskedKey+' '+plan+' for '+email+' expires '+gift.expiresAt.slice(0,16)+' mode='+mode+' emailed='+gift.emailed+' KES 0');
    return ajson(res,200,{gift:{...gift,keyHash:undefined},apiKey:rec.key,
     message:'Gift key '+(mode==='extend'?'extended':'issued')+' for '+email+', expires '+gift.expiresAt+(gift.emailed?'. Email sent.':'. Email NOT sent: '+(gift.emailError||'disabled'))})}
-  const gifts=(await listBlobJson('gifts/')).map(g=>({...g,keyHash:undefined,
+  const gifts=(await listBlobJson('gifts/')).map(g=>{const{_path,_hash,...gr}=g;return{...gr,keyHash:undefined,
     status:g.status==='revoked'?'revoked':Date.parse(g.expiresAt)<=Date.now()?'expired':'active',
-    daysLeft:Math.max(0,Math.ceil((Date.parse(g.expiresAt)-Date.now())/864e5))}))
+    daysLeft:Math.max(0,Math.ceil((Date.parse(g.expiresAt)-Date.now())/864e5))}})
    .sort((a,b)=>Date.parse(a.expiresAt)-Date.parse(b.expiresAt));
   return ajson(res,200,{count:gifts.length,active:gifts.filter(g=>g.status==='active').length,
    expiring7d:gifts.filter(g=>g.status==='active'&&Date.parse(g.expiresAt)-Date.now()<7*864e5).length,
