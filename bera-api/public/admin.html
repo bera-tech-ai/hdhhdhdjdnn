@@ -300,6 +300,24 @@ th{white-space:nowrap}
  .scroll td:first-child{font-weight:700;font-size:15px}
  .scroll td button{flex:none}
 }
+</style><style id="mobile-polish2-1228">
+header.adminbar{background:#070d1d!important;z-index:40}
+.viewhead{position:relative;z-index:1;padding-top:2px}
+.viewhead>div{min-width:0;flex:1 1 220px}
+.viewhead button{flex:none}
+#anaApi{overflow-wrap:anywhere;word-break:break-word;line-height:1.9;font-size:14px}
+#anaApi b{white-space:nowrap;color:#fff}
+#anaTops{grid-template-columns:repeat(auto-fill,minmax(min(160px,100%),1fr));gap:16px}
+#anaTops>div{min-width:0;overflow-wrap:anywhere}
+@media(max-width:760px){
+ main.adminmain{padding-top:14px;padding-bottom:110px}
+ .viewhead{align-items:flex-start}
+ #anaTops{grid-template-columns:1fr 1fr;gap:14px 12px}
+ #anaRecent td{min-width:0}
+ #anaRecent td>*{min-width:0}
+ .scroll td::before{flex:0 1 auto}
+}
+@media(max-width:380px){#anaTops{grid-template-columns:1fr}}
 </style></head><body>
 <header class="adminbar"><span class="wordmark"><span class="mark">B<i>▶</i></span>Bera API <span style="color:var(--dim);font-weight:600">Admin</span></span><div class="row"><a href="/">Docs</a><a href="/pricing">Pricing</a><button class="ghost small" id="logout" style="display:none">Log out</button></div></header>
 <main class="adminmain">
