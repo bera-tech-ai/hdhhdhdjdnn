@@ -76,4 +76,77 @@ footer a{line-height:1.45}
 <p>We may update these terms or pricing; changes apply from posting here and do not reduce a paid period already bought. Questions: contact Bera Tech support via <a href="https://beratech.loc.cc">beratech.loc.cc</a>.</p>
 
 <footer><a href="/">Bera API</a><a href="/pricing">Pricing</a><a href="/movies">Movies</a><a href="/status">Status</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="https://wa.me/254116763755" target="_blank" rel="noopener">WhatsApp: +254 116 763 755</a><span>© 2026 Bera Tech</span></footer>
-</div></body></html>
+</div>
+<style id="bera-nav-fix">
+/* dark nav: writings clearly visible */
+.topbar .right a,.topnav a,.topnav .navlink,nav>a:not(.wordmark),.dlink,details.dacc>summary,aside a,footer a,footer button[data-logout]{color:#dbe4f7!important}
+.topbar .right a:hover,.topnav a:hover,.dlink:hover,details.dacc>summary:hover,aside a:hover,footer a:hover{color:#fff!important}
+.dlabel{color:#a9bce0!important}
+.drawer{background:#0a1226!important}
+details.dacc .dlink{color:#c3cfe9!important}
+.burger{color:#fff!important}
+/* logged in: no upsell buttons anywhere in nav/hero/drawer/footer */
+body.bera-logged-in [data-getkey],
+body.bera-logged-in [data-acct-label],
+body.bera-logged-in [data-premium-status],
+body.bera-logged-in .ctarow [data-auth="in"],
+body.bera-logged-in .topnav [data-auth="in"],
+body.bera-logged-in .topbar [data-auth="in"]{display:none!important}
+.bera-avatar{margin-left:auto;width:40px;height:40px;flex:none;border-radius:50%;border:1px solid #3a4d80;background:#1a2748;color:#fff;font-weight:800;font-size:16px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.bera-avatar:hover{border-color:#ff3b30}
+.topbar .right .bera-avatar,.topnav .bera-avatar{margin-left:6px}
+.bera-menu{position:fixed;top:64px;right:14px;z-index:80;width:290px;max-width:calc(100vw - 28px);background:#0d1730;border:1px solid #2c3d68;border-radius:16px;padding:10px;box-shadow:0 24px 60px rgba(0,0,0,.55);display:none}
+.bera-menu.on{display:block}
+.bera-menu .bm-head{padding:12px 12px 10px;border-bottom:1px solid #1e2c52;margin-bottom:8px}
+.bera-menu .bm-email{color:#fff;font-weight:700;font-size:14.5px;word-break:break-all}
+.bera-menu .bm-plan{color:#9fe8b1;font-size:13px;margin-top:3px}
+.bera-menu a,.bera-menu button{display:block;width:100%;text-align:left;background:none;border:0;color:#e6ecfa!important;font-size:15px;padding:11px 12px;border-radius:10px;cursor:pointer;font-family:inherit;text-decoration:none}
+.bera-menu a:hover,.bera-menu button:hover{background:#16234a;color:#fff!important}
+.bera-menu .bm-sub{color:#ffb3ad!important;font-weight:700}
+.bera-hero-status{display:inline-flex;align-items:center;gap:8px;color:#9fe8b1;font-weight:650;font-size:15px;padding:12px 4px}
+</style>
+<script id="bera-nav-fix-js">
+(function(){
+ try{if(localStorage.getItem('beraLoggedIn')==='1')document.body.classList.add('bera-logged-in')}catch(e){}
+ function esc(s){return String(s||'').replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+ fetch('/api/account/session',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
+  if(!d||!d.loggedIn){document.body.classList.remove('bera-logged-in');try{localStorage.removeItem('beraLoggedIn')}catch(e){}return}
+  document.body.classList.add('bera-logged-in');
+  try{localStorage.setItem('beraLoggedIn','1')}catch(e){}
+  var sub=d.subscription||{},active=!!sub.active,premium=active&&sub.premium!==false;
+  var plan=premium?('Premium · '+(sub.label||sub.plan||'')+(sub.expiresAt?' · expires '+String(sub.expiresAt).slice(0,10):'')):(active?'Test key · 100/day':'Free plan');
+  /* hero: status + direct actions instead of upsell/My account/Log out */
+  document.querySelectorAll('.ctarow').forEach(function(row){
+   if(row.querySelector('.bera-hero-status'))return;
+   var s=document.createElement('span');s.className='bera-hero-status';s.textContent='● '+plan;
+   var t=document.createElement('a');t.className='cta-primary';t.href='/docs';t.textContent='Try endpoints';
+   var o=document.createElement('a');o.className='cta-ghost';o.href='/account';o.textContent='Open dashboard';
+   row.appendChild(s);row.appendChild(t);row.appendChild(o);
+  });
+  /* avatar + menu (ChatGPT style) */
+  if(document.querySelector('.bera-avatar'))return;
+  var host=document.querySelector('.topbar .right')||document.querySelector('.topnav')||document.querySelector('.topbar')||document.querySelector('nav');
+  if(!host)return;
+  var btn=document.createElement('button');btn.className='bera-avatar';btn.type='button';
+  btn.textContent=(d.user&&d.user.initial)||'B';btn.setAttribute('aria-label','Account menu');
+  var menu=document.createElement('div');menu.className='bera-menu';
+  menu.innerHTML='<div class="bm-head"><div class="bm-email">'+esc(d.user&&d.user.email)+'</div><div class="bm-plan">'+esc(plan)+'</div></div>'
+   +'<a href="/account">Dashboard</a>'
+   +'<a href="/account#key">API key</a>'
+   +'<a href="/account#usage">Usage</a>'
+   +(premium?'<a class="bm-sub" href="/account#subscription">Subscription</a>':'<a class="bm-sub" href="/pricing">Upgrade to Premium</a>')
+   +'<a href="/docs">Docs</a>'
+   +'<a href="/account#settings">Settings</a>'
+   +'<button type="button" data-bera-logout>Log out</button>';
+  host.appendChild(btn);document.body.appendChild(menu);
+  btn.addEventListener('click',function(e){e.stopPropagation();menu.classList.toggle('on')});
+  document.addEventListener('click',function(e){if(!menu.contains(e.target))menu.classList.remove('on')});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')menu.classList.remove('on')});
+  menu.querySelector('[data-bera-logout]').addEventListener('click',function(){
+   try{localStorage.removeItem('beraLoggedIn')}catch(e){}
+   fetch('/api/account/logout',{method:'POST'}).then(function(){location.href='/'}).catch(function(){location.href='/'});
+  });
+ }).catch(function(){});
+})();
+</script>
+</body></html>
