@@ -238,7 +238,7 @@ html,body{overflow-x:hidden!important;max-width:100vw}.wrap,.pagewrap{max-width:
 <div class="card"><h3>Refer &amp; earn free requests</h3><p>Share your referral link from your account. Friend registers: <b>+100 free request credits</b>. Friend becomes active: <b>+500 credits</b>. 5 referrals = <b>7 days Starter free</b>, 10 = <b>30 days free</b>. Referred friends get <b>10% off</b> their first payment. No payment needed to earn credits. <a href="/account#referrals">Get your link</a></p></div>
 <div class="card"><h3>Refund guarantee</h3><p>Paid but no key? Full refund or key issued — your choice. Long outages earn extension days or pro-rata refunds. <a href="#refund">Read the guarantee</a></p></div>
 <div class="card"><h3>Pay with M-Pesa or card</h3><p>M-Pesa STK prompt to your phone, or Visa/Mastercard via Paystack for buyers outside Kenya (charged in KES, your bank converts — Starter ≈ US$1.60, Unlimited ≈ US$7.80). Key appears on your account instantly.</p></div>
-<div class="card"><h3>Test free first</h3><p>Movies + Sports + TV run on the test key (100 requests/day) before you pay a shilling. Music, lyrics, downloaders, AI and tools are free for now, no key needed. <a href="/#tryit">Try it</a></p></div>
+<div class="card"><h3>Test free first</h3><p>Movies + Sports + TV run on the test key (100 requests/day) before you pay a shilling. Music, lyrics, downloaders, AI and tools are free for now, no key needed. <a href="#try-endpoints" data-try-endpoints>Try it</a></p></div>
 </div>
 <div class="buy" id="buy" style="display:none">
 <h2 id="buyTitle">Buy</h2>
@@ -594,7 +594,7 @@ body.bera-logged-in .drawer .dacct{display:none!important}
   document.querySelectorAll('.ctarow').forEach(function(row){
    if(row.querySelector('.bera-hero-status'))return;
    var s=document.createElement('span');s.className='bera-hero-status';s.textContent='● '+plan;
-   var t=document.createElement('a');t.className='cta-primary';t.href='/docs';t.textContent='Try endpoints';
+   var t=document.createElement('a');t.className='cta-primary';t.href='#try-endpoints';t.setAttribute('data-try-endpoints','');t.textContent='Try endpoints';
    var o=document.createElement('a');o.className='cta-ghost';o.href='/account';o.textContent='Open dashboard';
    row.appendChild(s);row.appendChild(t);row.appendChild(o);
   });
@@ -730,4 +730,128 @@ button:not(.ghost):not(.ghostbtn):not(.burger).ephead{background:transparent!imp
 button:not(.ghost):not(.ghostbtn):not(.burger).x,button:not(.ghost):not(.ghostbtn):not(.burger).close{background:#171410!important;border:1px solid #3d3423!important;color:#f7f2e7!important}
 footer button:not(.ghost):not(.ghostbtn):not(.burger)[data-logout]{background:transparent!important;color:#e8e2d4!important;border:0!important}
 </style>
+
+<style id="bera-tryit-inline-css">
+.bti-back{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:120;display:none}
+.bti-back.on{display:block}
+.bti{position:fixed;left:50%;bottom:0;transform:translate(-50%,105%);transition:transform .25s ease;z-index:121;width:min(760px,100vw);max-height:92dvh;overflow-y:auto;background:#0b0b0d;border:1px solid #3a2f18;border-bottom:0;border-radius:22px 22px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -18px 60px rgba(0,0,0,.7);color:#f0eadd;font-family:inherit}
+.bti.on{transform:translate(-50%,0)}
+@media(min-width:760px){.bti{bottom:24px;border-bottom:1px solid #3a2f18;border-radius:22px}}
+.bti-head{display:flex;align-items:center;gap:10px}
+.bti-head h3{margin:0;color:#fff;font-size:20px}
+.bti-sub{color:#a49a88;font-size:13.5px;margin:4px 0 14px}
+.bti-x{margin-left:auto;background:#17171c!important;border:1px solid #33333a!important;color:#fff!important;width:38px;height:38px;border-radius:50%;font-size:16px;cursor:pointer;flex:none}
+.bti-chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:10px;scrollbar-width:thin}
+.bti-chip{flex:none;background:#141419!important;border:1px solid #33333a!important;color:#e8dfca!important;border-radius:999px;padding:8px 13px;font-size:13px;font-weight:650;cursor:pointer;font-family:inherit}
+.bti-chip.on{border-color:#c98a2d!important;color:#e3b45e!important;background:#1c1509!important}
+.bti-row{display:flex;gap:8px;align-items:stretch}
+.bti-method{display:flex;align-items:center;background:#17301f;color:#7fc98f;font-weight:800;font-size:12px;padding:0 11px;border-radius:12px;flex:none}
+.bti-url{flex:1;min-width:0;background:#101014!important;border:1px solid #33333a!important;color:#fff!important;border-radius:12px;padding:13px 12px;font-size:14px;font-family:ui-monospace,Menlo,monospace}
+.bti-run{background:linear-gradient(180deg,#c98a2d,#b57e28)!important;border:0!important;color:#1a1206!important;font-weight:800;border-radius:12px;padding:0 20px;font-size:15px;cursor:pointer;font-family:inherit;flex:none}
+.bti-run:disabled{opacity:.55}
+.bti-tools{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}
+.bti-tool{background:transparent!important;border:1px solid #33333a!important;color:#d8cfba!important;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:650;cursor:pointer;font-family:inherit}
+.bti-meta{color:#a49a88;font-size:13px;margin-left:auto}
+.bti-meta b{color:#7fc98f}
+.bti-tabs{display:flex;gap:6px;margin-top:14px}
+.bti-tab{background:#141419!important;border:1px solid #33333a!important;color:#a49a88!important;border-radius:10px 10px 0 0;padding:9px 18px;font-size:13.5px;font-weight:700;cursor:pointer;font-family:inherit}
+.bti-tab.on{background:#101014!important;color:#e3b45e!important;border-color:#c98a2d!important;border-bottom-color:#101014!important}
+.bti-resp{background:#101014;border:1px solid #2a2a30;border-radius:0 12px 12px 12px;padding:14px;margin:0;max-height:42dvh;overflow:auto;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;line-height:1.55;color:#e8e2d2}
+</style>
+<script id="bera-tryit-inline-js">
+(function(){
+ if(window.__beraTryitInline)return;window.__beraTryitInline=1;
+ var EPS=[
+  ['Movies home','/api/movies/home'],
+  ['Movie search','/api/movies/search?q=Wednesday'],
+  ['Sports live','/api/sports/live'],
+  ['Sports fixtures','/api/sports/fixtures'],
+  ['Live TV','/api/tv/featured'],
+  ['Novels','/api/novels/search?q=werewolf'],
+  ['Music search','/api/music/search?q=lucid+dreams'],
+  ['Status','/api/status']
+ ];
+ var back=document.createElement('div');back.className='bti-back';
+ var box=document.createElement('div');box.className='bti';box.id='try-endpoints';
+ box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');box.setAttribute('aria-label','Try endpoints');
+ box.innerHTML='<div class="bti-head"><h3>Try endpoints</h3><button type="button" class="bti-x" aria-label="Close">✕</button></div>'
+  +'<p class="bti-sub">Testing right here — no redirect. Your account/test key is used automatically for Movies, Sports, TV and Novels.</p>'
+  +'<div class="bti-chips">'+EPS.map(function(e,i){return '<button type="button" class="bti-chip'+(i===0?' on':'')+'" data-bti-url="'+e[1]+'">'+e[0]+'</button>'}).join('')+'</div>'
+  +'<div class="bti-row"><span class="bti-method">GET</span><input class="bti-url" type="text" spellcheck="false" aria-label="Endpoint URL" value="'+location.origin+EPS[0][1]+'"><button type="button" class="bti-run">Try it</button></div>'
+  +'<div class="bti-tools"><button type="button" class="bti-tool bti-copy-url">Copy URL</button><button type="button" class="bti-tool bti-copy-resp">Copy response</button><button type="button" class="bti-tool bti-open" style="display:none">Open / Download</button><span class="bti-meta"></span></div>'
+  +'<div class="bti-tabs" role="tablist"><button type="button" class="bti-tab on" data-bti-tab="pretty" role="tab">Pretty</button><button type="button" class="bti-tab" data-bti-tab="raw" role="tab">Raw</button></div>'
+  +'<pre class="bti-resp">Press Try it — the response appears here.</pre>';
+ document.body.appendChild(back);document.body.appendChild(box);
+ var urlIn=box.querySelector('.bti-url'),runBtn=box.querySelector('.bti-run'),meta=box.querySelector('.bti-meta'),
+     resp=box.querySelector('.bti-resp'),openBtn=box.querySelector('.bti-open');
+ var pretty='',raw='',tab='pretty';
+ function needsKey(u){return /\/api\/(movies|sports|tv|novels)(\/|$|\?)/.test(String(u))}
+ function isBinary(u){return /\/(play|download|stream)\//.test(u)||u.indexOf('/api/ai/image')>-1||u.indexOf('/api/tools/qr')>-1}
+ function savedKey(){try{return (localStorage.getItem('beraApiKey')||'').trim().toUpperCase()}catch(e){return ''}}
+ function show(){resp.textContent=(tab==='raw'?raw:pretty)||'Press Try it — the response appears here.'}
+ function setTab(t){tab=t;box.querySelectorAll('.bti-tab').forEach(function(b){b.classList.toggle('on',b.dataset.btiTab===t)});show()}
+ box.querySelectorAll('.bti-tab').forEach(function(b){b.addEventListener('click',function(){setTab(b.dataset.btiTab)})});
+ function open(url,auto){
+  if(url){urlIn.value=/^https?:\/\//.test(url)?url:location.origin+url;
+   box.querySelectorAll('.bti-chip').forEach(function(c){c.classList.toggle('on',urlIn.value.indexOf(c.dataset.btiUrl)>-1)});}
+  back.classList.add('on');box.classList.add('on');document.body.style.overflow='hidden';
+  if(auto)run();
+ }
+ function close(){back.classList.remove('on');box.classList.remove('on');document.body.style.overflow=''}
+ back.addEventListener('click',close);
+ box.querySelector('.bti-x').addEventListener('click',close);
+ document.addEventListener('keydown',function(e){if(e.key==='Escape'&&box.classList.contains('on'))close()});
+ box.querySelectorAll('.bti-chip').forEach(function(c){c.addEventListener('click',function(){open(c.dataset.btiUrl,true)})});
+ function copy(txt,btn,label){function done(){btn.textContent='Copied ✓';setTimeout(function(){btn.textContent=label},1500)}
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(done).catch(done);else done();}
+ box.querySelector('.bti-copy-url').addEventListener('click',function(){copy(urlIn.value,this,'Copy URL')});
+ box.querySelector('.bti-copy-resp').addEventListener('click',function(){copy(tab==='raw'?raw:pretty,this,'Copy response')});
+ openBtn.addEventListener('click',function(){
+  var u=urlIn.value.trim(),k=savedKey();
+  if(needsKey(u)&&!k){try{var x=new URL(u,location.origin);u=location.origin+'/api/tryit?target='+encodeURIComponent(x.pathname+x.search)}catch(e){}}
+  else if(needsKey(u)&&k&&u.indexOf('api_key=')<0)u+=(u.indexOf('?')>-1?'&':'?')+'api_key='+encodeURIComponent(k);
+  window.open(u,'_blank');});
+ async function run(){
+  var url=urlIn.value.trim();if(!url)return;
+  runBtn.disabled=true;runBtn.textContent='Testing…';meta.textContent='';pretty='Loading…';raw='Loading…';show();
+  openBtn.style.display=isBinary(url)?'':'none';
+  var t0=performance.now();
+  try{
+   var fetchUrl=url;
+   if(needsKey(url)&&!savedKey()){var x=new URL(url,location.origin);fetchUrl=location.origin+'/api/tryit?target='+encodeURIComponent(x.pathname+x.search)}
+   var headers={};var k=savedKey();if(k&&needsKey(url))headers['x-api-key']=k;
+   if(isBinary(url))headers.Range='bytes=0-1023';
+   var r=await fetch(fetchUrl,{headers:headers});
+   var ms=Math.round(performance.now()-t0);
+   if(isBinary(url)){var buf=await r.arrayBuffer();
+    meta.innerHTML='Status <b>'+r.status+'</b> · '+ms+'ms · '+(r.headers.get('content-type')||'');
+    pretty=raw='Binary stream OK — first '+buf.byteLength+' bytes received (Range test). Use Open / Download for the full file.';show();return;}
+   var t=await r.text();
+   meta.innerHTML='Status <b>'+r.status+'</b> · '+ms+'ms · ~'+(t.length/1024).toFixed(1)+'KB'
+    +(r.headers.get('x-ratelimit-plan')?' · plan '+r.headers.get('x-ratelimit-plan'):'')
+    +(r.status===401&&needsKey(url)?' · key not accepted':'');
+   raw=t.slice(0,60000)+(t.length>60000?'\n… truncated':'');
+   try{pretty=JSON.stringify(JSON.parse(t),null,2).slice(0,60000)}catch(e){pretty=raw}
+   show();
+  }catch(err){pretty=raw='Error: '+err.message;show()}
+  finally{runBtn.disabled=false;runBtn.textContent='Try it'}
+ }
+ runBtn.addEventListener('click',run);
+ urlIn.addEventListener('keydown',function(e){if(e.key==='Enter')run()});
+ window.beraTryEndpoints=open;
+ /* inbound only: Try endpoints / Quick Endpoint rows / APIs tab open the panel here, never redirect */
+ document.addEventListener('click',function(e){
+  var a=e.target.closest&&e.target.closest('a,button');if(!a||box.contains(a))return;
+  var txt=(a.textContent||'').trim().replace(/\s+/g,' ');
+  var row=a.closest('.qe-row');
+  if(row){e.preventDefault();e.stopPropagation();var u=row.querySelector('.qe-url');open(u?u.textContent.trim():null,true);return}
+  if(a.hasAttribute('data-try-endpoints')||txt==='Try endpoints'||txt==='Docs & Try-it'
+     ||(txt==='Try it'&&a.tagName==='A')
+     ||(txt==='View all'&&a.closest('.qe-head'))
+     ||(a.closest('#qeNone'))
+     ||(txt==='APIs'&&a.closest('.bottomnav'))){
+   e.preventDefault();e.stopPropagation();open(null,true);}
+ },true);
+})();
+</script>
 </body></html>
