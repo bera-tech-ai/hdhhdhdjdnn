@@ -343,7 +343,52 @@ header.adminbar{background:#070d1d!important;z-index:40}
 .cred-sum{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
 .cred-sum .chip{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid var(--line2);color:var(--muted)}
 .cred-sum .chip.on{color:#3ddc84;border-color:rgba(61,220,132,.45)}
-</style></head><body>
+</style><style id="admin-premium-1229">
+/* Premium admin 2026-12-29 — cream/orange, matches user dashboard */
+:root{--bg:#f6f0e4;--panel:#fffdf8;--panel2:#fff8ec;--line:#eadfc9;--line2:#e2d3b4;--text:#1c1710;--muted:#6f6455;--dim:#978a76;--red:#17130c;--red2:#e8890c;--green:#1d9e57;--orange:#f59e0b;--orange-soft:#ffe9c4}
+body{background:linear-gradient(160deg,#faf4e8,#f3ead8 55%,#efe3cb)!important;color:var(--text)}
+a{color:#c46a00}
+header.adminbar{background:rgba(255,251,243,.94)!important;border-bottom:1px solid var(--line)!important;backdrop-filter:blur(10px)}
+.wordmark{color:var(--text)}.mark{background:linear-gradient(145deg,#ffb03a,#f07d00)!important;border:0!important;color:#fff!important;box-shadow:0 4px 12px rgba(240,125,0,.35)}
+.mark i{color:#fff!important}
+.card,.chartcard,.kpi,.sidenav{background:var(--panel)!important;border:1px solid var(--line)!important;border-radius:18px!important;box-shadow:0 8px 24px rgba(120,90,30,.06)}
+.sidenav a{color:#4a4234!important;border-radius:10px}
+.sidenav a:hover{background:var(--panel2)!important;color:var(--text)!important}
+.sidenav a.on{background:var(--orange-soft)!important;color:#1c1710!important;font-weight:700;box-shadow:inset 3px 0 0 var(--orange)}
+.sidenav .lbl{color:var(--dim)!important}
+.bdg{background:var(--orange)!important;color:#fff!important}.bdg:empty{display:none}[data-view].on{animation:none!important}
+button,.btn{background:#17130c!important;color:#fff!important;border:1px solid #17130c!important;border-radius:999px!important;font-weight:700}
+button:hover{background:#2b2418!important}
+button.ghost,.ghost{background:#fff!important;border:1px solid var(--line2)!important;color:var(--text)!important}
+button.ghost:hover{background:var(--panel2)!important}
+.seg button{background:#fff!important;color:var(--muted)!important;border:0!important}
+.seg button.on{background:#17130c!important;color:#fff!important}
+input,textarea,select{background:#fff!important;border:1px solid var(--line2)!important;color:var(--text)!important;border-radius:12px!important}
+input:focus,textarea:focus,select:focus{border-color:var(--orange)!important;outline:2px solid rgba(245,158,11,.25)}
+.muted{color:var(--muted)!important}.err{color:#d92d20!important}.ok{color:var(--green)!important}
+.mono{color:#8a5200!important}
+table td,table th{border-bottom:1px solid var(--line)!important}
+th{color:var(--dim)!important}
+.pill{background:#fff!important;border:1px solid var(--line2)!important;color:#4a4234!important}
+.pill.active,.pill.paid{color:var(--green)!important;border-color:#bfe6cf!important;background:#eefaf2!important}
+.pill.revoked,.pill.failed,.pill.expired{color:#d92d20!important;border-color:#f3c6c0!important;background:#fdf0ee!important}
+.pill.pending{color:#b26a00!important;border-color:#f2ddae!important;background:#fff7e0!important}
+.kpi .n{color:var(--text)}.kpi .l{color:var(--muted)}
+.health .h,.health>div{background:var(--panel2)!important;border:1px solid var(--line)!important;border-radius:12px}
+.viewhead h1{color:var(--text)}.viewhead p{color:var(--muted)}
+.bottomnav{background:rgba(255,251,243,.97)!important;border-top:1px solid var(--line)!important}
+.bottomnav a{color:var(--dim)!important}
+.bottomnav a.on{color:#c46a00!important;background:var(--orange-soft)!important}
+.chartempty{color:var(--dim)!important}
+.hbar .track{background:#f1e6cf!important}.hbar .fill{background:linear-gradient(90deg,var(--orange),#ffc25e)!important}
+.feed .it{border-bottom:1px solid var(--line)!important}
+details summary{color:#c46a00}
+#globalSearch{width:100%;padding:13px 16px;font-size:15px}
+.gsrow{display:flex;gap:10px;align-items:center;padding:10px 2px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.gsrow:last-child{border-bottom:0}.gsrow .go{margin-left:auto}
+.attn{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:900px){.attn{grid-template-columns:1fr}}
+</style><body>
 <header class="adminbar"><span class="wordmark"><span class="mark">B<i>▶</i></span>Bera API <span style="color:var(--dim);font-weight:600">Admin</span></span><div class="row"><a href="/">Docs</a><a href="/pricing">Pricing</a><button class="ghost small" id="logout" style="display:none">Log out</button></div></header>
 <main class="adminmain">
 <section id="login" class="card">
@@ -403,6 +448,11 @@ header.adminbar{background:#070d1d!important;z-index:40}
 <div class="chartcard"><h3>Revenue</h3><p class="sub">Paid orders only, last 30 days (KES)</p><div id="revChart"></div></div>
 <div class="chartcard"><h3>Visitors</h3><p class="sub">Last 30 days, tracked visits</p><div id="visChart"></div></div>
 <div class="chartcard"><h3>Movie usage today</h3><p class="sub">Searches, streams and downloads</p><div id="movieChart"></div></div>
+</div>
+<section class="card" data-view="overview"><h2>Global search</h2><p class="muted">Search keys, buyers and payments in one place.</p><input id="globalSearch" placeholder="Email, phone, key, ref, plan…" oninput="globalSearchRun()"><div id="globalResults"></div></section>
+<div class="attn" data-view="overview">
+<section class="card"><div class="row" style="justify-content:space-between"><h2>Expiring soon</h2><a href="#emails"><button class="ghost small">Reminders</button></a></div><div id="expiringKeys"><p class="muted">Loading…</p></div></section>
+<section class="card"><div class="row" style="justify-content:space-between"><h2>Pending / failed payments</h2><a href="#payments"><button class="ghost small">All payments</button></a></div><div id="badPayments"><p class="muted">Loading…</p></div></section>
 </div>
 <section class="card" data-view="keys"><h2>Issue a key</h2><div class="row">
 <select id="plan"><option value="starter">Starter — KES 200/mo, unlimited requests</option><option value="unlimited">Unlimited — KES 1000/year, unlimited requests</option><option value="test">Test key — 100 requests/day per IP (change in Export & status) (internal, not for sale)</option></select>
@@ -670,7 +720,7 @@ async function loadAll(){
  drawChart(o.chart14d);
  const k=await api('/api/admin/keys');allKeys=k.keys;renderKeys();$('bdgKeys').textContent=o.keys.active||'';renderMonthly();
  const p=await api('/api/admin/payments');allPayments=p.payments;renderMonthly();renderOverviewCharts();
- $('paySummary').textContent=p.paidCount+' paid · '+p.manualCount+' manual/test (KES 0) · revenue KES '+p.revenueKES+(p.configured?'':' · Daraja credentials not set in Vercel env yet');
+ renderAttention();$('paySummary').textContent=p.paidCount+' paid · '+p.manualCount+' manual/test (KES 0) · revenue KES '+p.revenueKES+(p.configured?'':' · Daraja credentials not set in Vercel env yet');
  $('payments').innerHTML=p.payments.map(x=>`<tr><td class="mono">${esc(x.ref)}</td><td>${esc(x.plan)}</td><td>KES ${esc(x.amount||0)}</td><td>${esc(x.phone||'—')}</td><td><span class="pill ${esc(x.status)}">${esc(x.status)}</span></td><td class="mono">${esc(x.key||'—')}</td><td>${esc(String(x.paidAt||x.createdAt||'').slice(0,16).replace('T',' '))}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">No payments yet</td></tr>';
  const f=await api('/api/admin/fraud');
  $('rules').innerHTML=f.rules.map(r=>'<li>'+esc(r)+'</li>').join('');
@@ -692,6 +742,22 @@ function renderKpis(o){
   kpi('Pricing views 30d',o.analytics?o.analytics.last30d.pricingViews:'—',o.analytics?esc(o.analytics.last30d.buyAttempts)+' buy attempts':''),
   kpi('Pending payments',o.payments.pending,esc(o.fraud.total)+' fraud events')
  ].join('');}
+
+function renderAttention(){
+ const now=Date.now(),soon=allKeys.filter(k=>k.status!=='revoked'&&k.expiresAt&&new Date(k.expiresAt).getTime()>now&&new Date(k.expiresAt).getTime()-now<7*864e5).sort((a,b)=>String(a.expiresAt).localeCompare(String(b.expiresAt)));
+ $('expiringKeys').innerHTML=soon.length?soon.slice(0,10).map(k=>'<div class="gsrow"><span class="mono">'+esc(k.key)+'</span><span class="pill pending">'+esc(k.label||k.plan)+'</span><span class="muted">expires '+esc(String(k.expiresAt).slice(0,10))+' · '+Math.max(0,Math.ceil((new Date(k.expiresAt)-now)/864e5))+'d left</span><span class="go"><a href="#keys"><button class="ghost small">Open</button></a></span></div>').join(''):'<p class="ok">No keys expiring in the next 7 days.</p>';
+ const bad=allPayments.filter(x=>['pending','failed'].includes(String(x.status).toLowerCase()));
+ $('badPayments').innerHTML=bad.length?bad.slice(0,10).map(x=>'<div class="gsrow"><span class="mono">'+esc(x.ref)+'</span><span class="pill '+esc(x.status)+'">'+esc(x.status)+'</span><span class="muted">'+esc(x.plan)+' · KES '+esc(x.amount||0)+' · '+esc(x.phone||'—')+' · '+esc(String(x.createdAt||'').slice(0,10))+'</span></div>').join(''):'<p class="ok">No pending or failed payments.</p>';
+}
+function globalSearchRun(){
+ const q=$('globalSearch').value.trim().toLowerCase(),box=$('globalResults');
+ if(q.length<2){box.innerHTML='';return}
+ const rows=[];
+ allKeys.filter(k=>JSON.stringify(k).toLowerCase().includes(q)).slice(0,6).forEach(k=>rows.push('<div class="gsrow"><span class="pill">Key</span><span class="mono">'+esc(k.key)+'</span><span class="muted">'+esc(k.label||k.plan)+' · '+esc(k.status)+' · '+esc(k.phone||'')+'</span><span class="go"><a href="#keys"><button class="ghost small">Open</button></a></span></div>'));
+ (typeof allUsers!=='undefined'?allUsers:[]).filter(u=>JSON.stringify(u).toLowerCase().includes(q)).slice(0,6).forEach(u=>rows.push('<div class="gsrow"><span class="pill">Buyer</span><b>'+esc(u.email)+'</b><span class="muted">'+esc(u.plan||'no plan')+' · '+esc(u.phone||'')+'</span><span class="go"><a href="#users"><button class="ghost small">Open</button></a></span></div>'));
+ allPayments.filter(x=>JSON.stringify(x).toLowerCase().includes(q)).slice(0,6).forEach(x=>rows.push('<div class="gsrow"><span class="pill">Payment</span><span class="mono">'+esc(x.ref)+'</span><span class="muted">'+esc(x.plan)+' · KES '+esc(x.amount||0)+' · '+esc(x.status)+' · '+esc(x.phone||'')+'</span><span class="go"><a href="#payments"><button class="ghost small">Open</button></a></span></div>'));
+ box.innerHTML=rows.length?rows.join(''):'<p class="muted">No matches in keys, buyers or payments.</p>';
+}
 function paidRows(){return allPayments.filter(x=>x.status==='paid')}
 function renderOverviewCharts(){
  const days=lastDays(Math.min(rangeDays,30));
