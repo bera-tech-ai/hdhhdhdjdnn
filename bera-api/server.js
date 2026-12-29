@@ -274,13 +274,38 @@ async function issueKey(plan,phone,ref,opts={}){
 // blob, plan 'test') is created on first use so it shows in admin and can be
 // revoked there. A revoked record is never resurrected.
 async function ensureTestKeyRecord(k){
- const env=String(process.env.BERA_TEST_KEY||'').trim().toUpperCase();
+ const env=await siteTestKey();
  if(!env||String(k||'').trim().toUpperCase()!==env)return null;
  let rec=await blobGetJson('keys/'+keyHash(env)+'.json');
  if(!rec){try{rec=await issueKey('test','TEST','TEST-KEY',{key:env})}catch(e){rec=await blobGetJson('keys/'+keyHash(env)+'.json')}
   if(!rec&&!storageReady())rec={key:env,plan:'test',label:'Test key',expiresAt:new Date(Date.now()+365*864e5).toISOString(),quotaPerDay:TEST_PLAN.quotaPerDay}}
  if(rec)keyCache.set(env,{t:Date.now(),v:rec});
  return rec}
+let siteTestKeyCache='',siteTestKeyAt=0;
+// Site test key: env BERA_TEST_KEY if set, else auto-provisioned once and
+// stored encrypted in DB (admin/site-test-key.json) so guest Try-it works
+// after host/DB moves without manual env setup. Never exposed to clients:
+// Try-it injects it server-side and quota is per-IP.
+async function siteTestKey(){
+ const env=String(process.env.BERA_TEST_KEY||'').trim().toUpperCase();
+ if(env)return env;
+ if(siteTestKeyCache&&Date.now()-siteTestKeyAt<60000)return siteTestKeyCache;
+ if(!storageReady())return '';
+ try{
+  const saved=await blobGetJson('admin/site-test-key.json');
+  let k=saved?String(decField(saved.key||'')||'').trim().toUpperCase():'';
+  if(k&&/^BERA-[A-Z2-9]{6}$/.test(k)){
+   const rec=await blobGetJson('keys/'+keyHash(k)+'.json');
+   if(rec&&rec.revoked){siteTestKeyCache='';siteTestKeyAt=Date.now();return ''} // admin revoked: do not resurrect
+   if(!rec||Date.now()>Date.parse(rec.expiresAt)){k=''} // record gone/expired: re-provision below
+  }else k='';
+  if(!k){
+   const rec=await issueKey('test','TEST','TEST-KEY');
+   k=rec.key;
+   await blobPutJson('admin/site-test-key.json',{key:encField(k),createdAt:new Date().toISOString()});
+  }
+  siteTestKeyCache=k;siteTestKeyAt=Date.now();return k;
+ }catch(e){console.error('siteTestKey',e.message);return ''}}
 async function lookupKeyOrTest(k){return (await lookupKey(k))||(await ensureTestKeyRecord(k))}
 async function lookupKey(k){
  const key=String(k||'').trim().toUpperCase();if(!/^BERA-[A-Z2-9]{6}$/.test(key))return null;
@@ -2633,7 +2658,7 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
     return json(res,200,{mode:'account-key',plan:acctRec.plan,label:'Your account key ('+acctRec.plan+')',testKeyConfigured:true,limit:quota||'unlimited',usedToday:usedA,remainingToday:quota?Math.max(0,quota-usedA):'unlimited',expiresAt:acctRec.expiresAt,coverage:['Movies','Sports','TV','Novels'],note:'Try-it uses the key on your logged-in account for Movies + Sports + TV + Novels. No need to paste it.'})}
    let used=peekUsage('test:'+ipHash(ipOf(req)));
    if(!used&&blob){const cur=await blobGetJson('usage/test-'+today()+'-'+ipHash(ipOf(req))+'.json');if(cur)used=cur.used||0}
-   const tl=await loadTestLimit();return json(res,200,{mode:'test-key',plan:'test',label:'Test key · '+tl+' requests/day',testKeyConfigured:!!process.env.BERA_TEST_KEY,limit:tl,usedToday:used,remainingToday:Math.max(0,tl-used),note:'Try-it uses the site Test key by default ('+tl+' requests/day per IP). Paste a Starter/Yearly key for unlimited.',pricing:'https://beratech.loc.cc/pricing'})}
+   const tl=await loadTestLimit();return json(res,200,{mode:'test-key',plan:'test',label:'Test key · '+tl+' requests/day',testKeyConfigured:!!(await siteTestKey()),limit:tl,usedToday:used,remainingToday:Math.max(0,tl-used),note:'Try-it uses the site Test key by default ('+tl+' requests/day per IP). Paste a Starter/Yearly key for unlimited.',pricing:'https://beratech.loc.cc/pricing'})}
   if(p==='/api/tryit'){
    if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'GET only'});
    const target=u.searchParams.get('target')||u.searchParams.get('path')||'';
@@ -2642,8 +2667,9 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
    const own=req.headers['x-api-key']||'';
    let acctKey='';
    if(!own){const sessUser=await sessionUser(req),acctRec=sessUser?await bestAccountKey(sessUser):null;if(acctRec)acctKey=acctRec.key}
-   if(!own&&!acctKey&&!process.env.BERA_TEST_KEY)return json(res,503,{error:'Test key not configured on server',pricing:'https://beratech.loc.cc/pricing'});
-   req.headers['x-api-key']=own||acctKey||process.env.BERA_TEST_KEY;
+   const siteKey=(!own&&!acctKey)?await siteTestKey():'';
+   if(!own&&!acctKey&&!siteKey)return json(res,503,{error:'Test key not configured on server',pricing:'https://beratech.loc.cc/pricing'});
+   req.headers['x-api-key']=own||acctKey||siteKey;
    res.setHeader('x-bera-tryit',own?'own-key':acctKey?'account-key':'test-key');
    req.url=tu.pathname+tu.search;
    return handler(req,res)}
