@@ -900,25 +900,28 @@ function errText(e){if(!e)return 'unknown error';
  if(!parts.length&&e.code)parts.push(e.code);
  return parts.join(' | ')||String(e)}
 function emailFrom(){const c=gmailCreds();const addr=cleanEnv(cred('emailFrom'))||c.user;const name=(cleanEnv(cred('emailFromName'))||'Bera API').replace(/[<>"\r\n]/g,'');return{addr,name}}
-async function sendEmailHttps(to,subject,text){
+async function sendEmailHttps(to,subject,text,html){
  const {addr,name}=emailFrom();
  if(cleanEnv(cred('brevoApiKey'))){
   const r=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':cleanEnv(cred('brevoApiKey')),'content-type':'application/json',accept:'application/json'},
-   body:JSON.stringify({sender:{name,email:addr},to:[{email:to}],subject,textContent:text}),signal:AbortSignal.timeout(15000)});
+   body:JSON.stringify({sender:{name,email:addr},to:[{email:to}],subject,textContent:text,...(html?{htmlContent:html}:{})}),signal:AbortSignal.timeout(15000)});
   if(!r.ok)throw new Error('Brevo email failed '+r.status+': '+(await r.text()).slice(0,160));return 'brevo-https'}
  if(cleanEnv(cred('resendApiKey'))){
   if(!cleanEnv(cred('emailFrom')))throw new Error('EMAIL_FROM not set for Resend (verified sender required)');
   const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:'Bearer '+cleanEnv(cred('resendApiKey')),'content-type':'application/json'},
-   body:JSON.stringify({from:name+' <'+addr+'>',to:[to],subject,text}),signal:AbortSignal.timeout(15000)});
+   body:JSON.stringify({from:name+' <'+addr+'>',to:[to],subject,text,...(html?{html}:{})}),signal:AbortSignal.timeout(15000)});
   if(!r.ok)throw new Error('Resend email failed '+r.status+': '+(await r.text()).slice(0,160));return 'resend-https'}
  return null}
-function sendGmailSmtp(to,subject,text,port){
+function sendGmailSmtp(to,subject,text,port,html){
  const net=require('net'),tls=require('tls');
  const{user,pass}=gmailCreds();const{name}=emailFrom();
- const msg=['From: "'+name+'" <'+user+'>','To: '+to,'Reply-To: '+user,'Subject: '+subject,
-  'Date: '+new Date().toUTCString(),'Message-ID: <'+Date.now()+'.'+bcrypto.randomBytes(6).toString('hex')+'@beratech.loc.cc>',
-  'MIME-Version: 1.0','Content-Type: text/plain; charset=utf-8','',
-  text.replace(/\n/g,'\r\n')].join('\r\n');
+ const bnd='bera-'+bcrypto.randomBytes(8).toString('hex');
+ const head=['From: "'+name+'" <'+user+'>','To: '+to,'Reply-To: '+user,'Subject: '+subject,
+  'Date: '+new Date().toUTCString(),'Message-ID: <'+Date.now()+'.'+bcrypto.randomBytes(6).toString('hex')+'@beratech.loc.cc>','MIME-Version: 1.0'];
+ const msg=(html?[...head,'Content-Type: multipart/alternative; boundary="'+bnd+'"','',
+  '--'+bnd,'Content-Type: text/plain; charset=utf-8','',text.replace(/\n/g,'\r\n'),
+  '--'+bnd,'Content-Type: text/html; charset=utf-8','',html,'--'+bnd+'--','']
+  :[...head,'Content-Type: text/plain; charset=utf-8','',text.replace(/\n/g,'\r\n')]).join('\r\n');
  return new Promise((resolve,reject)=>{
   let buf='',stage=0,done=false;
   // family:4 — VPS has no working IPv6 route; dual-stack auto-select fails
@@ -951,16 +954,16 @@ function sendGmailSmtp(to,subject,text,port){
     }catch(e){finish(e)}}}
   sock.on('data',onData);sock.on('error',finish);
  })}
-async function sendEmail(to,subject,text){await loadCredSettings();
+async function sendEmail(to,subject,text,html){await loadCredSettings();
  // Record the attempt immediately so /api/status shows it even while SMTP hangs.
  lastEmail={ok:null,at:new Date().toISOString(),provider:emailProvider(),error:'sending…'};
  if(!emailConfigured()){lastEmail={ok:false,at:new Date().toISOString(),provider:null,error:'email not configured'};throw new Error('email not configured')}
  try{
-  let provider=await sendEmailHttps(to,subject,text);
+  let provider=await sendEmailHttps(to,subject,text,html);
   if(!provider){if(!gmailConfigured())throw new Error('email not configured');
-   try{provider=await sendGmailSmtp(to,subject,text,465)}
+   try{provider=await sendGmailSmtp(to,subject,text,465,html)}
    catch(e1){if(/Gmail login failed/.test(errText(e1)))throw new Error(errText(e1));
-    try{provider=await sendGmailSmtp(to,subject,text,587)}catch(e2){throw new Error('465: '+errText(e1)+' || 587: '+errText(e2))}}}
+    try{provider=await sendGmailSmtp(to,subject,text,587,html)}catch(e2){throw new Error('465: '+errText(e1)+' || 587: '+errText(e2))}}}
   lastEmail={ok:true,at:new Date().toISOString(),provider,error:null};
   console.log('email sent via '+provider+' to '+maskEmailFull(to));return true;
  }catch(e){lastEmail={ok:false,at:new Date().toISOString(),provider:emailProvider(),error:errText(e).slice(0,300)};
@@ -974,6 +977,27 @@ async function sendResetEmail(to,link,kind){
   'Hello,\n\nA password reset was requested for your Bera API '+label+'.\n\n'+
   'Set a new password here (link works once, expires in 30 minutes):\n'+link+'\n\n'+
   'If you did not request this, ignore this email — your password stays unchanged.\n\nBera API — beratech.loc.cc')}
+
+// ---- Email OTP verification (branded) ----
+function otpHash(email,code){return bcrypto.createHash('sha256').update(email+':'+code).digest('hex')}
+function otpPath(email){return 'otp/'+bcrypto.createHash('sha256').update(email).digest('hex').slice(0,32)+'.json'}
+function otpEmailHtml(code){
+ const cells=String(code).split('').map(d=>'<td style="width:44px;height:56px;background:#0b1226;border:1px solid #24365e;border-radius:10px;text-align:center;vertical-align:middle;font:700 28px Arial,sans-serif;color:#fff">'+d+'</td><td style="width:8px"></td>').join('');
+ return '<!doctype html><html><body style="margin:0;padding:24px 12px;background:#eef1f7;font-family:Arial,Helvetica,sans-serif">'
+ +'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">'
+ +'<table role="presentation" width="520" style="max-width:520px;width:100%;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 8px 30px rgba(10,20,50,.12)" cellpadding="0" cellspacing="0">'
+ +'<tr><td style="background:#070d1f;padding:26px 32px"><span style="display:inline-block;background:#2563eb;color:#fff;font:800 18px Arial;border-radius:9px;padding:7px 10px">B&#9654;</span> <span style="color:#fff;font:800 22px Arial;vertical-align:middle">Bera Tech</span><div style="color:#93a7cf;font:13px Arial;margin-top:8px">Bera API &mdash; beratech.loc.cc</div></td></tr>'
+ +'<tr><td style="padding:32px"><h1 style="margin:0 0 10px;font:800 24px Arial;color:#0b1226">Verify your email</h1>'
+ +'<p style="margin:0 0 22px;font:15px/1.6 Arial;color:#43506b">Use this code to finish creating your Bera API account. It expires in <b>10 minutes</b>.</p>'
+ +'<table role="presentation" cellpadding="0" cellspacing="0" align="center"><tr>'+cells+'</tr></table>'
+ +'<p style="margin:24px 0 0;font:13px/1.6 Arial;color:#7a869e">Did not request this? Ignore this email &mdash; no account will be created. Never share this code with anyone, including Bera Tech staff.</p></td></tr>'
+ +'<tr><td style="background:#f4f7fc;padding:18px 32px;font:13px/1.7 Arial;color:#5b6a87">Need help? WhatsApp <a href="https://wa.me/254116763755" style="color:#2563eb;text-decoration:none;font-weight:700">+254 116 763 755</a><br><a href="https://beratech.loc.cc" style="color:#2563eb;text-decoration:none">beratech.loc.cc</a> &middot; Movies &middot; Sports &middot; Live TV &middot; Novels</td></tr>'
+ +'</table></td></tr></table></body></html>'}
+async function sendOtpEmail(to,code){
+ await sendEmail(to,'Your Bera verification code: '+code,
+  'Bera Tech — verify your email\n\nYour Bera API verification code is: '+code+'\n\nIt expires in 10 minutes. If you did not request this, ignore this email — no account will be created. Never share this code.\n\nNeed help? WhatsApp +254 116 763 755\nberatech.loc.cc',
+  otpEmailHtml(code))}
+const otpHits=new Map();
 const reqLog=[],fraudEvents=[],loginFails=new Map(),burst=new Map(),keyIps=new Map(),invalidByIp=new Map();
 let statsCache=null,statsDirty=0,statsFlushAt=0;
 function sameIp(a,b){const n=x=>String(x||'').trim().toLowerCase().replace(/^::ffff:/,'');
@@ -1573,19 +1597,49 @@ async function accountRoute(req,res,u,p){
   if(u0)setSession(res,u0.id,u0.sessionVersion||0,req); // sliding 30-day refresh
   return json(res,200,u0?{loggedIn:true,user:{email:u0.email,initial:String(u0.email||'?').charAt(0).toUpperCase()},subscription:await subscriptionSummary(u0)}:{loggedIn:false})}
  if(p==='/api/account/register'&&req.method==='POST'){
+  // Email OTP required: step 1 sends the code, step 2 creates the account.
   if(rateHit(registerHits,ipHash(ipOf(req)),10,3600000))return json(res,429,{error:'too many registrations — wait an hour'});
   const b=await readBody(req),email=String(b.email||'').trim().toLowerCase(),phone=normPhone(b.phone);
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return json(res,400,{error:'valid email required'});
   if(String(b.password||'').length<8)return json(res,400,{error:'password must be at least 8 characters'});
   if(!phone)return json(res,400,{error:'valid Kenyan M-Pesa phone required, e.g. 0712345678'});
   if(!storageReady())return json(res,503,{error:'account storage not connected'});
+  if(await loadUser(userIdFor(email)))return json(res,409,{error:'account already exists — log in'});
+  await loadCredSettings();
+  if(!emailConfigured())return json(res,503,{error:'email verification is not set up yet — use Continue with Google, or contact support on WhatsApp +254 116 763 755'});
+  if(rateHit(otpHits,'e:'+otpPath(email),5,3600000)||rateHit(otpHits,'i:'+ipHash(ipOf(req)),10,3600000))
+   return json(res,429,{error:'too many codes requested — wait an hour'});
+  const code=String(bcrypto.randomInt(0,1000000)).padStart(6,'0');
+  const rec={codeHash:otpHash(email,code),exp:Date.now()+10*60000,attempts:0,createdAt:new Date().toISOString(),
+   pending:{email,phone,passHash:hashPassword(b.password),ref:b.ref||b.referralCode||null,
+    signupIpHash:ipHash(ipOf(req)),signupFp:deviceFp(req),lastIp:ipOf(req)}};
+  try{await sendOtpEmail(email,code)}
+  catch(e){const t=errText(e);audit(email,'otp-send-failed',t.slice(0,160));addAlert('email-failed','OTP email failed: '+t.slice(0,180));
+   return json(res,503,{error:'could not send the verification code to that email right now — try Continue with Google, or contact support on WhatsApp +254 116 763 755'})}
+  await blobPutJson(otpPath(email),rec);
+  audit(email,'otp-sent','verification code emailed');
+  return json(res,200,{otpRequired:true,email,message:'We emailed a 6-digit code to '+email+'. Enter it within 10 minutes to finish creating your account.'})}
+ if(p==='/api/account/register/verify'&&req.method==='POST'){
+  const b=await readBody(req),email=String(b.email||'').trim().toLowerCase(),code=String(b.code||'').replace(/\D/g,'');
+  if(!storageReady())return json(res,503,{error:'account storage not connected'});
+  const rec=await blobGetJson(otpPath(email));
+  if(!rec||Date.now()>rec.exp)return json(res,400,{error:'code expired — request a new code'});
+  if((rec.attempts||0)>=5){try{await kvDel(otpPath(email))}catch(e){}
+   return json(res,429,{error:'too many wrong codes — request a new code'})}
+  if(otpHash(email,code)!==rec.codeHash){rec.attempts=(rec.attempts||0)+1;await blobPutJson(otpPath(email),rec);
+   return json(res,400,{error:'wrong code — check the email and try again'})}
+  const pend=rec.pending||{};
   const id=userIdFor(email);if(await loadUser(id))return json(res,409,{error:'account already exists — log in'});
-  const user={id,email,phone,passHash:hashPassword(b.password),createdAt:new Date().toISOString(),lastLoginAt:new Date().toISOString(),disabled:false,keyHashes:[],
-   signupIpHash:ipHash(ipOf(req)),signupFp:deviceFp(req),lastIp:ipOf(req),lastIpHash:ipHash(ipOf(req)),lastFp:deviceFp(req),
-   credits:0,creditsEarned:0,freeDaysEarned:0,referralCount:0,rewardsHistory:[]};
+  const user={id,email,phone:pend.phone,passHash:pend.passHash,emailVerified:true,emailVerifiedAt:new Date().toISOString(),
+   createdAt:new Date().toISOString(),lastLoginAt:new Date().toISOString(),disabled:false,keyHashes:[],
+   signupIpHash:pend.signupIpHash,signupFp:pend.signupFp,lastIp:pend.lastIp,lastIpHash:ipHash(pend.lastIp||''),
+   lastFp:pend.signupFp,credits:0,creditsEarned:0,freeDaysEarned:0,referralCount:0,rewardsHistory:[]};
   await ensureReferralCode(user);
-  let referral=null;try{referral=await processReferralSignup(user,b.ref||b.referralCode,req)}catch(e){console.error('referralSignup',e.message)}
-  await saveUser(user);setSession(res,id,user.sessionVersion||0,req);audit(email,'register','new buyer account');addAlert('new-buyer','New buyer registered: '+email);
+  let referral=null;try{referral=await processReferralSignup(user,pend.ref,req)}catch(e){console.error('referralSignup',e.message)}
+  await saveUser(user);
+  try{await kvDel(otpPath(email))}catch(e){}
+  setSession(res,id,user.sessionVersion||0,req);audit(email,'register','new buyer account (email verified by OTP)');
+  addAlert('new-buyer','New buyer registered: '+email);
   return json(res,200,{user:publicUser(user),referral:referral?{status:referral.status,code:referral.code||null}:null,referralCode:user.referralCode})}
  if(p==='/api/account/login'&&req.method==='POST'){
   const b=await readBody(req),email=String(b.email||'').trim().toLowerCase();

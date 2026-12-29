@@ -218,6 +218,12 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 </div>
 <label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="At least 8 characters">
 <button class="btn" id="authBtn">Log in</button>
+<div id="otpBox" style="display:none;margin-top:14px">
+<label>Verification code sent to your email</label>
+<input id="otpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" style="letter-spacing:8px;font-size:22px;text-align:center;font-weight:700">
+<button class="btn" id="otpBtn" style="margin-top:10px">Verify &amp; create account</button>
+<p class="sub">Check your inbox (and spam). Code expires in 10 minutes. <a href="#" id="otpResend">Resend code</a></p>
+</div>
 <div class="msg" id="authMsg"></div>
 <p class="sub" id="authSwitch"></p>
 <p class="sub">Already paid but no key? <a href="/login?next=%2Faccount%23recover">Log in</a>, then use “Already paid? Recover your key” in your account and paste your M-Pesa message.</p>
@@ -342,7 +348,7 @@ function showAuth(){
  $('authTitle').textContent=mode==='register'?'Create account':'Log in';
  $('authSub').textContent=mode==='register'?(refCode?'You were referred by a friend — register and your first payment gets 10% off. Your key is attached to this account.':'Register first, then buy on Pricing — your key is attached to this account and renewals extend the same key.'):'Log in to see your key, plan, expiry and payments.';
  $('phone').style.display=mode==='register'?'':'none';$('phoneLabel').style.display=mode==='register'?'':'none';
- $('authBtn').textContent=mode==='register'?'Register':'Log in';
+ $('authBtn').textContent=mode==='register'?'Email me a verification code':'Log in';
  $('authSwitch').innerHTML=mode==='register'?'Already have an account? <a href="/login'+(nextUrl?'?next='+encodeURIComponent(nextUrl):'')+'">Log in</a>':'New here? <a href="/register'+(nextUrl?'?next='+encodeURIComponent(nextUrl):'')+'">Create account</a>';
 }
 async function loadMe(){
@@ -382,11 +388,29 @@ async function loadMe(){
   me.payments.map(p=>'<tr><td>'+p.plan+'</td><td>KES '+p.amount+'</td><td>'+String(p.paidAt).slice(0,10)+'</td><td class="mono">'+p.ref+'</td></tr>').join('')+'</table>'
   :'No M-Pesa payments yet on this account.';
 }
+let otpEmail='';
+async function startRegister(){
+ const body={email:$('email').value.trim(),password:$('password').value,phone:$('phone').value.trim()};
+ if(refCode)body.ref=refCode;
+ const d=await api('/api/account/register',{method:'POST',body:JSON.stringify(body)});
+ otpEmail=d.email||body.email;
+ $('otpBox').style.display='block';$('otpCode').focus();
+ $('authMsg').textContent=d.message||'We emailed you a 6-digit code.';
+ $('authBtn').textContent='Resend code';
+}
 $('authBtn').onclick=async()=>{
  try{
+  if(mode==='register'){await startRegister();return}
   const body={email:$('email').value.trim(),password:$('password').value};
-  if(mode==='register'){body.phone=$('phone').value.trim();if(refCode)body.ref=refCode}
-  await api('/api/account/'+(mode==='register'?'register':'login'),{method:'POST',body:JSON.stringify(body)});
+  await api('/api/account/login',{method:'POST',body:JSON.stringify(body)});
+  if(nextUrl){location.href=nextUrl;return}
+  loadMe();
+ }catch(e){$('authMsg').innerHTML='<span class="err">'+e.message+'</span>'}
+};
+$('otpResend').onclick=async e=>{e.preventDefault();try{await startRegister()}catch(err){$('authMsg').innerHTML='<span class="err">'+err.message+'</span>'}};
+$('otpBtn').onclick=async()=>{
+ try{
+  await api('/api/account/register/verify',{method:'POST',body:JSON.stringify({email:otpEmail||$('email').value.trim(),code:$('otpCode').value.trim()})});
   if(nextUrl){location.href=nextUrl;return}
   loadMe();
  }catch(e){$('authMsg').innerHTML='<span class="err">'+e.message+'</span>'}
