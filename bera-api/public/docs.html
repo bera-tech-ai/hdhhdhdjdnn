@@ -908,4 +908,64 @@ button.ephead:not(.ghost):not(.ghostbtn):not(.burger):not(.bnav-menu){background
 .ephead .epurl{color:#e8e8ea!important}
 div.ep{border-left:3px solid #e50914!important}
 </style>
+<style id="bera-graphite-accent">
+/* Graphite surfaces, crimson accent only — no red walls (2026-12-29) */
+html body button:not(.ghost):not(.ghostbtn):not(.burger):not(.bnav-menu),
+html body .btn:not(.ghost),html body .cta,html body .cta-primary,html body .getkey,html body .navcta{
+ background:#17171a!important;border:1px solid #333338!important;color:#fff!important;box-shadow:none!important}
+html body button:not(.ghost):not(.ghostbtn):not(.burger):not(.bnav-menu):hover,
+html body .btn:not(.ghost):hover,html body .cta:hover{background:#1e1e22!important;border-color:#e50914!important;color:#fff!important}
+/* Primary actions: dark crimson tint + crimson border, never solid red fill */
+html body .btn:not(.ghost),html body .cta,html body .cta-primary,html body .getkey,html body .navcta,
+html body .bm-upgrade,html body button[type="submit"]:not(.ghost){
+ background:#200407!important;border:1px solid #e50914!important;color:#fff!important}
+html body .btn:not(.ghost):hover,html body .cta:hover,html body .cta-primary:hover,
+html body .getkey:hover,html body .navcta:hover,html body .bm-upgrade:hover{background:#2a0508!important}
+/* Drawer: pitch black, transparent rows, crimson only on hover/active edge */
+html body .drawer,html body [class*=drawer]{background:#0a0a0b!important;border-right:1px solid #26262b!important;color:#fff!important}
+html body .drawer button.dlink,html body .drawer a.dlink,html body .dlink,
+html body details.dacc>summary{background:transparent!important;border:0!important;border-left:3px solid transparent!important;color:#e8e8ea!important;box-shadow:none!important}
+html body .drawer button.dlink:hover,html body .drawer a.dlink:hover,html body .dlink:hover{
+ background:#17171a!important;border-left-color:#e50914!important;color:#fff!important}
+html body .drawer .close,html body button.close,html body button.x{
+ background:#17171a!important;border:1px solid #333338!important;color:#fff!important}
+html body .drawer .close:hover,html body button.close:hover,html body button.x:hover{border-color:#e50914!important;color:#e50914!important}
+/* Pills / badges / tags: graphite, crimson outline + text accent */
+html body .pill,html body .badge,html body .tag,html body .bm-badge,html body .get,html body .bdg{
+ background:#141416!important;border:1px solid rgba(229,9,20,.55)!important;color:#f3f3f3!important;box-shadow:none!important}
+html body .pill:hover{border-color:#e50914!important;color:#fff!important}
+/* Avatar: graphite pill, crimson initial only */
+html body button.bera-avatar,html body a.bera-avatar,html body .bera-avatar{
+ background:#141416!important;border:1px solid #333338!important;color:#fff!important;box-shadow:none!important}
+html body button.bera-avatar:hover,html body a.bera-avatar:hover{border-color:#e50914!important;background:#17171a!important}
+html body .bera-avatar .ba-init{background:#1c1c1f!important;border:1px solid rgba(229,9,20,.65)!important;color:#e50914!important}
+/* Logo mark: graphite box, crimson letter */
+html body .logo,html body .brandmark,html body .mark{
+ background:#141416!important;border:1px solid #333338!important;color:#e50914!important;box-shadow:none!important}
+/* Tabs / segmented / nav active: tint + crimson text, no solid fill */
+html body .tabs button.on,html body .seg button.on,html body .sidenav a.on,html body .side a.on,
+html body .bottomnav a.on,html body [data-view].on{
+ background:#200407!important;border-color:#e50914!important;color:#fff!important;box-shadow:inset 0 -2px 0 #e50914!important}
+html body .qe-m.get,html body .ep .get,html body .ep .method,html body .ephead .method{
+ background:transparent!important;border:1px solid rgba(229,9,20,.55)!important;color:#e50914!important}
+html body .prodkey .pk-ico{background:#17171a!important;border:1px solid rgba(229,9,20,.55)!important;color:#e50914!important}
+/* Try-it panel run button follows the same rule */
+html body #try-endpoints button.bti-run,html body #try-endpoints .bti-try{
+ background:#200407!important;border:1px solid #e50914!important;color:#fff!important}
+html body #try-endpoints .bti-chip.on{background:#200407!important;border-color:#e50914!important;color:#fff!important}
+
+/* Drawer/menu rows must stay transparent — beat the general button rule on specificity */
+html body .drawer button.dlink:not(.ghost):not(.ghostbtn):not(.burger):not(.bnav-menu),
+html body .drawer a.dlink,html body details.dacc>summary,
+html body .bera-menu button.bm-item:not(.ghost):not(.ghostbtn):not(.burger):not(.bnav-menu),
+html body .bera-menu a.bm-item{
+ background:transparent!important;border:0!important;border-left:3px solid transparent!important;color:#e8e8ea!important;box-shadow:none!important}
+html body .drawer button.dlink:not(.ghost):not(.ghostbtn):not(.burger):not(.bnav-menu):hover,
+html body .drawer a.dlink:hover,html body .bera-menu a.bm-item:hover,
+html body .bera-menu button.bm-item:not(.ghost):not(.ghostbtn):not(.burger):not(.bnav-menu):hover{
+ background:#17171a!important;border-left-color:#e50914!important;color:#fff!important}
+html body .dacct{background:#101012!important;border:1px solid #26262b!important}
+html body a.dget,html body .dget{background:#200407!important;border:1px solid #e50914!important;color:#fff!important}
+html body a.dget:hover{background:#2a0508!important}
+</style>
 </body></html>
