@@ -5,7 +5,7 @@
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#070d1d">
+<meta name="theme-color" content="#f6f0e4">
 
 <title>Account — Bera API</title>
 <link rel="canonical" href="https://beratech.loc.cc/account"><meta property="og:url" content="https://beratech.loc.cc/account">
@@ -201,6 +201,75 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
  .bottomnav a.on{color:#fff;background:#14224a}
 }
 </style>
+
+<style id="premium-dashboard">
+/* Premium user dashboard 2026-12-29 — clean cream/orange, approved design */
+:root{--bg:#f6f0e4;--panel:#fffdf8;--panel2:#fff8ec;--line:#eadfc9;--line2:#e2d3b4;--text:#1c1710;--muted:#6f6455;--dim:#978a76;--red:#17130c;--red2:#e8890c;--green:#1d9e57;--orange:#f59e0b;--orange-soft:#ffe9c4}
+body{background:linear-gradient(160deg,#faf4e8,#f3ead8 55%,#efe3cb)!important;color:var(--text)}
+a{color:#c46a00}
+.pagewrap{max-width:1280px;padding:0 22px 60px}
+.topnav{background:rgba(255,251,243,.92);border-bottom:1px solid var(--line);margin:0 -22px 8px;padding:0 22px}
+.wordmark{color:var(--text)}.mark{background:linear-gradient(145deg,#ffb03a,#f07d00);border:0;color:#fff;box-shadow:0 4px 12px rgba(240,125,0,.35)}
+.mark i{color:#fff}
+.navlink{color:var(--muted)!important}.navlink:hover{color:var(--text)!important}
+.navcta{background:#17130c!important;color:#fff!important;border-radius:999px;padding:10px 18px}
+.card,.kpi,.side{background:var(--panel)!important;border:1px solid var(--line)!important;border-radius:18px;box-shadow:0 8px 24px rgba(120,90,30,.06)}
+.side{padding:18px 12px}
+.side .whoami{border-bottom:1px solid var(--line)}
+.side .whoami span{color:var(--dim)}
+.side .lbl{color:var(--dim)}
+.side a{color:#4a4234}
+.side a:hover{background:var(--panel2);color:var(--text)}
+.side a.on{background:var(--orange-soft);color:#1c1710;font-weight:700;box-shadow:inset 3px 0 0 var(--orange)}
+.view h1{font-size:32px;letter-spacing:-.03em}
+.sub{color:var(--muted)!important}
+.kpis{gap:16px}
+.kpi{padding:20px;display:flex;flex-direction:column}
+.kpi .l{order:-1;color:var(--muted);font-size:13px;text-transform:none;letter-spacing:0;font-weight:600;margin:0 0 8px}
+.kpi .n{font-size:30px}
+.kpi:after{content:"";height:4px;border-radius:99px;margin-top:14px;background:linear-gradient(90deg,var(--orange),#ffd08a);width:46%}
+.btn,button{background:#17130c!important;color:#fff;border:1px solid #17130c;border-radius:999px;padding:12px 22px;font-weight:700}
+.btn:hover,button:hover{background:#2b2418!important}
+.btn.ghost,button.ghost{background:#fff!important;border:1px solid var(--line2);color:var(--text)}
+.btn.ghost:hover{background:var(--panel2)!important}
+.pill{background:#fff;border:1px solid var(--line2);color:#4a4234!important;padding:9px 16px;font-weight:600}
+.pill:hover{border-color:var(--orange);color:var(--text)!important}
+input,textarea,select{background:#fff!important;border:1px solid var(--line2)!important;color:var(--text)!important;border-radius:12px}
+input:focus,textarea:focus{border-color:var(--orange)!important;outline:2px solid rgba(245,158,11,.25)}
+label{color:var(--muted)}
+.mono{color:#8a5200!important;background:#fff3dd;border-radius:8px;padding:2px 8px}
+#keyBox .mono{display:inline-block;background:#17130c;color:#ffd9a0!important;padding:12px 16px;border-radius:12px;font-size:15px;margin-bottom:10px}
+.msg{color:#4a4234}.err{color:#d92d20!important}
+table td,table th{border-bottom:1px solid var(--line)}
+th{color:var(--dim)}
+.oauth a{border-color:var(--line2)}
+.ordiv{color:var(--dim)}.ordiv:before,.ordiv:after{background:var(--line2)}
+.codechip{background:#17130c;color:#f3e7cf;border-radius:14px;padding:16px 18px;font:13px/1.7 ui-monospace,Menlo,monospace;overflow:auto;white-space:pre;margin:12px 0}
+.svcrow{display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid var(--line);color:var(--text);text-decoration:none;font-weight:600}
+.svcrow:last-child{border-bottom:0}
+.svcrow .dot{width:9px;height:9px;border-radius:50%;background:var(--green);flex:none}
+.svcrow .go{margin-left:auto;color:var(--dim);font-weight:500;font-size:13px}
+.usagebar{height:8px;background:#f1e6cf;border-radius:99px;overflow:hidden;margin-top:12px}
+.usagebar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--orange),#ffc25e);border-radius:99px;transition:width .5s}
+.two{display:grid;grid-template-columns:1.25fr .75fr;gap:16px;align-items:start}
+.two .card{margin:16px 0}
+@media(max-width:900px){.two{grid-template-columns:1fr}}
+@media(max-width:820px){
+ .pagewrap{padding:0 16px 60px}.topnav{margin:0 -16px 8px;padding:0 16px}
+ .kpis{grid-template-columns:repeat(2,1fr);gap:12px}.kpi{padding:16px}.kpi .n{font-size:24px}
+ .view h1{font-size:27px}
+ .bottomnav{background:rgba(255,253,248,.97);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(120,90,30,.08)}
+ .bottomnav a{color:var(--dim)}
+ .bottomnav a.on{color:#c46a00;background:var(--orange-soft)}
+ .row .pill{flex:1 1 auto;justify-content:center;text-align:center}
+}
+
+.kpi:has(.usagebar):after{display:none}
+#views,.view,.card,.kpi,.two>*{min-width:0}
+.sub,.whoami b{overflow-wrap:anywhere}
+.codechip{max-width:100%}
+@media(max-width:820px){.navcta{max-width:48vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bottomnav{scrollbar-width:none}}
+</style>
 </head><body><div class="pagewrap">
 <nav class="topnav"><a class="wordmark" href="/"><span class="mark">B<i>▶</i></span>Bera API</a><a class="navlink hide-m" href="/movies">Movies</a><a class="navlink hide-m" href="/#tryit">Docs</a><a class="navlink hide-m" href="/pricing">Pricing</a><a class="navlink hide-m" href="/status">Status</a><span class="sp"></span><a class="navlink navcta" id="topCta" href="/pricing">Get API key</a></nav>
 <div id="authView" style="display:none">
@@ -243,11 +312,11 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <div id="dashView" style="display:none"><div class="dashgrid">
 <aside class="side" aria-label="Account">
 <div class="whoami"><b id="whoEmail">My account</b><span id="whoSub"></span></div>
-<div class="lbl">Account</div><a href="#overview" data-nav="overview"><span class="ic">⌂</span>Overview</a><a href="#subscription" data-nav="subscription"><span class="ic">★</span>Premium subscription</a><a href="#key" data-nav="key"><span class="ic">🔑</span>API key</a><a href="#usage" data-nav="usage"><span class="ic">◔</span>Usage</a><a href="#referrals" data-nav="referrals"><span class="ic">👥</span>Referrals</a><a href="#payments" data-nav="payments"><span class="ic">💳</span>Payments</a><a href="#security" data-nav="security"><span class="ic">🛡</span>Security</a><a href="#settings" data-nav="settings"><span class="ic">⚙</span>Settings</a>
+<div class="lbl">Account</div><a href="#overview" data-nav="overview"><span class="ic">⌂</span>Overview</a><a href="#subscription" data-nav="subscription"><span class="ic">★</span>Premium subscription</a><a href="#key" data-nav="key"><span class="ic">⚿</span>API key</a><a href="#usage" data-nav="usage"><span class="ic">◔</span>Usage</a><a href="#referrals" data-nav="referrals"><span class="ic">◎</span>Referrals</a><a href="#payments" data-nav="payments"><span class="ic">▭</span>Payments</a><a href="#security" data-nav="security"><span class="ic">⬢</span>Security</a><a href="#settings" data-nav="settings"><span class="ic">⚙</span>Settings</a>
 <div class="lbl">API</div>
-<a href="/movies"><span class="ic">🎬</span>Movies API</a>
-<a href="/#cat-Sports"><span class="ic">⚽</span>Sports API</a>
-<a href="/#cat-TV"><span class="ic">📺</span>TV API</a>
+<a href="/movies"><span class="ic">▶</span>Movies API</a>
+<a href="/#cat-Sports"><span class="ic">●</span>Sports API</a>
+<a href="/#cat-TV"><span class="ic">▣</span>TV API</a>
 <a href="/pricing"><span class="ic">↗</span>Buy / renew</a>
 <a href="/status"><span class="ic">●</span>Status</a>
 </aside>
@@ -257,12 +326,23 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <div class="kpis">
 <div class="kpi"><div class="n" id="kpiPlan">—</div><div class="l">Plan</div></div>
 <div class="kpi"><div class="n" id="kpiDays">—</div><div class="l">Days left</div></div>
-<div class="kpi"><div class="n" id="kpiUsed">—</div><div class="l">Requests today</div></div>
+<div class="kpi"><div class="n" id="kpiUsed">—</div><div class="l">Requests today</div><div class="usagebar"><i id="usageFill"></i></div></div>
 <div class="kpi"><div class="n" id="kpiCredits">—</div><div class="l">Free credits</div></div>
 </div>
 <div class="card"><h2>Quick actions</h2>
 <div class="row"><a class="pill" href="#subscription">Premium subscription</a><a class="pill" href="#key">My API key</a><a class="pill" href="/pricing">Buy / renew</a><a class="pill" href="/movies">Movies API</a><a class="pill" href="/#cat-Sports">Sports API</a><a class="pill" href="/#cat-TV">TV API</a><a class="pill" href="#referrals">Refer &amp; earn</a><a class="pill" href="/status">Status</a></div>
 <p class="sub" style="margin-top:14px">One paid key covers <b>Movies + Sports + TV unlimited</b>. Test key covers Movies + Sports + TV 100 requests/day. Music, lyrics, downloaders, AI and tools are free for now — no key needed.</p></div>
+<div class="two">
+<div class="card"><h2>Quick start</h2><p class="sub">Use your key in the <b>x-api-key</b> header:</p>
+<div class="codechip">curl "https://api.beratech.loc.cc/api/movies/home" \
+  -H "x-api-key: YOUR_BERA_KEY"</div>
+<div class="row"><a class="pill" href="/docs">View documentation →</a><a class="pill" href="#key">My API key</a></div></div>
+<div class="card"><h2>API services</h2>
+<a class="svcrow" href="/movies"><span class="dot"></span>Movies &amp; Series<span class="go">Open →</span></a>
+<a class="svcrow" href="/#cat-Sports"><span class="dot"></span>Sports &amp; Football<span class="go">Open →</span></a>
+<a class="svcrow" href="/#cat-TV"><span class="dot"></span>Live TV<span class="go">Open →</span></a>
+<a class="svcrow" href="/status"><span class="dot"></span>Service status<span class="go">Check →</span></a>
+</div></div>
 </section>
 <section class="view" data-view="subscription"><h1>Premium subscription</h1><p class="sub">Your plan, status and what your key covers.</p>
 <div class="card"><h2>Subscription</h2><div id="subBox" class="sub">Loading…</div>
@@ -275,7 +355,7 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <div class="msg" id="keyMsg"></div></div>
 <div class="card" id="recover"><h2>Already paid? Recover your key</h2>
 <p class="sub">Paid by M-Pesa but did not get your API key? Paste the full M-Pesa confirmation message. We match its code to your Till payment and put the key on this account. Do not pay again.</p>
-<textarea id="recoverMsg" rows="4" style="width:100%;background:#04070f;border:1px solid #26355c;color:#fff;border-radius:12px;padding:13px 16px;font-size:15px" placeholder="e.g. SG722NMVXQ Confirmed. Ksh200.00 paid to ... on ..."></textarea>
+<textarea id="recoverMsg" rows="4" style="width:100%;border-radius:12px;padding:13px 16px;font-size:15px" placeholder="e.g. SG722NMVXQ Confirmed. Ksh200.00 paid to ... on ..."></textarea>
 <button class="btn" id="recoverBtn">Verify payment &amp; recover key</button><div class="msg" id="recoverOut"></div></div>
 <div class="card"><h2>Claim a key you already bought</h2>
 <p class="sub">Bought as guest before accounts existed? Paste your BERA-XXXXXX key to link it to this account.</p>
@@ -321,7 +401,7 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <div class="card"><h2>Legal</h2><div class="row"><a class="pill" href="/privacy">Privacy Policy</a><a class="pill" href="/terms">Terms of Service</a></div></div>
 </section>
 </div></div>
-<nav class="bottomnav" aria-label="Account"><a href="#overview" data-nav="overview"><span class="ic">⌂</span>Overview</a><a href="#subscription" data-nav="subscription"><span class="ic">★</span>Premium</a><a href="#key" data-nav="key"><span class="ic">🔑</span>API key</a><a href="#usage" data-nav="usage"><span class="ic">◔</span>Usage</a><a href="#referrals" data-nav="referrals"><span class="ic">👥</span>Referrals</a><a href="#payments" data-nav="payments"><span class="ic">💳</span>Payments</a><a href="#security" data-nav="security"><span class="ic">🛡</span>Security</a><a href="#settings" data-nav="settings"><span class="ic">⚙</span>Settings</a></nav>
+<nav class="bottomnav" aria-label="Account"><a href="#overview" data-nav="overview"><span class="ic">⌂</span>Overview</a><a href="#subscription" data-nav="subscription"><span class="ic">★</span>Premium</a><a href="#key" data-nav="key"><span class="ic">⚿</span>API key</a><a href="#usage" data-nav="usage"><span class="ic">◔</span>Usage</a><a href="#referrals" data-nav="referrals"><span class="ic">◎</span>Referrals</a><a href="#payments" data-nav="payments"><span class="ic">▭</span>Payments</a><a href="#security" data-nav="security"><span class="ic">⬢</span>Security</a><a href="#settings" data-nav="settings"><span class="ic">⚙</span>Settings</a></nav>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -377,6 +457,7 @@ async function loadMe(){
  $('kpiDays').textContent=kk?kk.daysLeft:'—';
  $('kpiUsed').textContent=kk?kk.usedToday:'—';
  $('kpiCredits').textContent=me.referral?me.referral.credits:'—';
+ const uf=$('usageFill');if(uf){const q=kk&&+kk.quotaPerDay;uf.style.width=(q?Math.min(100,Math.round((kk.usedToday/q)*100)):kk?100:0)+'%'}
  $('whoEmail').textContent=me.user.email;
  $('whoSub').textContent=(kk?kk.plan+' · '+kk.status:'No key yet');
  const tc=$('topCta');if(tc){if(kk&&kk.status==='active'){tc.textContent='Premium · '+kk.plan;tc.href='#subscription'}else{tc.textContent='Get Premium key';tc.href='/pricing'}}
