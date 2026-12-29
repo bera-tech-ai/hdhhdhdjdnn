@@ -373,6 +373,7 @@ header.adminbar{background:#070d1d!important;z-index:40}
 <a href="#recovery" data-nav="recovery">Recovery <span class="bdg" id="bdgRecovery"></span></a>
 <div class="lbl">Grow</div>
 <a href="#promos" data-nav="promos">Promo codes</a>
+<a href="#emails" data-nav="emails">Emails</a>
 <a href="#referrals" data-nav="referrals">Referrals <span class="bdg" id="bdgReferrals"></span></a>
 <div class="lbl">Monitor</div>
 <a href="#alerts" data-nav="alerts">Alerts <span class="bdg" id="bdgAlerts"></span></a>
@@ -559,6 +560,28 @@ header.adminbar{background:#070d1d!important;z-index:40}
 <p class="muted" id="giftMsg"></p></section>
 <section class="card" data-view="gifts"><h2>Gift keys</h2><p class="muted" id="giftSummary">Loading…</p>
 <div class="scroll"><table><thead><tr><th>Recipient</th><th>Key</th><th>Plan</th><th>Limit</th><th>Expires</th><th>Status</th><th>Email</th><th>Note</th><th></th></tr></thead><tbody id="giftRows"></tbody></table></div></section>
+<section class="card" data-view="emails"><h2>Send branded email</h2>
+<p class="muted" id="emailSummary">Loading…</p>
+<div class="row"><select id="emType"><option value="promo">Promotion</option><option value="terms">Terms update</option><option value="notice">Notice</option></select>
+<select id="emAudience"><option value="test">Test — only me</option><option value="all">All accounts</option><option value="active">Active key holders</option><option value="buyers">Key holders (incl. expired)</option></select>
+<input id="emTest" type="email" placeholder="Test email" style="flex:1"></div>
+<div class="row" style="margin-top:10px"><input id="emSubject" placeholder="Subject" style="flex:1"></div>
+<div class="row" style="margin-top:10px"><textarea id="emBody" rows="5" placeholder="Message… (blank line = new paragraph)" style="flex:1"></textarea></div>
+<div class="row" style="margin-top:10px"><input id="emHighlight" placeholder="Highlight e.g. promo code (optional)" style="flex:1">
+<input id="emCta" placeholder="Button text (optional)" style="width:190px">
+<button onclick="emailSend()">Send email</button></div>
+<p class="muted">Sending limit: Gmail allows about 500 emails/day — big promos should go in batches, or add Brevo/Resend keys in Settings for higher limits. Promo emails include an unsubscribe link and skip anyone who opted out. Terms/notice emails go to everyone in the audience. Gift emails are sent from Gift keys, already branded.</p>
+<p class="muted" id="emMsg"></p></section>
+<section class="card" data-view="emails"><h2>Expiry / renewal reminders</h2>
+<p class="muted">Automatic daily check (06:00 UTC). Each key is reminded once per stage — no repeats. Users can unsubscribe from reminders in the email footer.</p>
+<div class="row"><label class="muted"><input id="emAuto" type="checkbox" checked> Automatic reminders</label>
+<span class="muted">Days before expiry</span><input id="emDays" value="7,3,1" style="width:120px">
+<button class="ghost" onclick="emailSettingsSave()">Save</button>
+<button class="ghost" onclick="emailReminders(true)">Preview due</button>
+<button onclick="emailReminders(false)">Send due now</button></div>
+<p class="muted" id="emRemMsg"></p></section>
+<section class="card" data-view="emails"><h2>Recent email sends</h2>
+<div class="scroll"><table><thead><tr><th>When</th><th>Type</th><th>Subject</th><th>Audience</th><th>Sent</th><th>Skipped</th><th>Failed</th></tr></thead><tbody id="emCampaigns"></tbody></table></div></section>
 <section class="card" data-view="fraud"><h2>Fraud watch</h2><ul class="muted" id="rules"></ul>
 <div class="scroll"><table><thead><tr><th>Type</th><th>Detail</th><th>IP</th><th>Country</th><th>When</th><th>Block</th></tr></thead><tbody id="fraud"></tbody></table></div></section>
 <section class="card" data-view="requests"><h2>Recent requests</h2><p class="muted" id="reqNote"></p>
@@ -567,15 +590,15 @@ header.adminbar{background:#070d1d!important;z-index:40}
 <nav class="bottomnav" id="bottomnav" aria-label="Admin sections">
 <a href="#overview" data-nav="overview">Overview</a><a href="#analytics" data-nav="analytics">Analytics</a>
 <a href="#payments" data-nav="payments">Payments</a><a href="#keys" data-nav="keys">Keys</a>
-<a href="#users" data-nav="users">Buyers</a><a href="#oauth" data-nav="oauth">OAuth</a><a href="#gifts" data-nav="gifts">Gifts</a><a href="#alerts" data-nav="alerts">Alerts</a><a href="#abuse" data-nav="abuse">Abuse</a><a href="#regions" data-nav="regions">Regions</a><a href="#fraud" data-nav="fraud">Fraud</a><a href="#requests" data-nav="requests">Requests</a><a href="#audit" data-nav="audit">Audit</a><a href="#settings" data-nav="settings">More</a></nav>
+<a href="#users" data-nav="users">Buyers</a><a href="#oauth" data-nav="oauth">OAuth</a><a href="#gifts" data-nav="gifts">Gifts</a><a href="#emails" data-nav="emails">Emails</a><a href="#alerts" data-nav="alerts">Alerts</a><a href="#abuse" data-nav="abuse">Abuse</a><a href="#regions" data-nav="regions">Regions</a><a href="#fraud" data-nav="fraud">Fraud</a><a href="#requests" data-nav="requests">Requests</a><a href="#audit" data-nav="audit">Audit</a><a href="#settings" data-nav="settings">More</a></nav>
 </div></main>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,opts){const r=await fetch(path,{headers:{'content-type':'application/json'},...opts});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d}
 let allKeys=[],allPayments=[],overviewData=null,analyticsData=null,rangeDays=30,activityItems=[];
-const VIEWS=['overview','analytics','payments','keys','users','oauth','gifts','recovery','promos','referrals','alerts','abuse','regions','fraud','requests','audit','settings'];
-const TITLES={overview:['Overview','Revenue, usage, health and activity at a glance'],analytics:['Analytics','Visitors, conversion and API performance'],payments:['Payments','Monthly subscriptions, revenue and orders'],keys:['API keys','Issue, monitor and revoke keys'],users:['Buyers','Accounts, plans and access'],oauth:['Auth / OAuth','Google and GitHub login controls'],gifts:['Gift keys','Gift free keys with a set expiry'],recovery:['Key recovery','Paid-but-no-key requests'],promos:['Promo codes','Discounts and usage'],referrals:['Referrals','Top referrers, fraud flags and reward revocation'],alerts:['Alerts','Operational alerts'],abuse:['Abuse & blocks','IPs, devices, key sharing and blocklist'],regions:['Region restrictions','Allow or block countries globally, per key or per buyer'],fraud:['Fraud watch','Abuse signals and rules'],requests:['Requests','Recent API traffic on this instance'],audit:['Audit log','Admin and system actions'],settings:['Export & status','Downloads and system checks']};
+const VIEWS=['overview','analytics','payments','keys','users','oauth','gifts','recovery','promos','emails','referrals','alerts','abuse','regions','fraud','requests','audit','settings'];
+const TITLES={overview:['Overview','Revenue, usage, health and activity at a glance'],analytics:['Analytics','Visitors, conversion and API performance'],payments:['Payments','Monthly subscriptions, revenue and orders'],keys:['API keys','Issue, monitor and revoke keys'],users:['Buyers','Accounts, plans and access'],oauth:['Auth / OAuth','Google and GitHub login controls'],gifts:['Gift keys','Gift free keys with a set expiry'],recovery:['Key recovery','Paid-but-no-key requests'],promos:['Promo codes','Discounts and usage'],emails:['Emails','Gifts, promos, expiry reminders and terms updates'],referrals:['Referrals','Top referrers, fraud flags and reward revocation'],alerts:['Alerts','Operational alerts'],abuse:['Abuse & blocks','IPs, devices, key sharing and blocklist'],regions:['Region restrictions','Allow or block countries globally, per key or per buyer'],fraud:['Fraud watch','Abuse signals and rules'],requests:['Requests','Recent API traffic on this instance'],audit:['Audit log','Admin and system actions'],settings:['Export & status','Downloads and system checks']};
 function showView(v){if(!VIEWS.includes(v))v='overview';
  document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('on',el.dataset.view===v));
  document.querySelectorAll('[data-nav]').forEach(el=>el.classList.toggle('on',el.dataset.nav===v));
@@ -957,7 +980,23 @@ async function giftSend(){const email=$('giftEmail').value.trim();
  loadGifts();loadExtras()}catch(e){$('giftMsg').textContent=e.message}}
 async function giftRevoke(id,email){if(!confirm('Revoke gift key for '+email+'? It stops working immediately.'))return;
  try{await api('/api/admin/gifts/revoke',{method:'POST',body:JSON.stringify({id})});loadGifts()}catch(e){alert(e.message)}}
-async function loadExtras(){loadAbuse();loadReferrals();loadOAuth();loadGifts();
+
+async function loadEmails(){try{const d=await api('/api/admin/email');
+ $('emailSummary').textContent=(d.emailConfigured?'Email sending via '+d.provider+'. ':'Email NOT configured. ')+'Recipients — all accounts: '+d.counts.all+' · active keys: '+d.counts.active+' · key holders: '+d.counts.buyers+(d.settings.lastReminderRun?' · last reminder run '+String(d.settings.lastReminderRun).slice(0,16).replace('T',' '):'');
+ $('emAuto').checked=!!d.settings.autoReminders;$('emDays').value=(d.settings.reminderDays||[7,3,1]).join(',');
+ $('emCampaigns').innerHTML=d.campaigns.map(c=>'<tr><td>'+esc(String(c.createdAt).slice(0,16).replace('T',' '))+'</td><td>'+esc(c.type)+'</td><td>'+esc(c.subject)+'</td><td>'+esc(c.audience)+'</td><td>'+esc(c.sent)+'</td><td>'+esc(c.skipped)+'</td><td>'+esc(c.failed)+'</td></tr>').join('')||'<tr><td colspan="7" class="muted">No sends yet</td></tr>';
+}catch(e){$('emailSummary').textContent='Emails unavailable: '+e.message}}
+async function emailSend(){const aud=$('emAudience').value;
+ if(aud!=='test'&&!confirm('Send this email to '+aud+'?'))return;
+ $('emMsg').textContent='Sending…';
+ try{const d=await api('/api/admin/email/send',{method:'POST',body:JSON.stringify({type:$('emType').value,audience:aud,testEmail:$('emTest').value.trim(),subject:$('emSubject').value.trim(),body:$('emBody').value.trim(),highlight:$('emHighlight').value.trim(),highlightLabel:'PROMO CODE',ctaLabel:$('emCta').value.trim()})});
+ $('emMsg').textContent='Done — sent '+d.campaign.sent+', skipped (opted out) '+d.campaign.skipped+', failed '+d.campaign.failed+'.';loadEmails()}catch(e){$('emMsg').textContent=e.message}}
+async function emailSettingsSave(){try{await api('/api/admin/email/settings',{method:'POST',body:JSON.stringify({autoReminders:$('emAuto').checked,reminderDays:$('emDays').value.split(',').map(x=>+x.trim())})});$('emRemMsg').textContent='Saved.';loadEmails()}catch(e){$('emRemMsg').textContent=e.message}}
+async function emailReminders(dry){if(!dry&&!confirm('Send all due expiry reminders now?'))return;$('emRemMsg').textContent='Checking…';
+ try{const d=await api('/api/admin/email/reminders/run',{method:'POST',body:JSON.stringify({dryRun:dry})});
+ $('emRemMsg').textContent=dry?((d.due||[]).length+' reminder(s) due'+((d.due||[]).length?': '+d.due.map(x=>x.email+' ('+x.plan+', '+x.daysLeft+'d left)').join(', '):'')):('Sent '+d.sent+', skipped '+d.skipped+'.');loadEmails()}catch(e){$('emRemMsg').textContent=e.message}}
+
+async function loadExtras(){loadAbuse();loadEmails();loadReferrals();loadOAuth();loadGifts();
  try{const u=await api('/api/admin/users');allUsers=u.users;renderUsers();$('giftUsers').innerHTML=allUsers.map(x=>'<option value="'+esc(x.email)+'">').join('')}catch(e){}
  try{const p=await api('/api/admin/promos');
   $('promos').innerHTML=p.promos.map(x=>`<tr><td class="mono">${esc(x.code)}</td><td>${x.type==='percent'?esc(x.value)+'%':'KES '+esc(x.value)} off</td>

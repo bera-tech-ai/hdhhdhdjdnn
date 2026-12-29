@@ -221,6 +221,7 @@ main.adminmain{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
 <div id="otpBox" style="display:none;margin-top:14px">
 <label>Verification code sent to your email</label>
 <input id="otpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" style="letter-spacing:8px;font-size:22px;text-align:center;font-weight:700">
+<button class="btn ghost" id="otpPaste" type="button" style="margin-top:10px">Paste code</button>
 <button class="btn" id="otpBtn" style="margin-top:10px">Verify &amp; create account</button>
 <p class="sub">Check your inbox (and spam). Code expires in 10 minutes. <a href="#" id="otpResend">Resend code</a></p>
 </div>
@@ -407,6 +408,7 @@ $('authBtn').onclick=async()=>{
   loadMe();
  }catch(e){$('authMsg').innerHTML='<span class="err">'+e.message+'</span>'}
 };
+$('otpPaste').onclick=async()=>{try{const txt=(await navigator.clipboard.readText()).replace(/\D/g,'').slice(0,6);if(txt){$('otpCode').value=txt;$('otpCode').focus()}else $('authMsg').innerHTML='<span class="err">No code on clipboard — copy it from the email first.</span>'}catch(e){$('otpCode').focus();$('authMsg').innerHTML='<span class="err">Paste manually: long-press the code box.</span>'}};
 $('otpResend').onclick=async e=>{e.preventDefault();try{await startRegister()}catch(err){$('authMsg').innerHTML='<span class="err">'+err.message+'</span>'}};
 $('otpBtn').onclick=async()=>{
  try{

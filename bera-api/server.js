@@ -990,6 +990,8 @@ function otpEmailHtml(code){
  +'<tr><td style="padding:32px"><h1 style="margin:0 0 10px;font:800 24px Arial;color:#0b1226">Verify your email</h1>'
  +'<p style="margin:0 0 22px;font:15px/1.6 Arial;color:#43506b">Use this code to finish creating your Bera API account. It expires in <b>10 minutes</b>.</p>'
  +'<table role="presentation" cellpadding="0" cellspacing="0" align="center"><tr>'+cells+'</tr></table>'
+ +'<p style="margin:18px 0 0;text-align:center;font:700 20px Arial;letter-spacing:6px;color:#0b1226;-webkit-user-select:all;user-select:all">'+escHtml(code)+'</p>'
+ +'<p style="margin:6px 0 0;text-align:center;font:12px Arial;color:#7a869e">Tap and hold the code to copy it, then paste it on the signup page.</p>'
  +'<p style="margin:24px 0 0;font:13px/1.6 Arial;color:#7a869e">Did not request this? Ignore this email &mdash; no account will be created. Never share this code with anyone, including Bera Tech staff.</p></td></tr>'
  +'<tr><td style="background:#f4f7fc;padding:18px 32px;font:13px/1.7 Arial;color:#5b6a87">Need help? WhatsApp <a href="https://wa.me/254116763755" style="color:#2563eb;text-decoration:none;font-weight:700">+254 116 763 755</a><br><a href="https://beratech.loc.cc" style="color:#2563eb;text-decoration:none">beratech.loc.cc</a> &middot; Movies &middot; Sports &middot; Live TV &middot; Novels</td></tr>'
  +'</table></td></tr></table></body></html>'}
@@ -997,6 +999,71 @@ async function sendOtpEmail(to,code){
  await sendEmail(to,'Your Bera verification code: '+code,
   'Bera Tech — verify your email\n\nYour Bera API verification code is: '+code+'\n\nIt expires in 10 minutes. If you did not request this, ignore this email — no account will be created. Never share this code.\n\nNeed help? WhatsApp +254 116 763 755\nberatech.loc.cc',
   otpEmailHtml(code))}
+
+// ---- Branded lifecycle emails: gifts, promos, expiry reminders, terms ----
+function escHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function brandedEmailHtml(o){
+ const paras=String(o.body||'').split(/\n{2,}/).filter(Boolean).map(t=>'<p style="margin:0 0 16px;font:15px/1.65 Arial;color:#43506b">'+escHtml(t).replace(/\n/g,'<br>')+'</p>').join('');
+ const hl=o.highlight?'<div style="background:#0b1226;border:1px solid #24365e;border-radius:12px;padding:18px;text-align:center;margin:6px 0 20px"><div style="font:700 12px Arial;letter-spacing:2px;color:#93a7cf">'+escHtml(o.highlightLabel||'')+'</div><div style="font:800 24px Arial;color:#fff;word-break:break-all;margin-top:6px;-webkit-user-select:all;user-select:all">'+escHtml(o.highlight)+'</div><div style="font:12px Arial;color:#93a7cf;margin-top:8px">Tap and hold to copy'+(o.copyUrl?' &middot; or use the copy button in your account':'')+'</div>'+(o.copyUrl?'<p style="margin:14px 0 0"><a href="'+escHtml(o.copyUrl)+'" style="display:inline-block;background:#fff;color:#0b1226;font:700 14px Arial;text-decoration:none;padding:10px 22px;border-radius:9px">'+escHtml(o.copyLabel||'Copy in my account')+'</a></p>':'')+'</div>':'';
+ const cta=o.ctaUrl?'<p style="margin:24px 0 4px;text-align:center"><a href="'+escHtml(o.ctaUrl)+'" style="display:inline-block;background:#2563eb;color:#fff;font:700 15px Arial;text-decoration:none;padding:13px 28px;border-radius:10px">'+escHtml(o.ctaLabel||'Open Bera API')+'</a></p>':'';
+ const unsub=o.unsubscribeUrl?'<br><a href="'+escHtml(o.unsubscribeUrl)+'" style="color:#7a869e;text-decoration:underline">Unsubscribe from '+(o.category==='reminders'?'renewal reminders':'promotional emails')+'</a>':'';
+ return '<!doctype html><html><body style="margin:0;padding:24px 12px;background:#eef1f7;font-family:Arial,Helvetica,sans-serif">'
+ +'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">'
+ +'<table role="presentation" width="520" style="max-width:520px;width:100%;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 8px 30px rgba(10,20,50,.12)" cellpadding="0" cellspacing="0">'
+ +'<tr><td style="background:#070d1f;padding:26px 32px"><span style="display:inline-block;background:#2563eb;color:#fff;font:800 18px Arial;border-radius:9px;padding:7px 10px">B&#9654;</span> <span style="color:#fff;font:800 22px Arial;vertical-align:middle">Bera Tech</span><div style="color:#93a7cf;font:13px Arial;margin-top:8px">Bera API &mdash; beratech.loc.cc</div></td></tr>'
+ +'<tr><td style="padding:32px"><h1 style="margin:0 0 14px;font:800 24px Arial;color:#0b1226">'+escHtml(o.title||o.subject||'Bera API')+'</h1>'+paras+hl+cta+'</td></tr>'
+ +'<tr><td style="background:#f4f7fc;padding:18px 32px;font:13px/1.7 Arial;color:#5b6a87">Need help? WhatsApp <a href="https://wa.me/254116763755" style="color:#2563eb;text-decoration:none;font-weight:700">+254 116 763 755</a><br><a href="https://beratech.loc.cc" style="color:#2563eb;text-decoration:none">beratech.loc.cc</a> &middot; Movies &middot; Sports &middot; Live TV &middot; Novels'+unsub+'</td></tr>'
+ +'</table></td></tr></table></body></html>'}
+function emailPrefPath(email){return 'email-prefs/'+bcrypto.createHash('sha256').update(String(email).trim().toLowerCase()).digest('hex').slice(0,32)+'.json'}
+async function emailPrefs(email){const p=storageReady()?await blobGetJson(emailPrefPath(email)).catch(()=>null):null;return{promo:!p||p.promo!==false,reminders:!p||p.reminders!==false}}
+function unsubToken(email,cat){return bcrypto.createHmac('sha256',sessionSecret()).update('unsub.'+String(email).trim().toLowerCase()+'.'+cat).digest('hex').slice(0,32)}
+function unsubUrl(email,cat){return 'https://beratech.loc.cc/api/email/unsubscribe?e='+encodeURIComponent(email)+'&c='+cat+'&t='+unsubToken(email,cat)}
+async function sendBrandedEmail(to,o){
+ const email=String(to||'').trim().toLowerCase();
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))throw new Error('bad email');
+ const cat=o.category||'notice';
+ if(cat==='promo'||cat==='reminders'){const prefs=await emailPrefs(email);if(!prefs[cat])return{skipped:'opted-out'}}
+ const unsub=(cat==='promo'||cat==='reminders')?unsubUrl(email,cat):null;
+ const text='Bera Tech — Bera API\n\n'+(o.title||o.subject)+'\n\n'+String(o.body||'')+(o.highlight?'\n\n'+(o.highlightLabel||'')+': '+o.highlight:'')+(o.ctaUrl?'\n\n'+(o.ctaLabel||'Open')+': '+o.ctaUrl:'')+'\n\nNeed help? WhatsApp +254 116 763 755\nberatech.loc.cc'+(unsub?'\nUnsubscribe: '+unsub:'');
+ await sendEmail(email,o.subject,text,brandedEmailHtml({...o,category:cat,unsubscribeUrl:unsub}));
+ return{sent:true}}
+async function emailSettings(){const s=storageReady()?await blobGetJson('admin/email-settings.json').catch(()=>null):null;
+ return{autoReminders:!s||s.autoReminders!==false,reminderDays:(s&&Array.isArray(s.reminderDays)&&s.reminderDays.length?s.reminderDays:[7,3,1]).map(Number).filter(d=>d>=0&&d<=60),lastReminderRun:(s&&s.lastReminderRun)||null}}
+async function audienceEmails(kind){
+ const users=await listBlobJson('users/',1000);
+ const byId=new Map(users.map(u=>[u.id,String(u.email||'').toLowerCase()]));
+ if(kind==='all')return[...new Set(users.map(u=>String(u.email||'').toLowerCase()).filter(e=>e.includes('@')))];
+ const keys=await listBlobJson('keys/',1000);
+ const out=new Set();
+ for(const k of keys){if(k.revoked||k.plan==='test')continue;
+  if(kind==='active'&&Date.parse(k.expiresAt)<=Date.now())continue;
+  const e=String(k.email||byId.get(k.userId)||'').toLowerCase();if(e.includes('@'))out.add(e)}
+ return[...out]}
+async function runExpiryReminders(opts={}){
+ const settings=await emailSettings();
+ if(!opts.force&&!settings.autoReminders)return{skipped:'auto reminders off',sent:0};
+ const users=await listBlobJson('users/',1000),byId=new Map(users.map(u=>[u.id,String(u.email||'').toLowerCase()]));
+ const keys=await listBlobJson('keys/',1000);
+ let sent=0,skipped=0,due=[];
+ for(const k of keys){if(k.revoked||k.plan==='test'||!k.expiresAt)continue;
+  const email=String(k.email||byId.get(k.userId)||'').toLowerCase();if(!email.includes('@'))continue;
+  const ms=Date.parse(k.expiresAt)-Date.now(),days=Math.ceil(ms/864e5);
+  const bucket=ms<=0?(ms>-864e5?0:null):(settings.reminderDays.includes(days)?days:null);
+  if(bucket===null)continue;
+  const marker='email-reminders/'+(k._hash||keyHash(k.key||''))+'-'+bucket+'-'+String(k.expiresAt).slice(0,10)+'.json';
+  if(await blobGetJson(marker).catch(()=>null)){skipped++;continue}
+  due.push({email:maskEmailFull(email),plan:k.plan,daysLeft:Math.max(0,days),expiresAt:k.expiresAt});
+  if(opts.dryRun)continue;
+  try{const r=await sendBrandedEmail(email,{category:'reminders',
+    subject:bucket===0?'Your Bera API key has expired':'Your Bera API key expires in '+bucket+' day'+(bucket===1?'':'s'),
+    title:bucket===0?'Your key has expired':'Renew before your key expires',
+    body:'Hello,\n\nYour Bera API '+(k.plan==='starter'?'Starter':'Unlimited')+' key '+(bucket===0?'expired on ':'expires in '+bucket+' day'+(bucket===1?'':'s')+', on ')+String(k.expiresAt).replace('T',' ').slice(0,16)+' UTC.\n\nRenew now so your Movies, Sports, Live TV and Novels requests keep working without interruption.',
+    ctaLabel:'Renew my key',ctaUrl:'https://beratech.loc.cc/pricing'});
+   await blobPutJson(marker,{email,plan:k.plan,bucket,expiresAt:k.expiresAt,sentAt:new Date().toISOString(),result:r});
+   if(r.sent)sent++;else skipped++}catch(e){skipped++;console.error('expiry reminder',maskEmailFull(email),e.message)}}
+ if(!opts.dryRun&&storageReady()){const s=await emailSettings();await blobPutJson('admin/email-settings.json',{...s,lastReminderRun:new Date().toISOString()})}
+ return{sent,skipped,due,dryRun:!!opts.dryRun}}
+
 const otpHits=new Map();
 const reqLog=[],fraudEvents=[],loginFails=new Map(),burst=new Map(),keyIps=new Map(),invalidByIp=new Map();
 let statsCache=null,statsDirty=0,statsFlushAt=0;
@@ -2179,6 +2246,44 @@ async function adminRoute(req,res,u,p){
   audit('admin','referral-revoke',record.referredEmail+' via '+record.referrerEmail+', -'+creditsBack+' credits');
   return ajson(res,200,{revoked:true,creditsRevoked:creditsBack,
    note:'Credits revoked. Free days already granted are not clawed back.'})}
+
+ if(p==='/api/admin/email'&&req.method==='GET'){
+  const settings=await emailSettings();
+  const campaigns=(await listBlobJson('email-campaigns/')).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt)).slice(0,20)
+   .map(c=>({id:c.id,type:c.type,subject:c.subject,audience:c.audience,sent:c.sent,skipped:c.skipped,failed:c.failed,createdAt:c.createdAt}));
+  const counts={};for(const kind of['all','active','buyers'])counts[kind]=(await audienceEmails(kind)).length;
+  return ajson(res,200,{settings,counts,campaigns,emailConfigured:emailConfigured(),provider:emailProvider()})}
+ if(p==='/api/admin/email/settings'&&req.method==='POST'){
+  const b=await readBody(req),cur=await emailSettings();
+  const days=Array.isArray(b.reminderDays)?[...new Set(b.reminderDays.map(Number).filter(d=>Number.isFinite(d)&&d>=0&&d<=60))].sort((a,b2)=>b2-a):cur.reminderDays;
+  const settings={...cur,autoReminders:b.autoReminders!==false,reminderDays:days.length?days:[7,3,1]};
+  await blobPutJson('admin/email-settings.json',settings);audit('admin','email-settings','autoReminders='+settings.autoReminders+' days='+settings.reminderDays.join(','));
+  return ajson(res,200,{settings})}
+ if(p==='/api/admin/email/reminders/run'&&req.method==='POST'){
+  const b=await readBody(req);const r=await runExpiryReminders({dryRun:!!b.dryRun,force:true});
+  audit('admin','email-reminders',(b.dryRun?'dry-run due='+(r.due||[]).length:'sent='+r.sent+' skipped='+r.skipped));
+  return ajson(res,200,r)}
+ if(p==='/api/admin/email/send'&&req.method==='POST'){
+  const b=await readBody(req);
+  const type=['promo','terms','notice'].includes(b.type)?b.type:'notice';
+  const subject=String(b.subject||'').trim().slice(0,140),title=String(b.title||subject).trim().slice(0,140),body=String(b.body||'').trim().slice(0,4000);
+  if(!subject||!body)return ajson(res,400,{error:'subject and message required'});
+  const ctaUrl=String(b.ctaUrl||(type==='terms'?'https://beratech.loc.cc/terms':'https://beratech.loc.cc/pricing')).trim();
+  if(!/^https:\/\/beratech\.loc\.cc(\/|$)/.test(ctaUrl))return ajson(res,400,{error:'button link must be on beratech.loc.cc'});
+  let targets;
+  if(b.audience==='test'){const e=String(b.testEmail||'').trim().toLowerCase();if(!e.includes('@'))return ajson(res,400,{error:'test email required'});targets=[e]}
+  else targets=await audienceEmails(['all','active','buyers'].includes(b.audience)?b.audience:'all');
+  if(!targets.length)return ajson(res,400,{error:'no recipients for that audience'});
+  if(targets.length>300)return ajson(res,400,{error:'audience too large for one send ('+targets.length+') — split it'});
+  let sent=0,skipped=0,failed=0;
+  for(const email of targets){try{const r=await sendBrandedEmail(email,{category:type==='promo'?'promo':'notice',subject,title,body,
+    highlight:b.highlight?String(b.highlight).slice(0,80):null,highlightLabel:b.highlightLabel?String(b.highlightLabel).slice(0,40):'',
+    ctaLabel:String(b.ctaLabel||(type==='terms'?'Read the updated terms':'View pricing')).slice(0,40),ctaUrl});
+   if(r.sent)sent++;else skipped++}catch(e){failed++;console.error('campaign',maskEmailFull(email),e.message)}}
+  const campaign={id:'camp-'+Date.now().toString(36),type,subject,audience:b.audience||'all',sent,skipped,failed,createdAt:new Date().toISOString()};
+  await blobPutJson('email-campaigns/'+campaign.id+'.json',campaign);
+  audit('admin','email-'+type,subject+' audience='+campaign.audience+' sent='+sent+' skipped='+skipped+' failed='+failed);
+  return ajson(res,200,{campaign})}
  if(p==='/api/admin/promos'&&req.method==='GET'){
   const promos=await listBlobJson('promos/');return ajson(res,200,{count:promos.length,promos})}
  if(p==='/api/admin/promos'&&req.method==='POST'){
@@ -2331,10 +2436,9 @@ async function adminRoute(req,res,u,p){
     status:'active',amountKES:0,createdAt:new Date().toISOString(),emailed:false,emailError:null};
    if(b.sendEmail!==false){
     if(!emailConfigured())gift.emailError='Gmail email not configured in Vercel env';
-    else try{await sendEmail(email,'Your Bera API gift key 🎁',
-      'Hello,\n\nYou have been gifted a Bera API key.\n\nAPI key: '+rec.key+'\nPlan: '+(plan==='starter'?'Starter':'Unlimited')+
-      '\nRequests: '+(quota?quota+' per day':'unlimited')+'\nExpires: '+expiresAt.toISOString().replace('T',' ').slice(0,16)+' UTC'+
-      (note?'\nNote: '+note:'')+'\n\nUse it in the x-api-key header. Docs: https://beratech.loc.cc\nAccount: https://beratech.loc.cc/account\n\nBera API — beratech.loc.cc');
+    else try{await sendBrandedEmail(email,{category:'gift',subject:'Your Bera API gift key 🎁',title:'You have been gifted a Bera API key 🎁',
+      body:'Hello,\n\nPlan: '+(plan==='starter'?'Starter':'Unlimited')+'\nRequests: '+(quota?quota+' per day':'unlimited')+'\nExpires: '+expiresAt.toISOString().replace('T',' ').slice(0,16)+' UTC'+(note?'\n\nNote: '+note:'')+'\n\nUse your key in the x-api-key header.',
+      highlightLabel:'YOUR API KEY',highlight:rec.key,copyUrl:'https://beratech.loc.cc/account',copyLabel:'Copy key in my account',ctaLabel:'Open my account',ctaUrl:'https://beratech.loc.cc/account'});
      gift.emailed=true}catch(e){gift.emailError=e.message.slice(0,160)}}
    await blobPutJson('gifts/'+giftId+'.json',gift);
    audit('admin','gift-key','gift '+gift.maskedKey+' '+plan+' for '+email+' expires '+gift.expiresAt.slice(0,16)+' mode='+mode+' emailed='+gift.emailed+' KES 0');
@@ -2493,6 +2597,17 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
   if(FAVICONS[iconName]){const [ct,b64]=FAVICONS[iconName];const buf=Buffer.from(b64,'base64');res.writeHead(200,{'content-type':ct,'content-length':buf.length,'cache-control':'public, max-age=604800, immutable'});return res.end(buf)}
   if(p==='/'||p==='/index.html'||p==='/playground')return servePublic(req,res,'index.html');
   if(p==='/admin'||p==='/admin.html')return servePublic(req,res,'admin.html');
+
+  if(p==='/api/email/unsubscribe'){
+   const email=String(u.searchParams.get('e')||'').trim().toLowerCase(),cat=u.searchParams.get('c')==='reminders'?'reminders':'promo',t=String(u.searchParams.get('t')||'');
+   const ok=email.includes('@')&&t.length===32&&safeEq(t,unsubToken(email,cat));
+   if(ok){const cur=await blobGetJson(emailPrefPath(email)).catch(()=>null)||{email};cur[cat]=false;cur.updatedAt=new Date().toISOString();await blobPutJson(emailPrefPath(email),cur)}
+   res.writeHead(ok?200:400,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});
+   return res.end(brandedEmailHtml({title:ok?'You are unsubscribed':'Link not valid',body:ok?'You will no longer receive '+(cat==='reminders'?'renewal reminder':'promotional')+' emails from Bera API. Account, gift, security and terms emails will still reach you.':'This unsubscribe link is not valid. Contact us on WhatsApp and we will remove you manually.',ctaLabel:'Back to Bera API',ctaUrl:'https://beratech.loc.cc'}))}
+  if(p==='/api/cron/email-reminders'){
+   const secret=process.env.CRON_SECRET||'';
+   if(secret&&req.headers.authorization!=='Bearer '+secret)return json(res,401,{error:'cron auth required'});
+   const r=await runExpiryReminders({});return json(res,200,{ok:true,...r,due:(r.due||[]).length})}
   if(p==='/api/track')return trackRoute(req,res);
   if(p.startsWith('/api/admin/')){const r=await adminRoute(req,res,u,p);if(r!==null)return r}
   if(p==='/pricing'||p==='/pricing.html')return servePublic(req,res,'pricing.html');
