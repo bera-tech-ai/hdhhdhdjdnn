@@ -59,13 +59,13 @@ h2.sec{font-family:Georgia,"Times New Roman",serif;font-size:34px;margin:56px 0 
 .card p{color:#93a2c4;font-size:14.5px;line-height:1.65;margin:0}
 .ep{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:#0b1328;border:1px solid #1a2748;border-radius:14px;padding:16px 18px;margin:0 0 12px;cursor:pointer;color:inherit;font-family:inherit}
 .ep:hover{border-color:#ff3b3066}
-.ep .url{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#e8d44d;font-size:13.5px;word-break:break-all}
+.ep .url{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#cbb26a;font-size:13.5px;word-break:break-all}
 .ep .desc{color:#8b98bb;font-size:13.5px;margin-top:5px;line-height:1.5}
 .ep .grow{flex:1;min-width:0}
 .get{background:#ff3b30;color:#fff;font-weight:800;font-size:12px;letter-spacing:1px;border-radius:999px;padding:6px 14px;flex:none}
 .tvsec{background:#0b1328;border:1px solid #1a2748;border-radius:16px;padding:24px;margin-top:8px}
 .tvsec p{color:#93a2c4;line-height:1.65;font-size:15px}
-.tvsec code,.example code{display:block;background:#04070f;border:1px solid #16203a;border-radius:12px;padding:14px 16px;font-family:ui-monospace,Menlo,monospace;font-size:13px;color:#e8d44d;word-break:break-all;margin:10px 0;line-height:1.7;white-space:pre-wrap}
+.tvsec code,.example code{display:block;background:#04070f;border:1px solid #16203a;border-radius:12px;padding:14px 16px;font-family:ui-monospace,Menlo,monospace;font-size:13px;color:#cbb26a;word-break:break-all;margin:10px 0;line-height:1.7;white-space:pre-wrap}
 .example{background:#04070f;border:1px solid #16203a;border-radius:16px;padding:8px 18px}
 footer{border-top:1px solid #16203a;margin-top:70px;padding:44px 0 54px;color:#8b98bb}
 footer .cols{display:flex;gap:60px;flex-wrap:wrap;margin:18px 0}
@@ -81,7 +81,7 @@ footer .fine{color:#5c6a8f;font-size:13px;letter-spacing:1px}
 .modal h3{font-family:Georgia,serif;font-size:26px;margin:0}
 .modal .x{position:absolute;top:16px;right:16px;background:#0b1328;border:1px solid #26355c;color:#fff;width:38px;height:38px;border-radius:11px;cursor:pointer;font-size:16px}
 .modal label{display:block;color:#8b98bb;font-size:13px;letter-spacing:1.5px;margin:20px 0 8px;text-transform:uppercase}
-.modal input{width:100%;background:#04070f;border:1px solid #26355c;color:#e8d44d;border-radius:12px;padding:14px;font-family:ui-monospace,Menlo,monospace;font-size:13px;outline:none}
+.modal input{width:100%;background:#04070f;border:1px solid #26355c;color:#cbb26a;border-radius:12px;padding:14px;font-family:ui-monospace,Menlo,monospace;font-size:13px;outline:none}
 .modal input:focus{border-color:#ff3b30}
 .mrow{display:flex;gap:12px;margin-top:16px;flex-wrap:wrap}
 .btn{background:#ff3b30;color:#fff;border:0;border-radius:999px;padding:13px 30px;font-weight:800;font-size:15px;cursor:pointer;font-family:inherit}
@@ -94,7 +94,7 @@ footer .fine{color:#5c6a8f;font-size:13px;letter-spacing:1px}
 .keybox{background:#0b1328;border:1px solid #ff3b3055;border-radius:16px;padding:18px;margin:0 0 22px}
 .keybox h3{margin:0 0 6px;font-size:17px}.keybox p{color:#93a2c4;font-size:14px;line-height:1.6;margin:0 0 12px}
 .keyrow{display:flex;gap:10px;flex-wrap:wrap}
-.keyrow input{flex:1;min-width:220px;background:#04070f;border:1px solid #26355c;color:#e8d44d;border-radius:12px;padding:13px 16px;font-family:ui-monospace,Menlo,monospace;font-size:15px;letter-spacing:1px;outline:none;text-transform:uppercase}
+.keyrow input{flex:1;min-width:220px;background:#04070f;border:1px solid #26355c;color:#cbb26a;border-radius:12px;padding:13px 16px;font-family:ui-monospace,Menlo,monospace;font-size:15px;letter-spacing:1px;outline:none;text-transform:uppercase}
 .keyrow input:focus{border-color:#ff3b30}
 .keystate{margin-top:12px;font-size:14px;color:#aeb9d4;line-height:1.6}.keystate a{color:#ff3b30}
 
@@ -141,7 +141,7 @@ body.auth-out footer a[data-auth="out"],body.auth-in footer a[data-auth="in"]{di
 body.auth-out [data-auth="out"].cta-ghost,body.auth-in [data-auth="in"].cta-ghost{display:inline-block!important}
 body.auth-out [data-auth="out"].navlink,body.auth-in [data-auth="in"].navlink{display:inline-block!important}
 button[data-logout]{cursor:pointer;font-family:inherit}
-footer button[data-logout]{background:none;border:0;color:#8b98bb;padding:4px 0;font-size:14.5px;text-align:left}
+footer button:not(.ghost):not(.ghostbtn):not(.burger)[data-logout]{background:none;border:0;color:#8b98bb;padding:4px 0;font-size:14.5px;text-align:left}
 footer button[data-logout]:hover{color:#ff3b30}</style><style id="redesign">/* Bera API redesign system — approved 2026-12-21. Navy/red, clean sans, red CTA only. */
 :root{--bg:#070d1d;--panel:#0b1429;--panel2:#0d1730;--line:#1b2745;--line2:#26355c;--text:#eef2fb;--muted:#aeb9d4;--dim:#7f8db1;--red:#e5322b;--red2:#ff3b30;--green:#2ee06f}
 html{scroll-behavior:smooth}
@@ -287,30 +287,30 @@ footer a{line-height:1.45}
  h1{font-size:31px;line-height:1.15}
 }
 </style><style id="bera-black-amber">/* One black/amber design everywhere (2026-12-29) UI only */
-:root{--bg:#050505!important;--panel:#100e0a!important;--panel2:#171410!important;--line:#2b2519!important;--line2:#453a24!important;--text:#f7f2e7!important;--muted:#d8cfba!important;--dim:#b8ad94!important;--red:#f5a623!important;--red2:#ffb020!important;--green:#ffb020!important;--amber:#ffb020}
+:root{--bg:#050505!important;--panel:#100e0a!important;--panel2:#171410!important;--line:#2b2519!important;--line2:#453a24!important;--text:#f7f2e7!important;--muted:#d8cfba!important;--dim:#b8ad94!important;--red:#bd8430!important;--red2:#c98a2d!important;--green:#c98a2d!important;--amber:#c98a2d}
 html{background:#050505;scrollbar-color:#453a24 #0a0906}
 body{background:#050505!important;color:#f7f2e7!important}
 *{scrollbar-width:thin;scrollbar-color:#453a24 #0a0906}
 ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-track{background:#0a0906}::-webkit-scrollbar-thumb{background:#453a24;border-radius:8px}
-a{color:#ffcf7a} a:hover{color:#ffb020}
+a{color:#dcb26a} a:hover{color:#c98a2d}
 .topbar,.topnav,header,footer,.bottomnav{background:rgba(5,5,5,.96)!important;border-color:#2b2519!important}
 .card,.plan,.side,.codewin,.modal .box,.paypanel,.ep,.example,.buy,.keybox,.tvsec,.badge,.eyebrow{background:#100e0a!important;border-color:#2b2519!important;color:#f7f2e7}
 .card p,.secsub,.sub,.muted,.strap,.lede,footer,footer a,.navlink,.side a,.bottomnav a{color:#d8cfba!important}
-.btn,.cta-primary,.getkey,.navcta,button:not(.ghost):not(.ghostbtn):not(.burger){background:#ffb020!important;border-color:#ffb020!important;color:#171006!important}
+.btn,.cta-primary,.getkey,.navcta,button:not(.ghost):not(.ghostbtn):not(.burger){background:#c98a2d!important;border-color:#c98a2d!important;color:#171006!important}
 .btn.ghost,.cta-ghost,button.ghost,button.ghostbtn,.acctbtn,.burger{background:#171410!important;border-color:#453a24!important;color:#f7f2e7!important}
 input,textarea,select,.searchbox{background:#0d0b08!important;border-color:#453a24!important;color:#f7f2e7!important}
 input::placeholder,textarea::placeholder{color:#a99c80!important;opacity:1}
-pre,code,.mono,.key,.ep .url{color:#ffdf9e!important}
+pre,code,.mono,.key,.ep .url{color:#e3c98f!important}
 .codewin pre,.tvsec code,.example code,.resp{background:#0a0906!important;border-color:#2b2519!important}
-.mark{background:#1a1408!important;border-color:#ffb020!important;color:#ffb020!important;display:inline-flex!important;align-items:center;justify-content:center;flex:none}
-.mark i{color:#ffb020!important}
+.mark{background:#1a1408!important;border-color:#c98a2d!important;color:#c98a2d!important;display:inline-flex!important;align-items:center;justify-content:center;flex:none}
+.mark i{color:#c98a2d!important}
 .logo,.wordmark{white-space:nowrap!important;display:inline-flex!important;align-items:center;gap:10px;color:#f7f2e7!important}
-h1 span,h1 em,.hero h1 b,.hero h1 em,.wordmark b{color:#ffb020!important}
-.plan.hot{border-color:#ffb020!important}.tag{background:#ffb020!important;color:#171006!important}
-.plan li:before{color:#ffb020!important}
-.bottomnav a.on,.side a.on,.side a:hover{background:#241b0c!important;color:#ffb020!important}
-.bottomnav .ic{font-size:17px!important;line-height:1;color:#ffb020}
-mark{background:transparent!important;color:#ffcf7a!important;word-break:break-all}
+h1 span,h1 em,.hero h1 b,.hero h1 em,.wordmark b{color:#c98a2d!important}
+.plan.hot{border-color:#c98a2d!important}.tag{background:#c98a2d!important;color:#171006!important}
+.plan li:before{color:#c98a2d!important}
+.bottomnav a.on,.side a.on,.side a:hover{background:#241b0c!important;color:#c98a2d!important}
+.bottomnav .ic{font-size:17px!important;line-height:1;color:#c98a2d}
+mark{background:transparent!important;color:#dcb26a!important;word-break:break-all}
 table td,table th{border-color:#2b2519!important}
 .drawer,[class*=drawer],[class*=sidebar]{background:#0a0906!important;color:#f7f2e7!important}
 .drawer a,[class*=drawer] a{color:#f7f2e7!important}
@@ -321,8 +321,8 @@ html,body{overflow-x:hidden!important;max-width:100vw}.wrap,.pagewrap{max-width:
 
 <div class="topbar">
 <button class="burger" id="burger" aria-label="Open navigation">☰</button>
-<a class="wordmark" href="/"><span class="mark">B<i>▶</i></span>Bera Movies</a>
-<nav class="right"><a href="/">Home</a><a href="#tryit">Docs</a><a href="/pricing">Pricing</a><a href="/status">Status</a><a class="acctbtn" data-acct-label href="/login?next=%2Faccount">Log in</a><a class="getkey" data-getkey href="/register?next=%2Fpricing">Get API key</a></nav>
+<a class="wordmark" href="/?home=1"><span class="mark">B<i>▶</i></span>Bera Movies</a>
+<nav class="right"><a href="/?home=1">Home</a><a href="#tryit">Docs</a><a href="/pricing">Pricing</a><a href="/status">Status</a><a class="acctbtn" data-acct-label href="/login?next=%2Faccount">Log in</a><a class="getkey" data-getkey href="/register?next=%2Fpricing">Get API key</a></nav>
 </div>
 
 <div class="scrim" id="scrim"></div>
@@ -472,11 +472,11 @@ curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER =&gt; true,
   CURLOPT_HTTPHEADER =&gt; ['x-api-key: BERA-XXXXXX']]);
 $data = json_decode(curl_exec($ch), true);</pre></div>
 <footer id="footer">
-<a class="wordmark" href="/"><span class="mark">B<i>▶</i></span>Bera Movies</a>
+<a class="wordmark" href="/?home=1"><span class="mark">B<i>▶</i></span>Bera Movies</a>
 <p>Movie &amp; TV discovery.</p>
 <div class="cols">
 <div><h4>LEGAL</h4><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/terms">Disclaimer</a></div>
-<div><h4>CONNECT</h4><a href="https://wa.me/254116763755" target="_blank" rel="noopener">WhatsApp: +254 116 763 755</a><a href="https://github.com/bera-tech-ai" target="_blank" rel="noopener">GitHub</a><a href="/">BERA API</a></div>
+<div><h4>CONNECT</h4><a href="https://wa.me/254116763755" target="_blank" rel="noopener">WhatsApp: +254 116 763 755</a><a href="https://github.com/bera-tech-ai" target="_blank" rel="noopener">GitHub</a><a href="/?home=1">BERA API</a></div>
 <div><h4>ACCOUNT</h4><a data-getkey href="/register?next=%2Fpricing">Get API key</a><a data-auth="out" href="/register?next=%2Fpricing">Create account</a><a data-auth="out" href="/login?next=%2Fpricing">Log in</a><a data-auth="in" href="/account">My account</a><button data-auth="in" data-logout>Log out</button><a href="/account#recover">Already paid? Recover your key</a></div>
 <div><h4>START</h4><a href="#top">Home</a><a href="#tryit">Docs</a></div>
 </div>
@@ -685,7 +685,7 @@ refreshLiveBadge();
 </script>
 <style id="bera-nav-fix">
 /* dark nav: writings clearly visible */
-.topbar .right a,.topnav a,.topnav .navlink,nav>a:not(.wordmark),.dlink,details.dacc>summary,aside a,footer a,footer button[data-logout]{color:#dbe4f7!important}
+.topbar .right a,.topnav a,.topnav .navlink,nav>a:not(.wordmark),.dlink,details.dacc>summary,aside a,footer a,footer button:not(.ghost):not(.ghostbtn):not(.burger)[data-logout]{color:#dbe4f7!important}
 .topbar .right a:hover,.topnav a:hover,.dlink:hover,details.dacc>summary:hover,aside a:hover,footer a:hover{color:#fff!important}
 .dlabel{color:#a9bce0!important}
 .drawer{background:#0a1226!important}
@@ -701,43 +701,43 @@ body.bera-logged-in .topbar [data-auth="in"],
 body.bera-logged-in footer [data-auth="in"],
 body.bera-logged-in .drawer .dlabel-acct,
 body.bera-logged-in .drawer .dacct{display:none!important}
-.bera-avatar{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:6px;background:#101013;border:1px solid #3a2f18;border-radius:999px;padding:4px 10px 4px 4px;cursor:pointer;color:#f5a623}
-.bera-avatar:hover{border-color:#f5a623}
-.ba-init{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#3a2a10,#14100a);border:1.5px solid #f5a623;color:#ffb020;font-weight:800;font-size:15px;display:inline-flex;align-items:center;justify-content:center}
+.bera-avatar{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:6px;background:#101013;border:1px solid #3a2f18;border-radius:999px;padding:4px 10px 4px 4px;cursor:pointer;color:#bd8430}
+.bera-avatar:hover{border-color:#bd8430}
+.ba-init{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#3a2a10,#14100a);border:1.5px solid #bd8430;color:#c98a2d;font-weight:800;font-size:15px;display:inline-flex;align-items:center;justify-content:center}
 .ba-chev{font-size:15px;line-height:1;color:#cbb98a}
 .topbar .right .bera-avatar,.topnav .bera-avatar{margin-left:6px}
 .bera-menu{position:fixed;top:64px;right:12px;z-index:90;width:344px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 78px);overflow-y:auto;background:#0b0b0d;border:1px solid #33291a;border-radius:20px;padding:14px;box-shadow:0 24px 60px rgba(0,0,0,.7);display:none}
 .bera-menu.on{display:block}
 .bm-head{display:flex;align-items:center;gap:12px;padding:2px 4px 11px}
-.bm-ava{width:52px;height:52px;flex:none;border-radius:50%;background:radial-gradient(circle at 35% 30%,#3a2a10,#14100a);border:2px solid #f5a623;color:#ffb020;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center}
+.bm-ava{width:52px;height:52px;flex:none;border-radius:50%;background:radial-gradient(circle at 35% 30%,#3a2a10,#14100a);border:2px solid #bd8430;color:#c98a2d;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center}
 .bm-name{color:#fff;font-weight:750;font-size:16.5px;display:flex;align-items:center;gap:8px;min-width:0}
 .bm-name>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bm-badge{background:linear-gradient(180deg,#ffb020,#f59e0b);color:#1a1206;font-size:10.5px;font-weight:850;letter-spacing:.06em;padding:3px 7px;border-radius:6px;flex:none}
+.bm-badge{background:linear-gradient(180deg,#c98a2d,#b57e28);color:#1a1206;font-size:10.5px;font-weight:850;letter-spacing:.06em;padding:3px 7px;border-radius:6px;flex:none}
 .bm-badge.free{background:#26262b;color:#a49a88}
 .bm-email{color:#a49a88;font-size:13px;margin-top:2px;word-break:break-all}
 .bm-ext{margin-left:auto;color:#a49a88!important;text-decoration:none;font-size:16px;padding:6px;flex:none}
 .bm-card{background:linear-gradient(160deg,#1c1509,#12100c 60%);border:1px solid #4a3814;border-radius:16px;padding:16px;margin-bottom:10px}
 .bm-card-top{display:flex;align-items:center;gap:10px}
-.bm-crown{width:34px;height:34px;flex:none;border-radius:9px;background:#2a1f0c;border:1px solid #4a3814;color:#ffb020;display:flex;align-items:center;justify-content:center;font-size:16px}
+.bm-crown{width:34px;height:34px;flex:none;border-radius:9px;background:#2a1f0c;border:1px solid #4a3814;color:#c98a2d;display:flex;align-items:center;justify-content:center;font-size:16px}
 .bm-card-title{color:#fff;font-weight:700;font-size:15.5px}
-.bm-plan-link{margin-left:auto;color:#ffb020!important;text-decoration:none;font-weight:650;font-size:14px;white-space:nowrap}
+.bm-plan-link{margin-left:auto;color:#c98a2d!important;text-decoration:none;font-weight:650;font-size:14px;white-space:nowrap}
 .bm-price{color:#fff;font-size:30px;font-weight:800;margin:10px 0 2px}
 .bm-price small{color:#a49a88;font-size:14px;font-weight:500}
 .bm-renew{color:#a49a88;font-size:13px;margin-bottom:6px}
 .bm-row{display:flex;justify-content:space-between;gap:10px;color:#cfc7b8;font-size:13.5px;margin:14px 0 7px}
 .bm-row b{color:#fff;font-weight:700;text-align:right}
 .bm-bar{height:6px;border-radius:99px;background:#2b2b30;overflow:hidden}
-.bm-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#f59e0b,#ffcf5c);transition:width .4s}
+.bm-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#b57e28,#d9ad5f);transition:width .4s}
 .bm-actions{display:flex;gap:10px;margin-top:18px}
-.bm-upgrade{flex:1;background:linear-gradient(180deg,#ffb020,#f59e0b);color:#1a1206!important;font-weight:800;text-align:center;padding:13px 6px;border-radius:12px;text-decoration:none;font-size:15px}
+.bm-upgrade{flex:1;background:linear-gradient(180deg,#c98a2d,#b57e28);color:#1a1206!important;font-weight:800;text-align:center;padding:13px 6px;border-radius:12px;text-decoration:none;font-size:15px}
 .bm-manage{flex:1;background:transparent;border:1px solid #3d3d44;color:#fff!important;font-weight:650;text-align:center;padding:13px 6px;border-radius:12px;text-decoration:none;font-size:15px}
-.bera-menu .bm-item{display:flex;align-items:center;gap:13px;width:100%;box-sizing:border-box;text-align:left;background:none;border:0;color:#f0eadd!important;font-size:15.5px;font-weight:550;padding:10.5px 8px;border-radius:12px;cursor:pointer;font-family:inherit;text-decoration:none}
-.bera-menu .bm-item:hover{background:#17171c;color:#fff!important}
+.bera-menu button:not(.ghost):not(.ghostbtn):not(.burger).bm-item{display:flex;align-items:center;gap:13px;width:100%;box-sizing:border-box;text-align:left;background:none;border:0;color:#f0eadd!important;font-size:15.5px;font-weight:550;padding:10.5px 8px;border-radius:12px;cursor:pointer;font-family:inherit;text-decoration:none}
+.bera-menu button:not(.ghost):not(.ghostbtn):not(.burger).bm-item:hover{background:#17171c;color:#fff!important}
 .bm-ico{width:22px;flex:none;text-align:center;color:#d8cfba;font-size:16px}
 .bm-chev{margin-left:auto;color:#6f6a5e;font-size:17px}
 .bm-count{background:#26262b;color:#d8cfba;font-size:12px;font-weight:700;padding:2px 8px;border-radius:7px;margin-left:auto}
 .bm-count+.bm-chev{margin-left:8px}
-.bm-plan-dot{margin-left:auto;color:#ffb020;font-size:13.5px;font-weight:650;white-space:nowrap}
+.bm-plan-dot{margin-left:auto;color:#c98a2d;font-size:13.5px;font-weight:650;white-space:nowrap}
 .bm-plan-dot+.bm-chev{margin-left:8px}
 .bm-sep{border-top:1px solid #232329;margin:8px 0 4px}
 .bera-menu .bm-logout{color:#ff6b5e!important;font-weight:650}
@@ -829,7 +829,7 @@ document.querySelectorAll('header a,nav a,.logo,.wordmark').forEach(function(e){
 document.querySelectorAll('body *').forEach(function(e){if(e.children.length===0&&e.textContent){e.textContent=e.textContent.replace(/\b138 endpoints\b/g,'143 endpoints').replace(/\b12 categories\b/g,'13 categories')}});
 // ensure same top nav links on every page
 var header=document.querySelector('.topbar,.topnav,header');
-if(!header){header=document.createElement('div');header.className='topbar';header.innerHTML='<a class="logo" href="/"><span class="mark">B</span>Bera API</a>';document.body.insertBefore(header,document.body.firstChild)}
+if(!header){header=document.createElement('div');header.className='topbar';header.innerHTML='<a class="logo" href="/?home=1"><span class="mark">B</span>Bera API</a>';document.body.insertBefore(header,document.body.firstChild)}
 var links=[['Movies','/movies'],['Docs','/docs'],['Pricing','/pricing'],['Status','/status']];
 var navBox=header.querySelector('.right')||header;
 links.forEach(function(l){var exists=[].some.call(header.querySelectorAll('a'),function(a){return txt(a)===l[0]});if(!exists){var a=document.createElement('a');a.href=l[1];a.textContent=l[0];a.className='navlink bera-navlink';navBox.appendChild(a)}});
@@ -852,7 +852,7 @@ fetch('/api/account/session',{credentials:'same-origin',cache:'no-store'}).then(
  if(!document.querySelector('[class*=avatar],.bm-pill')&&header){
    var a=document.createElement('a');a.href='/account';a.className='bera-avatar';a.title='Account';
    a.textContent=((d.email||'B')[0]||'B').toUpperCase();
-   a.style.cssText='margin-left:auto;width:38px;height:38px;border-radius:50%;border:2px solid #ffb020;background:#1a1408;color:#ffb020;display:inline-flex;align-items:center;justify-content:center;font-weight:800;text-decoration:none;flex:none';
+   a.style.cssText='margin-left:auto;width:38px;height:38px;border-radius:50%;border:2px solid #c98a2d;background:#1a1408;color:#c98a2d;display:inline-flex;align-items:center;justify-content:center;font-weight:800;text-decoration:none;flex:none';
    header.appendChild(a);
  }
 }).catch(function(){});
@@ -874,4 +874,24 @@ function polish(){
 }
 setTimeout(polish,600);setTimeout(polish,1800);
 })();
-</script></body></html>
+</script><style id="bera-tone-fix">
+/* professional muted amber; logo + avatar are not CTA buttons */
+.mark{width:30px!important;height:30px!important;border-radius:8px!important;background:#171410!important;border:1px solid #3d3423!important;color:#d9a84e!important;font-size:15px!important;font-weight:800!important;letter-spacing:0!important}
+.mark i{display:none!important}
+.wordmark,.logo{gap:9px!important;font-size:17px!important}
+button:not(.ghost):not(.ghostbtn):not(.burger).bera-avatar,a.bera-avatar{background:#141210!important;border:1px solid #3d3423!important;color:#d9a84e!important;padding:3px 8px 3px 3px!important;gap:5px!important;height:36px!important;box-shadow:none!important}
+button:not(.ghost):not(.ghostbtn):not(.burger).bera-avatar:hover,a.bera-avatar:hover{border-color:#8a6a34!important;background:#1a1712!important}
+.ba-init{width:28px!important;height:28px!important;font-size:13px!important;border:1px solid #8a6a34!important;color:#d9a84e!important;background:#1c1710!important}
+.ba-chev{font-size:11px!important;color:#a49a88!important}
+.bm-ava{width:44px!important;height:44px!important;font-size:17px!important;border:1.5px solid #8a6a34!important;color:#d9a84e!important}
+.bera-menu button:not(.ghost):not(.ghostbtn):not(.burger).bm-item{background:transparent!important;color:#f0eadd!important;border-color:transparent!important}
+.bera-menu button:not(.ghost):not(.ghostbtn):not(.burger).bm-item:hover{background:#1a1712!important;color:#fff!important}
+.bera-menu .bm-logout{color:#ff8a7a!important}
+button:not(.ghost):not(.ghostbtn):not(.burger).dlink{background:transparent!important;color:#e8e2d4!important;border:0!important}
+button:not(.ghost):not(.ghostbtn):not(.burger).dlink:hover{background:#1a1712!important;color:#fff!important}
+button:not(.ghost):not(.ghostbtn):not(.burger).ep{background:#100e0a!important;border:1px solid #2b2519!important;color:#f7f2e7!important}
+button:not(.ghost):not(.ghostbtn):not(.burger).ephead{background:transparent!important;color:#f7f2e7!important;border:0!important}
+button:not(.ghost):not(.ghostbtn):not(.burger).x,button:not(.ghost):not(.ghostbtn):not(.burger).close{background:#171410!important;border:1px solid #3d3423!important;color:#f7f2e7!important}
+footer button:not(.ghost):not(.ghostbtn):not(.burger)[data-logout]{background:transparent!important;color:#e8e2d4!important;border:0!important}
+</style>
+</body></html>
