@@ -560,16 +560,16 @@ header.adminbar{background:#070d1d!important;z-index:40}
 <p class="muted" id="giftMsg"></p></section>
 <section class="card" data-view="gifts"><h2>Gift keys</h2><p class="muted" id="giftSummary">Loading…</p>
 <div class="scroll"><table><thead><tr><th>Recipient</th><th>Key</th><th>Plan</th><th>Limit</th><th>Expires</th><th>Status</th><th>Email</th><th>Note</th><th></th></tr></thead><tbody id="giftRows"></tbody></table></div></section>
-<section class="card" data-view="emails"><h2>Send branded email</h2>
+<section class="card" data-view="emails"><h2>Broadcast email to users</h2>
 <p class="muted" id="emailSummary">Loading…</p>
 <div class="row"><select id="emType"><option value="promo">Promotion</option><option value="terms">Terms update</option><option value="notice">Notice</option></select>
-<select id="emAudience"><option value="test">Test — only me</option><option value="all">All accounts</option><option value="active">Active key holders</option><option value="buyers">Key holders (incl. expired)</option></select>
+<select id="emAudience"><option value="test">Test — only me</option><option value="all">Broadcast — all accounts</option><option value="active">Active key holders</option><option value="buyers">Key holders (incl. expired)</option></select>
 <input id="emTest" type="email" placeholder="Test email" style="flex:1"></div>
 <div class="row" style="margin-top:10px"><input id="emSubject" placeholder="Subject" style="flex:1"></div>
 <div class="row" style="margin-top:10px"><textarea id="emBody" rows="5" placeholder="Message… (blank line = new paragraph)" style="flex:1"></textarea></div>
 <div class="row" style="margin-top:10px"><input id="emHighlight" placeholder="Highlight e.g. promo code (optional)" style="flex:1">
 <input id="emCta" placeholder="Button text (optional)" style="width:190px">
-<button onclick="emailSend()">Send email</button></div>
+<button onclick="emailSend()">Send broadcast</button></div>
 <p class="muted">Sending limit: Gmail allows about 500 emails/day — big promos should go in batches, or add Brevo/Resend keys in Settings for higher limits. Promo emails include an unsubscribe link and skip anyone who opted out. Terms/notice emails go to everyone in the audience. Gift emails are sent from Gift keys, already branded.</p>
 <p class="muted" id="emMsg"></p></section>
 <section class="card" data-view="emails"><h2>Expiry / renewal reminders</h2>
