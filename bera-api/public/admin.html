@@ -5,7 +5,7 @@
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#070d1d">
+<meta name="theme-color" content="#050505">
 
 <title>Admin — Bera API</title>
 <link rel="canonical" href="https://beratech.loc.cc/admin"><meta property="og:url" content="https://beratech.loc.cc/admin">
@@ -1173,4 +1173,60 @@ api('/api/admin/me').then(showDash).catch(()=>{});
 </script><script id="mobile-cards-labels">
 (function(){function label(){document.querySelectorAll('.scroll table').forEach(function(t){var heads=[].map.call(t.querySelectorAll('thead th'),function(th){return th.textContent.trim()||'Actions'});t.querySelectorAll('tbody tr').forEach(function(tr){[].forEach.call(tr.children,function(td,i){if(td.tagName==='TD'&&!td.hasAttribute('colspan'))td.setAttribute('data-label',heads[i]||'');});});});}
 label();new MutationObserver(label).observe(document.body,{childList:true,subtree:true});})();
+</script><script id="bera-black-amber-js">/* UI normalizer: one nav, no duplicates. Backend untouched. */
+(function(){
+function txt(e){return (e.textContent||'').trim().replace(/\s+/g,' ')}
+function hide(e){e.style.setProperty('display','none','important')}
+var path=location.pathname;
+// brand consistency in headers
+document.querySelectorAll('header a,nav a,.logo,.wordmark').forEach(function(e){if(txt(e)==='Bera Movies')e.textContent='Bera API'});
+// endpoint counts consistency
+document.querySelectorAll('body *').forEach(function(e){if(e.children.length===0&&e.textContent){e.textContent=e.textContent.replace(/\b138 endpoints\b/g,'143 endpoints').replace(/\b12 categories\b/g,'13 categories')}});
+// ensure same top nav links on every page
+var header=document.querySelector('.topbar,.topnav,header');
+if(!header){header=document.createElement('div');header.className='topbar';header.innerHTML='<a class="logo" href="/"><span class="mark">B</span>Bera API</a>';document.body.insertBefore(header,document.body.firstChild)}
+var links=[['Movies','/movies'],['Docs','/docs'],['Pricing','/pricing'],['Status','/status']];
+var navBox=header.querySelector('.right')||header;
+links.forEach(function(l){var exists=[].some.call(header.querySelectorAll('a'),function(a){return txt(a)===l[0]});if(!exists){var a=document.createElement('a');a.href=l[1];a.textContent=l[0];a.className='navlink bera-navlink';navBox.appendChild(a)}});
+// dedupe drawer links
+var seen={};document.querySelectorAll('.drawer a,[class*=drawer] a').forEach(function(a){var k=txt(a)+'|'+a.getAttribute('href');if(seen[k])hide(a);seen[k]=1});
+// bottom nav icons: uniform amber glyphs (no tofu)
+var icons={Overview:'⌂',Premium:'★','API key':'⚷',Usage:'◔',Referrals:'◎',Payments:'▭',Security:'⬢',Settings:'⚙'};
+document.querySelectorAll('.bottomnav a,.side a').forEach(function(a){var ic=a.querySelector('.ic');var label=txt(a).replace(/^[^\w]+/,'');if(ic&&icons[label])ic.textContent=icons[label]});
+// session-aware cleanup
+fetch('/api/account/session',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
+ if(!d||!d.loggedIn)return;
+ document.body.classList.add('bera-logged-in');
+ var bad=['Log in','Create account','Get Premium','Get Premium key','Get API key','My account','Log out','Logout'];
+ document.querySelectorAll('header a,header button,footer a,.drawer a,[class*=drawer] a,.hero a,.hero button,.ctarow a').forEach(function(e){
+   var t=txt(e);var inMenu=e.closest('.bm-menu,[class*=avatar],[class*=dropdown],[class*=account-menu]');
+   if(inMenu)return;
+   if(bad.some(function(b){return t===b||t.indexOf(b+' —')===0||t.indexOf(b+' -')===0}))hide(e);
+ });
+ // avatar pill if missing
+ if(!document.querySelector('[class*=avatar],.bm-pill')&&header){
+   var a=document.createElement('a');a.href='/account';a.className='bera-avatar';a.title='Account';
+   a.textContent=((d.email||'B')[0]||'B').toUpperCase();
+   a.style.cssText='margin-left:auto;width:38px;height:38px;border-radius:50%;border:2px solid #ffb020;background:#1a1408;color:#ffb020;display:inline-flex;align-items:center;justify-content:center;font-weight:800;text-decoration:none;flex:none';
+   header.appendChild(a);
+ }
+}).catch(function(){});
+// account state wording + dead controls (recheck after app renders)
+function polish(){
+ document.querySelectorAll('body *').forEach(function(e){
+   if(e.children.length===0&&e.textContent){
+     if(e.textContent.trim()==='No key')e.textContent='Free';
+     if(e.textContent.trim()==='No active plan')e.textContent='Free plan';
+   }
+ });
+ var bodyTxt=document.body.innerText||'';
+ if(/No API key yet|No key yet/.test(bodyTxt)){
+   document.querySelectorAll('button,a').forEach(function(e){if(/^(Reveal|Copy key)$/.test(txt(e))){e.setAttribute('disabled','');e.style.opacity='.45';e.style.pointerEvents='none'}});
+ }
+ if(/No active subscription/.test(bodyTxt)){
+   document.querySelectorAll('button,a').forEach(function(e){if(txt(e)==='Cancel subscription')hide(e)});
+ }
+}
+setTimeout(polish,600);setTimeout(polish,1800);
+})();
 </script></body></html>
