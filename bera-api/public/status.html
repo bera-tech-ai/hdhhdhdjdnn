@@ -172,18 +172,51 @@ body.bera-logged-in [data-acct-label],
 body.bera-logged-in [data-premium-status],
 body.bera-logged-in .ctarow [data-auth="in"],
 body.bera-logged-in .topnav [data-auth="in"],
-body.bera-logged-in .topbar [data-auth="in"]{display:none!important}
-.bera-avatar{margin-left:auto;width:40px;height:40px;flex:none;border-radius:50%;border:1px solid #3a4d80;background:#1a2748;color:#fff;font-weight:800;font-size:16px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
-.bera-avatar:hover{border-color:#ff3b30}
+body.bera-logged-in .topbar [data-auth="in"],
+body.bera-logged-in footer [data-auth="in"],
+body.bera-logged-in .drawer .dlabel-acct,
+body.bera-logged-in .drawer .dacct{display:none!important}
+.bera-avatar{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:6px;background:#101013;border:1px solid #3a2f18;border-radius:999px;padding:4px 10px 4px 4px;cursor:pointer;color:#f5a623}
+.bera-avatar:hover{border-color:#f5a623}
+.ba-init{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#3a2a10,#14100a);border:1.5px solid #f5a623;color:#ffb020;font-weight:800;font-size:15px;display:inline-flex;align-items:center;justify-content:center}
+.ba-chev{font-size:15px;line-height:1;color:#cbb98a}
 .topbar .right .bera-avatar,.topnav .bera-avatar{margin-left:6px}
-.bera-menu{position:fixed;top:64px;right:14px;z-index:80;width:290px;max-width:calc(100vw - 28px);background:#0d1730;border:1px solid #2c3d68;border-radius:16px;padding:10px;box-shadow:0 24px 60px rgba(0,0,0,.55);display:none}
+.bera-menu{position:fixed;top:64px;right:12px;z-index:90;width:344px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 78px);overflow-y:auto;background:#0b0b0d;border:1px solid #33291a;border-radius:20px;padding:14px;box-shadow:0 24px 60px rgba(0,0,0,.7);display:none}
 .bera-menu.on{display:block}
-.bera-menu .bm-head{padding:12px 12px 10px;border-bottom:1px solid #1e2c52;margin-bottom:8px}
-.bera-menu .bm-email{color:#fff;font-weight:700;font-size:14.5px;word-break:break-all}
-.bera-menu .bm-plan{color:#9fe8b1;font-size:13px;margin-top:3px}
-.bera-menu a,.bera-menu button{display:block;width:100%;text-align:left;background:none;border:0;color:#e6ecfa!important;font-size:15px;padding:11px 12px;border-radius:10px;cursor:pointer;font-family:inherit;text-decoration:none}
-.bera-menu a:hover,.bera-menu button:hover{background:#16234a;color:#fff!important}
-.bera-menu .bm-sub{color:#ffb3ad!important;font-weight:700}
+.bm-head{display:flex;align-items:center;gap:12px;padding:2px 4px 11px}
+.bm-ava{width:52px;height:52px;flex:none;border-radius:50%;background:radial-gradient(circle at 35% 30%,#3a2a10,#14100a);border:2px solid #f5a623;color:#ffb020;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center}
+.bm-name{color:#fff;font-weight:750;font-size:16.5px;display:flex;align-items:center;gap:8px;min-width:0}
+.bm-name>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bm-badge{background:linear-gradient(180deg,#ffb020,#f59e0b);color:#1a1206;font-size:10.5px;font-weight:850;letter-spacing:.06em;padding:3px 7px;border-radius:6px;flex:none}
+.bm-badge.free{background:#26262b;color:#a49a88}
+.bm-email{color:#a49a88;font-size:13px;margin-top:2px;word-break:break-all}
+.bm-ext{margin-left:auto;color:#a49a88!important;text-decoration:none;font-size:16px;padding:6px;flex:none}
+.bm-card{background:linear-gradient(160deg,#1c1509,#12100c 60%);border:1px solid #4a3814;border-radius:16px;padding:16px;margin-bottom:10px}
+.bm-card-top{display:flex;align-items:center;gap:10px}
+.bm-crown{width:34px;height:34px;flex:none;border-radius:9px;background:#2a1f0c;border:1px solid #4a3814;color:#ffb020;display:flex;align-items:center;justify-content:center;font-size:16px}
+.bm-card-title{color:#fff;font-weight:700;font-size:15.5px}
+.bm-plan-link{margin-left:auto;color:#ffb020!important;text-decoration:none;font-weight:650;font-size:14px;white-space:nowrap}
+.bm-price{color:#fff;font-size:30px;font-weight:800;margin:10px 0 2px}
+.bm-price small{color:#a49a88;font-size:14px;font-weight:500}
+.bm-renew{color:#a49a88;font-size:13px;margin-bottom:6px}
+.bm-row{display:flex;justify-content:space-between;gap:10px;color:#cfc7b8;font-size:13.5px;margin:14px 0 7px}
+.bm-row b{color:#fff;font-weight:700;text-align:right}
+.bm-bar{height:6px;border-radius:99px;background:#2b2b30;overflow:hidden}
+.bm-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#f59e0b,#ffcf5c);transition:width .4s}
+.bm-actions{display:flex;gap:10px;margin-top:18px}
+.bm-upgrade{flex:1;background:linear-gradient(180deg,#ffb020,#f59e0b);color:#1a1206!important;font-weight:800;text-align:center;padding:13px 6px;border-radius:12px;text-decoration:none;font-size:15px}
+.bm-manage{flex:1;background:transparent;border:1px solid #3d3d44;color:#fff!important;font-weight:650;text-align:center;padding:13px 6px;border-radius:12px;text-decoration:none;font-size:15px}
+.bera-menu .bm-item{display:flex;align-items:center;gap:13px;width:100%;box-sizing:border-box;text-align:left;background:none;border:0;color:#f0eadd!important;font-size:15.5px;font-weight:550;padding:10.5px 8px;border-radius:12px;cursor:pointer;font-family:inherit;text-decoration:none}
+.bera-menu .bm-item:hover{background:#17171c;color:#fff!important}
+.bm-ico{width:22px;flex:none;text-align:center;color:#d8cfba;font-size:16px}
+.bm-chev{margin-left:auto;color:#6f6a5e;font-size:17px}
+.bm-count{background:#26262b;color:#d8cfba;font-size:12px;font-weight:700;padding:2px 8px;border-radius:7px;margin-left:auto}
+.bm-count+.bm-chev{margin-left:8px}
+.bm-plan-dot{margin-left:auto;color:#ffb020;font-size:13.5px;font-weight:650;white-space:nowrap}
+.bm-plan-dot+.bm-chev{margin-left:8px}
+.bm-sep{border-top:1px solid #232329;margin:8px 0 4px}
+.bera-menu .bm-logout{color:#ff6b5e!important;font-weight:650}
+.bera-menu .bm-logout .bm-ico{color:#ff6b5e}
 .bera-hero-status{display:inline-flex;align-items:center;gap:8px;color:#9fe8b1;font-weight:650;font-size:15px;padding:12px 4px}
 </style>
 <script id="bera-nav-fix-js">
@@ -204,23 +237,53 @@ body.bera-logged-in .topbar [data-auth="in"]{display:none!important}
    var o=document.createElement('a');o.className='cta-ghost';o.href='/account';o.textContent='Open dashboard';
    row.appendChild(s);row.appendChild(t);row.appendChild(o);
   });
-  /* avatar + menu (ChatGPT style) */
+  /* avatar + subscription card menu (dark/amber, real data) */
   if(document.querySelector('.bera-avatar'))return;
   var host=document.querySelector('.topbar .right')||document.querySelector('.topnav')||document.querySelector('.topbar')||document.querySelector('nav');
   if(!host)return;
+  var email=(d.user&&d.user.email)||'',initial=(d.user&&d.user.initial)||'B';
+  var name=email.split('@')[0]||'Account';
+  var badge=premium?'PREMIUM':(active?'TEST':'FREE');
+  var planName=premium?((sub.label||sub.plan||'Premium')+' Plan'):(active?'Test Key':'Free Plan');
+  var price=sub.plan==='unlimited'?'KES 1,000':sub.plan==='starter'?'KES 200':'KES 0';
+  var per=sub.plan==='unlimited'?' / year':sub.plan==='starter'?' / month':'';
+  var expTxt=sub.expiresAt?('Expires '+new Date(sub.expiresAt).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+(sub.daysLeft!=null?' · '+sub.daysLeft+' days left':'')):'No active plan yet';
+  var quota=sub.quotaPerDay;
+  var quotaTxt=!active?'—':(quota==='unlimited'||quota==null?'Unlimited':quota+' / day');
+  var daysPct=sub.daysLeft!=null?Math.min(100,Math.round(sub.daysLeft/365*100)):0;
   var btn=document.createElement('button');btn.className='bera-avatar';btn.type='button';
-  btn.textContent=(d.user&&d.user.initial)||'B';btn.setAttribute('aria-label','Account menu');
+  btn.innerHTML='<span class="ba-init">'+esc(initial)+'</span><span class="ba-chev">⌄</span>';
+  btn.setAttribute('aria-label','Account menu');
   var menu=document.createElement('div');menu.className='bera-menu';
-  menu.innerHTML='<div class="bm-head"><div class="bm-email">'+esc(d.user&&d.user.email)+'</div><div class="bm-plan">'+esc(plan)+'</div></div>'
-   +'<a href="/account">Dashboard</a>'
-   +'<a href="/account#key">API key</a>'
-   +'<a href="/account#usage">Usage</a>'
-   +(premium?'<a class="bm-sub" href="/account#subscription">Subscription</a>':'<a class="bm-sub" href="/pricing">Upgrade to Premium</a>')
-   +'<a href="/docs">Docs</a>'
-   +'<a href="/account#settings">Settings</a>'
-   +'<button type="button" data-bera-logout>Log out</button>';
+  menu.innerHTML=
+   '<div class="bm-head"><div class="bm-ava">'+esc(initial)+'</div><div style="min-width:0"><div class="bm-name"><span>'+esc(name)+'</span><span class="bm-badge'+(premium?'':' free')+'">'+badge+'</span></div><div class="bm-email">'+esc(email)+'</div></div><a class="bm-ext" href="/account" aria-label="Open dashboard">↗</a></div>'
+   +'<div class="bm-card"><div class="bm-card-top"><span class="bm-crown">♛</span><span class="bm-card-title">Subscription</span><a class="bm-plan-link" href="/account#subscription">'+esc(planName)+' ›</a></div>'
+   +'<div class="bm-price">'+price+'<small>'+per+'</small></div>'
+   +'<div class="bm-renew">▦ '+esc(expTxt)+'</div>'
+   +'<div class="bm-row"><span>Requests today</span><b class="bm-req-val">…</b></div><div class="bm-bar"><i class="bm-req-bar" style="width:0%"></i></div>'
+   +'<div class="bm-row"><span>Daily quota</span><b>'+esc(quotaTxt)+'</b></div><div class="bm-bar"><i style="width:'+(active?100:0)+'%"></i></div>'
+   +'<div class="bm-actions"><a class="bm-upgrade" href="/pricing">'+(premium?'Renew ↗':'Upgrade ↗')+'</a><a class="bm-manage" href="/account#subscription">Manage Plan</a></div></div>'
+   +'<a class="bm-item" href="/account"><span class="bm-ico">▦</span>Dashboard<span class="bm-chev">›</span></a>'
+   +'<a class="bm-item" href="/account#key"><span class="bm-ico">⚿</span>API Keys<span class="bm-count" style="display:none"></span><span class="bm-chev">›</span></a>'
+   +'<a class="bm-item" href="/account#usage"><span class="bm-ico">▥</span>Usage &amp; Billing<span class="bm-chev">›</span></a>'
+   +'<a class="bm-item" href="/account#subscription"><span class="bm-ico">▭</span>Subscription<span class="bm-plan-dot">● '+esc(premium?(sub.label||'Premium'):(active?'Test':'Free'))+'</span><span class="bm-chev">›</span></a>'
+   +'<a class="bm-item" href="/account#settings"><span class="bm-ico">⚙</span>Settings<span class="bm-chev">›</span></a>'
+   +'<a class="bm-item" href="/docs"><span class="bm-ico">▤</span>Documentation<span class="bm-chev">›</span></a>'
+   +'<a class="bm-item" href="https://wa.me/254116763755" target="_blank" rel="noopener"><span class="bm-ico">◎</span>Support<span class="bm-chev">›</span></a>'
+   +'<div class="bm-sep"></div>'
+   +'<button type="button" class="bm-item bm-logout" data-bera-logout><span class="bm-ico">⎋</span>Log out</button>';
   host.appendChild(btn);document.body.appendChild(menu);
-  btn.addEventListener('click',function(e){e.stopPropagation();menu.classList.toggle('on')});
+  var meLoaded=false;
+  function loadMe(){if(meLoaded)return;meLoaded=true;
+   fetch('/api/account/me',{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json()}).then(function(m){
+    var keys=(m&&m.keys)||[],live=keys.filter(function(k){return k.status!=='revoked'});
+    var used=live.reduce(function(a,k){return a+(k.usedToday||0)},0);
+    var v=menu.querySelector('.bm-req-val'),bar=menu.querySelector('.bm-req-bar'),c=menu.querySelector('.bm-count');
+    if(v)v.textContent=used.toLocaleString()+(quota&&quota!=='unlimited'?' / '+Number(quota).toLocaleString():'');
+    if(bar)bar.style.width=(quota&&quota!=='unlimited'?Math.min(100,used/quota*100):(active?100:0))+'%';
+    if(c&&live.length){c.textContent=live.length;c.style.display=''}
+   }).catch(function(){var v=menu.querySelector('.bm-req-val');if(v)v.textContent='—'});}
+  btn.addEventListener('click',function(e){e.stopPropagation();menu.classList.toggle('on');if(menu.classList.contains('on'))loadMe()});
   document.addEventListener('click',function(e){if(!menu.contains(e.target))menu.classList.remove('on')});
   document.addEventListener('keydown',function(e){if(e.key==='Escape')menu.classList.remove('on')});
   menu.querySelector('[data-bera-logout]').addEventListener('click',function(){
