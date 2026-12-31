@@ -514,8 +514,8 @@ async function loadMe(){
  $('usageBox').innerHTML=kk?('Requests today: <b>'+kk.usedToday+'</b> · limit: <b>'+kk.quotaPerDay+'</b><br>Plan <b>'+kk.plan+'</b> · status <b>'+kk.status+'</b> · expires '+String(kk.expiresAt).slice(0,10)+' ('+kk.daysLeft+' days left)'+(kk.bonusCredits?'<br>Bonus credits: <b>'+kk.bonusCredits+'</b>':'')):'No key yet — <a href="/pricing">buy Starter KES 200/month</a> to start.';
  $('secBox').innerHTML='Email: <b>'+me.user.email+'</b><br>Password: <b>'+(me.user.hasPassword?'set':'not set (Google/GitHub login)')+'</b>'+(me.user.providers&&me.user.providers.length?'<br>Connected: <b>'+me.user.providers.join(', ')+'</b>':'');
  $('settingsBox').innerHTML='Email: <b>'+me.user.email+'</b><br>Phone: <b>'+(me.user.phone||'—')+'</b><br>Joined: '+String(me.user.createdAt).slice(0,10);
- $('payBox').innerHTML=me.payments.length?'<table><tr><th>Plan</th><th>Amount</th><th>Date</th><th>Reference</th></tr>'+
-  me.payments.map(p=>'<tr><td>'+p.plan+'</td><td>KES '+p.amount+'</td><td>'+String(p.paidAt).slice(0,10)+'</td><td class="mono">'+p.ref+'</td></tr>').join('')+'</table>'
+ $('payBox').innerHTML=me.payments.length?'<table><tr><th>Plan</th><th>Amount</th><th>Date</th><th>Invoice</th><th></th></tr>'+
+  me.payments.map(p=>'<tr><td>'+p.plan+'</td><td>KES '+p.amount+'</td><td>'+String(p.paidAt).slice(0,10)+'</td><td class="mono">'+(p.invoiceNumber||p.ref)+(p.receipt?'<br>'+p.receipt:'')+'</td><td><a href="'+p.invoicePdf+'"><button class="ghost small">PDF invoice</button></a></td></tr>').join('')+'</table>'
   :'No M-Pesa payments yet on this account.';
 }
 let otpEmail='';

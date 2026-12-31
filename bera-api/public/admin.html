@@ -510,7 +510,7 @@ html,body{overflow-x:hidden!important;max-width:100vw}.wrap,.pagewrap{max-width:
 <div class="chartcard"><h3>Expiring soon</h3><p class="sub">Active keys by expiry window</p><div id="expiryChart"></div></div>
 </div></section>
 <section class="card" data-view="payments"><div class="row" style="justify-content:space-between"><h2>Payments</h2><input id="paySearch" placeholder="Search ref / phone / plan"></div><p id="paySummary" class="muted"></p>
-<div class="scroll"><table><thead><tr><th>Reference</th><th>Plan</th><th>Amount</th><th>Phone</th><th>Status</th><th>Key</th><th>Date</th></tr></thead><tbody id="payments"></tbody></table></div></section>
+<div class="scroll"><table><thead><tr><th>Reference</th><th>Plan</th><th>Amount</th><th>Phone</th><th>Status</th><th>Key</th><th>Date</th><th>Invoice</th></tr></thead><tbody id="payments"></tbody></table></div></section>
 <section class="card" data-view="analytics"><h2>Visitors &amp; analytics</h2><p class="muted" id="anaNote"></p>
 <div class="grid" id="anaStats"></div>
 <h3 style="margin:18px 0 6px">Visitors &amp; page views — last 30 days</h3><div id="anaChart"></div>
@@ -751,7 +751,7 @@ async function loadAll(){
  const k=await api('/api/admin/keys');allKeys=k.keys;renderKeys();$('bdgKeys').textContent=o.keys.active||'';renderMonthly();
  const p=await api('/api/admin/payments');allPayments=p.payments;renderMonthly();renderOverviewCharts();
  renderAttention();$('paySummary').textContent=p.paidCount+' paid · '+p.manualCount+' manual/test (KES 0) · revenue KES '+p.revenueKES+(p.configured?'':' · Daraja credentials not set in Vercel env yet');
- $('payments').innerHTML=p.payments.map(x=>`<tr><td class="mono">${esc(x.ref)}</td><td>${esc(x.plan)}</td><td>KES ${esc(x.amount||0)}</td><td>${esc(x.phone||'—')}</td><td><span class="pill ${esc(x.status)}">${esc(x.status)}</span></td><td class="mono">${esc(x.key||'—')}</td><td>${esc(String(x.paidAt||x.createdAt||'').slice(0,16).replace('T',' '))}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">No payments yet</td></tr>';
+ $('payments').innerHTML=p.payments.map(x=>`<tr><td class="mono">${esc(x.ref)}</td><td>${esc(x.plan)}</td><td>KES ${esc(x.amount||0)}</td><td>${esc(x.phone||'—')}</td><td><span class="pill ${esc(x.status)}">${esc(x.status)}</span></td><td class="mono">${esc(x.key||'—')}</td><td>${esc(String(x.paidAt||x.createdAt||'').slice(0,16).replace('T',' '))}</td><td>${x.status==='paid'?'<a href="/api/admin/invoice?ref='+encodeURIComponent(x.ref)+'"><button class="ghost small">PDF</button></a> <button class="ghost small" onclick="resendInvoice(\''+esc(x.ref)+'\')">Resend</button>':'—'}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">No payments yet</td></tr>';
  const f=await api('/api/admin/fraud');
  $('rules').innerHTML=f.rules.map(r=>'<li>'+esc(r)+'</li>').join('');
  $('fraud').innerHTML=f.events.map(e=>`<tr><td class="mono">${esc(e.type)}</td><td>${esc(e.detail)}</td><td class="mono">${esc(e.rawIp||e.ip)}</td><td>${esc(e.country||'—')}</td><td>${esc(String(e.at).slice(0,16).replace('T',' '))}</td><td>${e.rawIp?`<button class="ghost small" onclick="blockIt('ip','${esc(e.rawIp)}')">IP</button>`:''}${e.fp?` <button class="ghost small" onclick="blockIt('device','${esc(e.fp)}')">Device</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6" class="ok">No fraud events. Clean.</td></tr>';
@@ -788,6 +788,7 @@ function globalSearchRun(){
  allPayments.filter(x=>JSON.stringify(x).toLowerCase().includes(q)).slice(0,6).forEach(x=>rows.push('<div class="gsrow"><span class="pill">Payment</span><span class="mono">'+esc(x.ref)+'</span><span class="muted">'+esc(x.plan)+' · KES '+esc(x.amount||0)+' · '+esc(x.status)+' · '+esc(x.phone||'')+'</span><span class="go"><a href="#payments"><button class="ghost small">Open</button></a></span></div>'));
  box.innerHTML=rows.length?rows.join(''):'<p class="muted">No matches in keys, buyers or payments.</p>';
 }
+async function resendInvoice(ref){if(!confirm('Resend invoice email for '+ref+'?'))return;try{const r=await api('/api/admin/invoice/resend',{method:'POST',body:JSON.stringify({ref})});alert('Invoice '+r.invoiceNumber+' resent to '+r.to)}catch(e){alert('Resend failed: '+(e.message||e))}}
 function paidRows(){return allPayments.filter(x=>x.status==='paid')}
 function renderOverviewCharts(){
  const days=lastDays(Math.min(rangeDays,30));

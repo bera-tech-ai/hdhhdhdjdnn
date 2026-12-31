@@ -490,6 +490,7 @@ async function fulfillPaidOrder(ref,o,receipt){
  await blobPutJson('orders/'+ref+'.json',order);
  if(o.promo){const promo=await blobGetJson('promos/'+o.promo+'.json');if(promo){promo.uses=(promo.uses||0)+1;await blobPutJson('promos/'+o.promo+'.json',promo)}}
  try{await referralPaidReward(order)}catch(e){console.error('referralPaid',e.message)}
+ await maybeEmailInvoice(order,rec,o.email||null);
  audit(o.email||o.phone||'buyer','payment-success',o.plan+' KES '+amount+' ref '+ref);
  addAlert('payment-success','Paid '+o.plan+' KES '+amount+' ref '+ref);
  return{rec,order}}
@@ -507,6 +508,7 @@ async function issueOrExtendForUser(user,planId,ref,amount,receipt){
   ...(receipt?{receipt,receiptHash:receiptHash(receipt)}:{})};
  await blobPutJson('orders/'+ref+'.json',order);
  try{await referralPaidReward(order)}catch(e){}
+ await maybeEmailInvoice(order,rec,user.email||null);
  return{rec,order}}
 
 // Verify a pending checkout with the payment provider and fulfil it if paid.
@@ -519,6 +521,7 @@ async function verifyAndFulfill(ref){
  if(done&&done.testPayment){const rec=await lookupKey(done.key);
   return{state:'paid',apiKey:done.key,plan:done.plan,expiresAt:rec?rec.expiresAt:null,provider:done.provider||null,testPayment:true,receipt:done.receipt||null}}
  if(done&&isRealPaidOrder(done)){const rec=await lookupKey(done.key);
+  await maybeEmailInvoice(done,rec,done.email||null);
   return{state:'paid',apiKey:done.key,plan:done.plan,expiresAt:rec?rec.expiresAt:null,provider:done.provider||null}}
  await loadPaymentSettings();
  const pend=await blobGetJson('pending/'+ref+'.json');
@@ -1024,6 +1027,113 @@ async function sendOtpEmail(to,code){
  await sendEmail(to,'Your Bera verification code: '+code,
   'Bera Tech — verify your email\n\nYour Bera API verification code is: '+code+'\n\nIt expires in 10 minutes. If you did not request this, ignore this email — no account will be created. Never share this code.\n\nNeed help? WhatsApp +254 116 763 755\nberatech.loc.cc',
   otpEmailHtml(code))}
+
+
+// ---- Cash invoice / receipt (idempotent per order) ----
+function invoiceNumber(ref,paidAt){const y=String(paidAt||new Date().toISOString()).slice(0,4);return 'BERA-'+y+'-'+bcrypto.createHash('sha256').update(String(ref)).digest('hex').slice(0,6).toUpperCase()}
+function invoicePlanLabel(plan){return plan==='unlimited'?'Bera API Unlimited — 1 year':'Bera API Starter — 1 month'}
+function invoiceMethod(inv){return inv.provider==='paystack'?'Card (Paystack)':'M-Pesa'}
+function invoiceReceiptLabel(inv){return inv.provider==='paystack'?'Paystack reference':'M-Pesa transaction code'}
+async function ensureInvoice(order,rec,email){
+ if(!order||!order.ref||!PLANS[order.plan])return null;
+ const path='invoices/'+order.ref+'.json';
+ let inv=storageReady()?await blobGetJson(path).catch(()=>null):null;
+ const receipt=order.receipt||null;
+ if(!inv){
+  inv={number:invoiceNumber(order.ref,order.paidAt),ref:order.ref,plan:order.plan,
+   amount:order.amount||PLANS[order.plan].price,provider:order.provider||'daraja',
+   receipt,phone:order.phone||'',email:email||order.email||'',
+   maskedKey:maskKey(rec?rec.key:order.key),expiresAt:rec?rec.expiresAt:(order.expiresAt||null),
+   paidAt:order.paidAt||new Date().toISOString(),createdAt:new Date().toISOString(),emailedAt:null};
+  if(storageReady())await blobPutJson(path,inv);
+ }else{
+  let changed=false;
+  if(receipt&&inv.receipt!==receipt){inv.receipt=receipt;changed=true}
+  if(email&&!inv.email){inv.email=email;changed=true}
+  if(rec&&rec.expiresAt&&inv.expiresAt!==rec.expiresAt){inv.expiresAt=rec.expiresAt;changed=true}
+  if(changed&&storageReady())await blobPutJson(path,inv);
+ }
+ return inv}
+function invoiceHtml(inv,opts={}){
+ const test=!!opts.test;
+ const rows=[
+  ['Invoice number',inv.number],['Date',String(inv.paidAt||'').replace('T',' ').slice(0,16)+' UTC'],
+  ['Billed to',inv.email||inv.phone||'Bera API customer'],
+  ['Item',invoicePlanLabel(inv.plan)],['Includes','Movies, Sports, Live TV, Novels, Music & Lyrics'],
+  ['Payment method',invoiceMethod(inv)],[invoiceReceiptLabel(inv),inv.receipt||'Pending confirmation'],
+  ['API key (masked)',inv.maskedKey||'BERA-••••••'],
+  ['Key expires',inv.expiresAt?String(inv.expiresAt).slice(0,10):'—'],
+  ['Total paid','KES '+Number(inv.amount).toLocaleString('en-KE')],['Balance','KES 0']];
+ const trs=rows.map(r=>'<tr><td style="padding:10px 14px;border-bottom:1px solid #1d2c3f;color:#93a5ba;font:13px Arial">'+escHtml(r[0])+'</td><td style="padding:10px 14px;border-bottom:1px solid #1d2c3f;color:#f2f6fb;font:700 14px Arial;text-align:right;word-break:break-all">'+escHtml(r[1])+'</td></tr>').join('');
+ return '<!doctype html><html><body style="margin:0;padding:24px 12px;background:#070b12;font-family:Arial,Helvetica,sans-serif">'
+ +'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">'
+ +'<table role="presentation" width="540" style="max-width:540px;width:100%;background:#0e1622;border:1px solid #1d2c3f;border-radius:18px;overflow:hidden" cellpadding="0" cellspacing="0">'
+ +'<tr><td style="background:#070b12;padding:26px 30px;border-bottom:3px solid #e50914"><span style="display:inline-block;background:#e50914;color:#fff;font:800 18px Arial;border-radius:9px;padding:7px 10px">B&#9654;</span> <span style="color:#fff;font:800 22px Arial;vertical-align:middle">Bera Tech</span>'
+ +'<div style="color:#93a5ba;font:13px Arial;margin-top:8px">Bera API &mdash; beratech.loc.cc</div>'
+ +'<h1 style="margin:18px 0 4px;font:800 26px Arial;color:#f2f6fb">'+(test?'[TEST] ':'')+'Invoice / Receipt</h1>'
+ +'<span style="display:inline-block;background:#14532d;color:#22c55e;border:1px solid #22c55e;font:800 13px Arial;letter-spacing:2px;border-radius:999px;padding:6px 14px">PAID</span></td></tr>'
+ +'<tr><td style="padding:24px 30px"><p style="margin:0 0 18px;font:15px/1.6 Arial;color:#c7d3e4">'+(test?'This is a sample invoice with sample data. No payment was taken.':'Thank you for your payment. Your Bera API key is active.')+'</p>'
+ +'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0b1220;border:1px solid #1d2c3f;border-radius:12px;overflow:hidden">'+trs+'</table>'
+ +'<p style="margin:22px 0 0;text-align:center"><a href="https://beratech.loc.cc/account#key" style="display:inline-block;background:#e50914;color:#fff;font:700 15px Arial;text-decoration:none;padding:13px 24px;border-radius:10px">View my API key</a> '
+ +'<a href="https://beratech.loc.cc/account#payments" style="display:inline-block;background:#16243c;color:#f2f6fb;font:700 15px Arial;text-decoration:none;padding:13px 24px;border-radius:10px">Download PDF invoice</a></p>'
+ +'<p style="margin:16px 0 0;font:12px/1.6 Arial;color:#93a5ba;text-align:center">Full API key is never shown on an invoice. Keep this receipt with your '+escHtml(invoiceReceiptLabel(inv).toLowerCase())+' as proof of payment.</p></td></tr>'
+ +'<tr><td style="background:#0b1220;padding:18px 30px;font:13px/1.7 Arial;color:#93a5ba">Need help? WhatsApp <a href="https://wa.me/254116763755" style="color:#f2f6fb;text-decoration:none;font-weight:700">+254 116 763 755</a><br><a href="https://beratech.loc.cc" style="color:#93a5ba;text-decoration:none">beratech.loc.cc</a> &middot; Movies &middot; Sports &middot; Live TV &middot; Novels</td></tr>'
+ +'</table></td></tr></table></body></html>'}
+function invoiceText(inv,opts={}){
+ return 'Bera Tech — Bera API\n'+(opts.test?'[TEST] ':'')+'Invoice / Receipt — PAID\n\n'
+ +'Invoice number: '+inv.number+'\nDate: '+String(inv.paidAt||'').replace('T',' ').slice(0,16)+' UTC\n'
+ +'Billed to: '+(inv.email||inv.phone||'Bera API customer')+'\nItem: '+invoicePlanLabel(inv.plan)+'\n'
+ +'Includes: Movies, Sports, Live TV, Novels, Music & Lyrics\nPayment method: '+invoiceMethod(inv)+'\n'
+ +invoiceReceiptLabel(inv)+': '+(inv.receipt||'Pending confirmation')+'\nAPI key (masked): '+(inv.maskedKey||'BERA-••••••')+'\n'
+ +'Key expires: '+(inv.expiresAt?String(inv.expiresAt).slice(0,10):'—')+'\nTotal paid: KES '+inv.amount+'\nBalance: KES 0\n\n'
+ +'View my API key: https://beratech.loc.cc/account#key\nDownload PDF invoice: https://beratech.loc.cc/account#payments\n'
+ +'Need help? WhatsApp +254 116 763 755\nberatech.loc.cc'}
+async function sendInvoiceEmail(inv,opts={}){
+ const to=String(opts.to||inv.email||'').trim().toLowerCase();
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to))throw new Error('invoice email missing');
+ await sendEmail(to,(opts.test?'[TEST] ':'')+'Bera API invoice '+inv.number+' — PAID KES '+inv.amount,invoiceText(inv,opts),invoiceHtml(inv,opts));
+ return to}
+async function maybeEmailInvoice(order,rec,email){
+ try{
+  const inv=await ensureInvoice(order,rec,email);
+  if(!inv||inv.emailedAt)return inv;
+  // Wait for the real M-Pesa code / Paystack reference before emailing proof.
+  if(!inv.receipt)return inv;
+  let to=inv.email;
+  if(!to&&order.userId){const u=await loadUser(order.userId);if(u)to=u.email}
+  if(!to)return inv;
+  await sendInvoiceEmail(inv,{to});
+  inv.email=to;inv.emailedAt=new Date().toISOString();
+  if(storageReady())await blobPutJson('invoices/'+inv.ref+'.json',inv);
+  audit(to,'invoice-emailed',inv.number+' ref '+inv.ref);
+  return inv;
+ }catch(e){console.error('invoice email',e.message);addAlert('invoice-email-failed','Invoice email failed ref '+(order&&order.ref)+': '+String(e.message||e).slice(0,140));return null}}
+function invoicePdf(inv){
+ const lines=['BERA TECH','Bera API - beratech.loc.cc','','INVOICE / RECEIPT - PAID','',
+  'Invoice number: '+inv.number,'Date: '+String(inv.paidAt||'').replace('T',' ').slice(0,16)+' UTC',
+  'Billed to: '+(inv.email||inv.phone||'Bera API customer'),'Item: '+invoicePlanLabel(inv.plan).replace('—','-'),
+  'Includes: Movies, Sports, Live TV, Novels, Music & Lyrics','Payment method: '+invoiceMethod(inv),
+  invoiceReceiptLabel(inv)+': '+(inv.receipt||'Pending confirmation'),'API key (masked): '+(inv.maskedKey||'BERA-******').replace(/•/g,'*'),
+  'Key expires: '+(inv.expiresAt?String(inv.expiresAt).slice(0,10):'-'),'Total paid: KES '+inv.amount,'Balance: KES 0','',
+  'View my API key: https://beratech.loc.cc/account#key','Need help? WhatsApp +254 116 763 755'];
+ const esc=t=>String(t).replace(/[^\x20-\x7e]/g,'-').replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)');
+ let content='BT /F1 20 Tf 56 780 Td ('+esc(lines[0])+') Tj ET\n';
+ lines.slice(1).forEach((l,i)=>{content+='BT /F1 '+(i===3?16:12)+' Tf 56 '+(752-i*24)+' Td ('+esc(l)+') Tj ET\n'});
+ const objs=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+  '<< /Length '+Buffer.byteLength(content)+' >>\nstream\n'+content+'endstream',
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+ let pdf='%PDF-1.4\n';const offsets=[];
+ objs.forEach((o,i)=>{offsets.push(Buffer.byteLength(pdf));pdf+=(i+1)+' 0 obj\n'+o+'\nendobj\n'});
+ const xref=Buffer.byteLength(pdf);
+ pdf+='xref\n0 '+(objs.length+1)+'\n0000000000 65535 f \n'+offsets.map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('');
+ pdf+='trailer\n<< /Size '+(objs.length+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF';
+ return Buffer.from(pdf,'latin1')}
+function sendInvoicePdf(res,inv){
+ const pdf=invoicePdf(inv);
+ res.writeHead(200,{'content-type':'application/pdf','content-length':pdf.length,
+  'content-disposition':'attachment; filename="'+inv.number+'.pdf"','cache-control':'private, no-store'});
+ res.end(pdf)}
 
 // ---- Branded lifecycle emails: gifts, promos, expiry reminders, terms ----
 function escHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -1790,8 +1900,17 @@ async function accountRoute(req,res,u,p){
   const st=await loadStats();const keys=await userKeys(user);
   const payments=(await listBlobJson('orders/')).filter(o=>isRealPaidOrder(o)&&(o.userId===user.id||keys.some(k=>k.key===o.key)));
   return json(res,200,{user:publicUser(user),referral:await referralView(user),keys:keys.map(k=>keyView(k,st)),
-   payments:payments.map(o=>({ref:o.ref,plan:o.plan,amount:o.amount||PLANS[o.plan].price,paidAt:o.paidAt})),
+   payments:payments.map(o=>({ref:o.ref,plan:o.plan,amount:o.amount||PLANS[o.plan].price,paidAt:o.paidAt,provider:o.provider||null,receipt:o.receipt||null,invoiceNumber:invoiceNumber(o.ref,o.paidAt),invoicePdf:'/api/account/invoice?ref='+encodeURIComponent(o.ref)})),
    usageNote:'Used today is from today\'s request stats; long-term totals are best-effort.'})}
+ if(p==='/api/account/invoice'){
+  const ref=u.searchParams.get('ref')||'';
+  const order=ref?await blobGetJson('orders/'+ref+'.json'):null;
+  const keys=await userKeys(user);
+  if(!order||!isRealPaidOrder(order)||!(order.userId===user.id||keys.some(k=>k.key===order.key)))
+   return json(res,404,{error:'invoice not found'});
+  const rec=await lookupKey(order.key);
+  const inv=await ensureInvoice(order,rec,user.email);
+  return sendInvoicePdf(res,inv)}
  if(p==='/api/account/referrals')return json(res,200,{referral:await referralView(user)});
  if(p==='/api/account/claim'&&req.method==='POST'){
   const b=await readBody(req),rec=await lookupKeyOrTest(b.key||'');
@@ -2138,6 +2257,38 @@ async function adminRoute(req,res,u,p){
   if(storageReady())try{await blobPutJson('pending/'+ref+'.json',pendRec)}catch(e){}
   audit('admin','test-payment-sent','KES 1 Daraja test prompt sent ref '+ref+' to '+phone.slice(0,6)+'***'+phone.slice(-3));
   return ajson(res,200,{reference:ref,amount:1,phone,testPayment:true,message:'KES 1 test prompt sent — enter PIN on the phone.',statusUrl:'/api/keys/status?reference='+ref})}
+ if(p==='/api/admin/invoice'){
+  const ref=u.searchParams.get('ref')||'';
+  const order=ref?await blobGetJson('orders/'+ref+'.json'):null;
+  if(!order||!isRealPaidOrder(order))return ajson(res,404,{error:'invoice not found'});
+  const rec=await lookupKey(order.key);
+  let email=order.email||null;
+  if(!email&&order.userId){const bu=await loadUser(order.userId);if(bu)email=bu.email}
+  const inv=await ensureInvoice(order,rec,email);
+  return sendInvoicePdf(res,inv)}
+ if(p==='/api/admin/invoice/resend'&&req.method==='POST'){
+  const b=await readBody(req),ref=String(b.ref||'');
+  const order=ref?await blobGetJson('orders/'+ref+'.json'):null;
+  if(!order||!isRealPaidOrder(order))return ajson(res,404,{error:'invoice not found'});
+  const rec=await lookupKey(order.key);
+  let email=String(b.email||order.email||'').trim().toLowerCase()||null;
+  if(!email&&order.userId){const bu=await loadUser(order.userId);if(bu)email=bu.email}
+  if(!email)return ajson(res,400,{error:'buyer email not known — pass email to resend'});
+  const inv=await ensureInvoice(order,rec,email);
+  try{await sendInvoiceEmail(inv,{to:email})}catch(e){return ajson(res,502,{error:String(e.message||e).slice(0,200)})}
+  inv.email=email;inv.emailedAt=new Date().toISOString();inv.resentAt=inv.emailedAt;
+  await blobPutJson('invoices/'+inv.ref+'.json',inv);
+  audit('admin','invoice-resend',inv.number+' to '+maskEmailFull(email));
+  return ajson(res,200,{sent:true,invoiceNumber:inv.number,to:maskEmailFull(email)})}
+ if(p==='/api/admin/invoice/test'&&req.method==='POST'){
+  const b=await readBody(req);
+  const to=String(b.email||'beratech00@gmail.com').trim().toLowerCase();
+  const inv={number:'BERA-'+new Date().getUTCFullYear()+'-TEST01',ref:'TEST-INVOICE',plan:'starter',amount:200,
+   provider:'daraja',receipt:'QK7SAMPLE1',phone:'254116763755',email:to,maskedKey:'BERA-••••••',
+   expiresAt:new Date(Date.now()+30*864e5).toISOString(),paidAt:new Date().toISOString()};
+  try{await sendInvoiceEmail(inv,{to,test:true})}catch(e){return ajson(res,502,{error:String(e.message||e).slice(0,200)})}
+  audit('admin','invoice-test','[TEST] invoice sent to '+maskEmailFull(to));
+  return ajson(res,200,{sent:true,test:true,to:maskEmailFull(to),invoiceNumber:inv.number})}
  if(p==='/api/admin/payments'){
   const allOrders=await listBlobJson('orders/'),manual=await listBlobJson('manual/'),pending=await listBlobJson('pending/');
   const paid=allOrders.filter(isRealPaidOrder);
@@ -4330,4 +4481,4 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
  }catch(e){console.error('handler',p,e&&e.message);if(e&&e.statusCode===413)return json(res,413,{error:'request body too large'});const detail=/HLS|segment|vidrock|videm|playlist|variant|promises|no title/i.test(e&&e.message||'')?String(e.message).slice(0,300):undefined;return json(res,502,{error:'upstream or server error — retry',...(detail?{detail}:{})})}
 }
 if(require.main===module)http.createServer(handler).listen(process.env.PORT||8096,()=>{const d=gmailDiag();console.log('Bera API on '+(process.env.PORT||8096)+' email provider='+(emailProvider()||'none')+' gmailUser='+(d.userMasked||'unset')+' appPasswordLength='+d.appPasswordLength)});
-module.exports=handler;module.exports.segUrl=segUrl;module.exports.segDirectUrl=segDirectUrl;module.exports.parseMpesaMessage=parseMpesaMessage;module.exports.receiptHash=receiptHash;
+module.exports=handler;module.exports.segUrl=segUrl;module.exports.segDirectUrl=segDirectUrl;module.exports.parseMpesaMessage=parseMpesaMessage;module.exports.receiptHash=receiptHash;module.exports.invoicePdf=invoicePdf;module.exports.invoiceHtml=invoiceHtml;module.exports.invoiceText=invoiceText;module.exports.invoiceNumber=invoiceNumber;
