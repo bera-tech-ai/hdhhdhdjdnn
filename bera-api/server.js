@@ -1068,10 +1068,11 @@ function invoiceHtml(inv,opts={}){
  return '<!doctype html><html><body style="margin:0;padding:24px 12px;background:#070b12;font-family:Arial,Helvetica,sans-serif">'
  +'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">'
  +'<table role="presentation" width="540" style="max-width:540px;width:100%;background:#0e1622;border:1px solid #1d2c3f;border-radius:18px;overflow:hidden" cellpadding="0" cellspacing="0">'
- +'<tr><td style="background:#070b12;padding:26px 30px;border-bottom:3px solid #e50914"><span style="display:inline-block;background:#e50914;color:#fff;font:800 18px Arial;border-radius:9px;padding:7px 10px">B&#9654;</span> <span style="color:#fff;font:800 22px Arial;vertical-align:middle">Bera Tech</span>'
+ +'<tr><td style="background:#070b12;padding:26px 30px;border-bottom:3px solid #e50914"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td valign="top"><span style="display:inline-block;background:#e50914;color:#fff;font:800 18px Arial;border-radius:9px;padding:7px 10px">B&#9654;</span> <span style="color:#fff;font:800 22px Arial;vertical-align:middle">Bera Tech</span>'
  +'<div style="color:#93a5ba;font:13px Arial;margin-top:8px">Bera API &mdash; beratech.loc.cc</div>'
  +'<h1 style="margin:18px 0 4px;font:800 26px Arial;color:#f2f6fb">'+(test?'[TEST] ':'')+'Invoice / Receipt</h1>'
- +'<span style="display:inline-block;background:#14532d;color:#22c55e;border:1px solid #22c55e;font:800 13px Arial;letter-spacing:2px;border-radius:999px;padding:6px 14px">PAID</span></td></tr>'
+ +'<span style="display:inline-block;background:#14532d;color:#22c55e;border:1px solid #22c55e;font:800 13px Arial;letter-spacing:2px;border-radius:999px;padding:6px 14px">PAID</span></td>'
+ +'<td valign="top" align="right" width="170" style="padding-top:34px"><div style="display:inline-block;border:4px solid #22c55e;outline:2px solid rgba(34,197,94,.45);outline-offset:3px;border-radius:8px;color:#22c55e;font:900 42px/1 Arial,Helvetica,sans-serif;letter-spacing:6px;padding:12px 16px 12px 22px;opacity:.92;-webkit-transform:rotate(-12deg);-ms-transform:rotate(-12deg);transform:rotate(-12deg)">PAID</div></td></tr></table></td></tr>'
  +'<tr><td style="padding:24px 30px"><p style="margin:0 0 18px;font:15px/1.6 Arial;color:#c7d3e4">'+(test?'This is a sample invoice with sample data. No payment was taken.':'Thank you for your payment. Your Bera API key is active.')+'</p>'
  +'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0b1220;border:1px solid #1d2c3f;border-radius:12px;overflow:hidden">'+trs+'</table>'
  +'<p style="margin:22px 0 0;text-align:center"><a href="https://beratech.loc.cc/account#key" style="display:inline-block;background:#e50914;color:#fff;font:700 15px Arial;text-decoration:none;padding:13px 24px;border-radius:10px">View my API key</a> '
@@ -1119,10 +1120,12 @@ function invoicePdf(inv){
  const esc=t=>String(t).replace(/[^\x20-\x7e]/g,'-').replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)');
  let content='BT /F1 20 Tf 56 780 Td ('+esc(lines[0])+') Tj ET\n';
  lines.slice(1).forEach((l,i)=>{content+='BT /F1 '+(i===3?16:12)+' Tf 56 '+(752-i*24)+' Td ('+esc(l)+') Tj ET\n'});
+ // Big rotated PAID stamp, top-right (green border + bold text, -12 degrees)
+ content+='q 0.9781 -0.2079 0.2079 0.9781 360 700 cm 0.13 0.77 0.37 RG 0.13 0.77 0.37 rg 4 w 0 0 170 62 re S 1.5 w 5 5 160 52 re S BT /F2 42 Tf 22 14 Td (PAID) Tj ET Q\n';
  const objs=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>',
   '<< /Length '+Buffer.byteLength(content)+' >>\nstream\n'+content+'endstream',
-  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>'];
  let pdf='%PDF-1.4\n';const offsets=[];
  objs.forEach((o,i)=>{offsets.push(Buffer.byteLength(pdf));pdf+=(i+1)+' 0 obj\n'+o+'\nendobj\n'});
  const xref=Buffer.byteLength(pdf);
