@@ -472,6 +472,9 @@ html,body{overflow-x:hidden!important;max-width:100vw}.wrap,.pagewrap{max-width:
 <a href="/api/admin/export?type=payments"><button class="ghost small">Export payments CSV</button></a>
 <a href="/status"><button class="ghost small">Public status</button></a></div></section>
 <section class="card" data-view="overview"><h2>System health</h2><div class="health" id="health"><p class="muted">Checking…</p></div></section>
+<section class="card" data-view="overview"><div class="row" style="justify-content:space-between"><h2>Cloudflare bots &amp; traffic</h2><button class="ghost small" onclick="loadCloudflare()">Refresh</button></div>
+<p class="muted">Last 24 hours on beratech.loc.cc — requests, bot checking (challenged / blocked / allowed), suspicious IPs, countries and user-agents, cache hit.</p>
+<div id="cfBody"><p class="muted">Checking Cloudflare…</p></div></section>
 <section class="card" data-view="overview"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2 style="margin:0">Recent activity</h2><button class="ghost small" id="clearActivityBtn" onclick="clearActivity()">Delete all</button></div><p class="muted" id="activityMsg"></p><div class="feed" id="activity"><p class="muted">Loading activity…</p></div></section>
 <div class="chartgrid" data-view="overview" style="margin-top:16px">
 <div class="chartcard"><h3>API requests</h3><p class="sub">Last 14 days, real counted requests</p><div id="chart"></div><p class="muted" id="cats"></p></div>
@@ -586,6 +589,9 @@ html,body{overflow-x:hidden!important;max-width:100vw}.wrap,.pagewrap{max-width:
 <h3 style="margin:14px 0 6px">Paystack card payments (foreign buyers)</h3>
 <p class="muted">Paste keys from your Paystack dashboard (Settings → API Keys &amp; Webhooks). Set the Paystack webhook URL to <b>https://beratech.loc.cc/api/payments/paystack/webhook</b>. Card checkout stays disabled until the secret key is saved here.</p>
 <div class="row"><input id="crPaystackPublic" placeholder="Paystack public key (pk_…)" style="flex:1"><input id="crPaystackSecret" type="password" placeholder="Paystack secret key (sk_…)" style="flex:1"></div>
+<h3 style="margin:14px 0 6px">Cloudflare bots &amp; traffic</h3>
+<p class="muted">Read-only token for the Overview bot/traffic card. Cloudflare → My Profile → API Tokens → Create Custom Token: Zone → Analytics → Read + Zone → Zone → Read, zone beratech.loc.cc only. Paste it here only — never in chat. Zone ID is optional (auto-found).</p>
+<div class="row"><input id="crCfToken" type="password" placeholder="Cloudflare API token" style="flex:1"><input id="crCfZone" placeholder="Zone ID (optional)" style="flex:1"></div>
 <div class="row" style="margin-top:12px"><button id="credBtn">Save credentials</button></div>
 <p class="muted" id="credMsg"></p></section>
 <section class="card" data-view="settings"><h2>Test key limit</h2>
@@ -742,7 +748,33 @@ async function deleteKey(key,hash){if(!confirm('Delete '+key+' permanently? This
  await api('/api/admin/keys/delete',{method:'POST',body:JSON.stringify({key,hash,confirm:true})});loadAll()}
 function drawChart(series){barChart($('chart'),series.map(x=>({label:x.date.slice(5),value:x.total})),'#e50914')}
 
-async function loadAll(){
+
+function cfList(title,rows){if(!rows||!rows.length)return '';
+ return '<h3 style="margin:14px 0 6px">'+esc(title)+'</h3>'+rows.map(r=>'<div class="row" style="justify-content:space-between;gap:10px"><span class="mono" style="word-break:break-all">'+esc(r.name)+'</span><b>'+esc(r.count)+'</b></div>').join('')}
+async function loadCloudflare(){const el=$('cfBody');if(!el)return;
+ try{const d=await api('/api/admin/cloudflare');
+  if(!d.configured){el.innerHTML='<p class="muted"><b>Not configured yet.</b> No numbers are shown until your Cloudflare token is saved — nothing is invented.</p><ol class="muted" style="padding-left:20px;line-height:1.7">'
+   +(d.setup||[]).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol><div class="row"><a href="#settings"><button class="ghost small">Open Credentials</button></a></div>';return}
+  if(d.error){el.innerHTML='<p class="err">Cloudflare error: '+esc(d.error)+'</p><p class="muted">Check the token permissions (Zone Analytics Read + Zone Read, zone beratech.loc.cc) in Credentials, then Refresh.</p>';return}
+  const b=d.botChecking||{};
+  const kpi=(l,n,sub)=>'<div class="kpi"><div class="l">'+esc(l)+'</div><div class="n">'+esc(n)+'</div><p class="muted">'+esc(sub||'')+'</p></div>';
+  el.innerHTML='<div class="kpis">'
+   +kpi('Requests 24h',d.requests,'visits '+(d.visits??'—'))
+   +kpi('Bots blocked',b.blocked??0,'firewall block/drop')
+   +kpi('Bots challenged',b.challenged??0,'challenge / JS / managed')
+   +kpi('Allowed / logged',b.allowed??0,'allow, skip or log')
+   +kpi('Bot events total',b.totalEvents??0,'all security events')
+   +kpi('Cache hit',d.cacheHitPercent==null?'—':d.cacheHitPercent+'%','of cacheable requests')
+   +'</div>'
+   +'<p class="muted" style="margin-top:10px">'+esc(d.note||'')+'</p>'
+   +cfList('Top countries (traffic)',d.topCountries)
+   +cfList('Bot checking by source',b.sources)
+   +cfList('Suspicious IPs (bot events)',b.suspiciousIps)
+   +cfList('Suspicious countries (bot events)',b.suspiciousCountries)
+   +cfList('Suspicious user-agents',b.suspiciousUserAgents);
+ }catch(e){el.innerHTML='<p class="err">Cloudflare card unavailable: '+esc(e.message)+'</p>'}}
+
+async function loadAll(){loadCloudflare();
  const o=await api('/api/admin/overview');overviewData=o;renderKpis(o);loadHealth();
  $('note').textContent=o.note+(o.payments.configured?'':' Payments not configured yet — set Daraja credentials in Vercel env.');
  $('cats').textContent='Today by category: '+Object.entries(o.today.byCategory).map(([k,v])=>k+' '+v).join(' · ')+
@@ -1157,7 +1189,7 @@ async function loadDaraja(){try{const d=await api('/api/admin/daraja-settings');
 $('djBtn').onclick=async()=>{try{const d=await api('/api/admin/daraja-settings',{method:'POST',body:JSON.stringify({consumerKey:$('djKey').value,consumerSecret:$('djSecret').value,passkey:$('djPass').value,shortcode:$('djShort').value,till:$('djTill').value})});
  $('djKey').value='';$('djSecret').value='';$('djPass').value='';$('darajaMsg').textContent=d.message;loadDaraja()}catch(e){$('darajaMsg').innerHTML='<span class="err">'+esc(e.message)+'</span>'}};
 
-const CRED_INPUTS={googleClientId:'crGoogleId',googleClientSecret:'crGoogleSecret',githubClientId:'crGithubId',githubClientSecret:'crGithubSecret',gmailUser:'crGmailUser',gmailAppPassword:'crGmailPass',brevoApiKey:'crBrevo',resendApiKey:'crResend',emailFrom:'crEmailFrom',emailFromName:'crEmailFromName',tmdbApiKey:'crTmdb',payheroUsername:'crPayUser',payheroPassword:'crPayPass',payheroChannelId:'crPayChannel',paystackPublicKey:'crPaystackPublic',paystackSecretKey:'crPaystackSecret'};
+const CRED_INPUTS={googleClientId:'crGoogleId',googleClientSecret:'crGoogleSecret',githubClientId:'crGithubId',githubClientSecret:'crGithubSecret',gmailUser:'crGmailUser',gmailAppPassword:'crGmailPass',brevoApiKey:'crBrevo',resendApiKey:'crResend',emailFrom:'crEmailFrom',emailFromName:'crEmailFromName',tmdbApiKey:'crTmdb',payheroUsername:'crPayUser',payheroPassword:'crPayPass',payheroChannelId:'crPayChannel',paystackPublicKey:'crPaystackPublic',paystackSecretKey:'crPaystackSecret',cloudflareApiToken:'crCfToken',cloudflareZoneId:'crCfZone'};
 function credBadges(d){
  for(const[k,id]of Object.entries(CRED_INPUTS)){
   const input=$(id);if(!input)continue;
@@ -1170,7 +1202,7 @@ function credBadges(d){
   else{badge.textContent='Not set';badge.classList.remove('on')}}}
 async function loadCreds(){try{const d=await api('/api/admin/credentials');
  credBadges(d);
- const svc=[['Google login',d.googleConfigured],['GitHub login',d.githubConfigured],['Gmail',d.gmailConfigured],['PayHero',d.payheroConfigured],['Paystack card',d.paystackConfigured]];
+ const svc=[['Google login',d.googleConfigured],['GitHub login',d.githubConfigured],['Gmail',d.gmailConfigured],['PayHero',d.payheroConfigured],['Paystack card',d.paystackConfigured],['Cloudflare bots',d.cloudflareConfigured]];
  $('credNote').innerHTML='All credentials encrypted in the database; leave blank to keep the saved value. Env is fallback only.'
   +'<span class="cred-sum">'+svc.map(([n,on])=>'<span class="chip'+(on?' on':'')+'">'+(on?'✓ ':'')+esc(n)+(on?'':' — not set')+'</span>').join('')+'</span>'
   +(d.updatedAt?'<span class="muted">Updated '+esc(d.updatedAt.slice(0,16).replace('T',' '))+'</span>':'');

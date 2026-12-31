@@ -383,7 +383,8 @@ const CRED_FIELDS={googleClientId:'GOOGLE_CLIENT_ID',googleClientSecret:'GOOGLE_
  gmailUser:'GMAIL_USER',gmailAppPassword:'GMAIL_APP_PASSWORD',brevoApiKey:'BREVO_API_KEY',
  resendApiKey:'RESEND_API_KEY',emailFrom:'EMAIL_FROM',emailFromName:'EMAIL_FROM_NAME',
  tmdbApiKey:'TMDB_API_KEY',payheroUsername:'PAYHERO_USERNAME',payheroPassword:'PAYHERO_PASSWORD',
- payheroChannelId:'PAYHERO_CHANNEL_ID',paystackPublicKey:'PAYSTACK_PUBLIC_KEY',paystackSecretKey:'PAYSTACK_SECRET_KEY'};
+ payheroChannelId:'PAYHERO_CHANNEL_ID',paystackPublicKey:'PAYSTACK_PUBLIC_KEY',paystackSecretKey:'PAYSTACK_SECRET_KEY',
+ cloudflareApiToken:'CLOUDFLARE_API_TOKEN',cloudflareZoneId:'CLOUDFLARE_ZONE_ID'};
 let credCache=null,credCacheAt=0;
 async function loadCredSettings(force){
  if(!force&&credCache&&Date.now()-credCacheAt<15000)return credCache;
@@ -410,7 +411,67 @@ function credPublic(c){const o={updatedAt:c.updatedAt||null,fields:{}};
  o.gmailConfigured=!!(c.gmailUser&&c.gmailAppPassword);
  o.payheroConfigured=!!(c.payheroUsername&&c.payheroPassword&&c.payheroChannelId);
  o.paystackConfigured=!!c.paystackSecretKey;
+ o.cloudflareConfigured=!!c.cloudflareApiToken;
  return o}
+
+// ---- Cloudflare bot/traffic summary (Admin card) ----
+// Token is entered by Bera in Admin > Credentials (DB encrypted). Read-only:
+// Zone Analytics Read + Zone Read on beratech.loc.cc. No numbers invented:
+// unconfigured/error states are returned honestly.
+let cfCache=null,cfCacheAt=0;
+async function cloudflareSummary(){
+ if(cfCache&&Date.now()-cfCacheAt<300000)return cfCache;
+ await loadCredSettings();
+ const token=cleanEnv(cred('cloudflareApiToken'));
+ if(!token)return{configured:false,zone:'beratech.loc.cc',
+  setup:['Cloudflare dashboard → My Profile → API Tokens → Create Token → Create Custom Token',
+   'Permissions: Zone → Analytics → Read, and Zone → Zone → Read',
+   'Zone Resources: Include → Specific zone → beratech.loc.cc',
+   'Create the token, copy it once, paste it in Admin → Export & status → Credentials → Cloudflare API token, then Save credentials',
+   'Never paste the token in chat']};
+ const H={authorization:'Bearer '+token,'content-type':'application/json'};
+ let zoneId=cleanEnv(cred('cloudflareZoneId'));
+ if(!zoneId){
+  const zr=await fetch('https://api.cloudflare.com/client/v4/zones?name=beratech.loc.cc',{headers:H,signal:AbortSignal.timeout(20000)});
+  const zd=await zr.json().catch(()=>({}));
+  if(!zr.ok||!zd.success||!zd.result?.[0]?.id)throw new Error('Cloudflare zone lookup failed HTTP '+zr.status+' — check token has Zone Read for beratech.loc.cc');
+  zoneId=zd.result[0].id}
+ const now=new Date(),since=new Date(now-24*3600*1000);
+ const iso=d=>d.toISOString().replace(/\.\d+Z$/,'Z');
+ const query=`query($zone:String!,$since:Time!,$until:Time!){viewer{zones(filter:{zoneTag:$zone}){
+  httpRequestsAdaptiveGroups(limit:1000,filter:{datetime_geq:$since,datetime_lt:$until},orderBy:[count_DESC]){
+   count sum{visits edgeResponseBytes} dimensions{clientCountryName cacheStatus}}
+  firewallEventsAdaptiveGroups(limit:500,filter:{datetime_geq:$since,datetime_lt:$until},orderBy:[count_DESC]){
+   count dimensions{action source clientIP clientCountryName userAgent}}}}}`;
+ const r=await fetch('https://api.cloudflare.com/client/v4/graphql',{method:'POST',headers:H,
+  body:JSON.stringify({query,variables:{zone:zoneId,since:iso(since),until:iso(now)}}),signal:AbortSignal.timeout(30000)});
+ const d=await r.json().catch(()=>({}));
+ const zone=d?.data?.viewer?.zones?.[0];
+ if(!r.ok||d.errors?.length||!zone)throw new Error('Cloudflare analytics failed: '+((d.errors||[]).map(e=>e.message).join('; ')||('HTTP '+r.status)).slice(0,240));
+ let requests=0,visits=0,bytes=0,cacheHit=0,cacheable=0;const countries={};
+ for(const g of zone.httpRequestsAdaptiveGroups||[]){const c=g.count||0;requests+=c;visits+=g.sum?.visits||0;bytes+=g.sum?.edgeResponseBytes||0;
+  const cn=g.dimensions?.clientCountryName||'Unknown';countries[cn]=(countries[cn]||0)+c;
+  const cs=String(g.dimensions?.cacheStatus||'').toLowerCase();
+  if(['hit','miss','expired','stale','revalidated','updating'].includes(cs)){cacheable+=c;if(cs==='hit')cacheHit+=c}}
+ const actions={},sources={},ips={},uas={},fwCountries={};let fwTotal=0,blocked=0,challenged=0,allowed=0;
+ for(const g of zone.firewallEventsAdaptiveGroups||[]){const c=g.count||0;fwTotal+=c;
+  const a=String(g.dimensions?.action||'unknown').toLowerCase();actions[a]=(actions[a]||0)+c;
+  if(a==='block'||a==='drop')blocked+=c;
+  else if(a.includes('challenge'))challenged+=c;
+  else if(a==='allow'||a==='skip'||a==='log')allowed+=c;
+  const src=g.dimensions?.source||'unknown';sources[src]=(sources[src]||0)+c;
+  const ip=g.dimensions?.clientIP;if(ip)ips[ip]=(ips[ip]||0)+c;
+  const ua=g.dimensions?.userAgent;if(ua)uas[String(ua).slice(0,120)]=(uas[String(ua).slice(0,120)]||0)+c;
+  const cn=g.dimensions?.clientCountryName;if(cn)fwCountries[cn]=(fwCountries[cn]||0)+c}
+ const top=(o,n)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,n).map(([name,count])=>({name,count}));
+ cfCache={configured:true,zone:'beratech.loc.cc',windowHours:24,since:iso(since),until:iso(now),
+  requests,visits,bytes,cacheHitPercent:cacheable?+(100*cacheHit/cacheable).toFixed(1):null,
+  topCountries:top(countries,8),
+  botChecking:{totalEvents:fwTotal,blocked,challenged,allowed,actions,sources:top(sources,8),
+   suspiciousIps:top(ips,8),suspiciousCountries:top(fwCountries,8),suspiciousUserAgents:top(uas,5)},
+  note:fwTotal?'Bot checking = Cloudflare firewall/security events (Bot Fight Mode, challenges, WAF) in the last 24 hours.':'No Cloudflare firewall/bot events in the last 24 hours — either no bots were challenged/blocked, or Bot Fight Mode is off in Cloudflare → Security → Bots.'};
+ cfCacheAt=Date.now();return cfCache}
+
 let darajaTokenCache=null;
 async function darajaToken(){await loadDarajaSettings();
  if(darajaTokenCache&&Date.now()<darajaTokenCache.exp)return darajaTokenCache.token;
@@ -2150,6 +2211,9 @@ async function adminRoute(req,res,u,p){
   return ajson(res,200,{...darajaPublic(d),message:'Daraja credentials saved in database. Env is fallback only.'})}
   catch(e){return ajson(res,503,{error:e.message})}}
  if(p==='/api/admin/credentials'&&req.method==='GET')return ajson(res,200,credPublic(await loadCredSettings(true)));
+ if(p==='/api/admin/cloudflare'&&req.method==='GET'){
+  try{return ajson(res,200,await cloudflareSummary())}
+  catch(e){return ajson(res,200,{configured:true,error:e.message,zone:'beratech.loc.cc'})}}
  if(p==='/api/admin/credentials'&&req.method==='POST'){const b=await readBody(req);
   try{const c=await saveCredSettings(b);audit('admin','credentials','Credentials saved in database: '+Object.keys(CRED_FIELDS).filter(k=>b[k]).join(', '));
   return ajson(res,200,{...credPublic(c),message:'Credentials saved encrypted in database. Blank fields kept existing values. Env is fallback only.'})}
