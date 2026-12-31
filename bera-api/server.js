@@ -3028,10 +3028,19 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
     for(let i=0;i<lines.length;i++){if(!lines[i].startsWith('#EXT-X-STREAM-INF'))continue;
      for(let j=i+1;j<lines.length;j++){const c=lines[j].trim();if(!c)continue;if(c.startsWith('#'))break;
       try{variant=new URL(c,r.url||url).toString()}catch(e){}break}break}
-    if(!variant)return true;
-    const vr=await fetch(variant,{headers:hdrs,signal:AbortSignal.timeout(5000),redirect:'follow'});
-    if(!vr.ok)return false;const vt=(await vr.text()).slice(0,2000);
-    return vt.includes('#EXTM3U')||vt.includes('#EXTINF');
+    let mediaUrl=r.url||url,mediaText=t;
+    if(variant){const vr=await fetch(variant,{headers:hdrs,signal:AbortSignal.timeout(5000),redirect:'follow'});
+     if(!vr.ok)return false;mediaText=(await vr.text()).slice(0,8000);mediaUrl=vr.url||variant;
+     if(!mediaText.includes('#EXTM3U')&&!mediaText.includes('#EXTINF'))return false}
+    // Playlist 200 is not playable proof: a real segment must answer too
+    // (dead/geo-blocked channels often serve playlists with dead segments).
+    const segLine=mediaText.split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&!x.startsWith('#')).pop();
+    if(!segLine)return true;
+    let segUrl;try{segUrl=new URL(segLine,mediaUrl).toString()}catch(e){return false}
+    if(/\.m3u8($|\?)/i.test(segUrl))return true; // nested variant already checked above
+    const sr=await fetch(segUrl,{headers:{...hdrs,range:'bytes=0-1023'},signal:AbortSignal.timeout(6000),redirect:'follow'});
+    try{await sr.body?.cancel()}catch(e){}
+    return sr.ok||sr.status===206;
    }catch(e){return false}
   }
   // Cinemax match-stream feed: host from env or Cinemax manifest, AES decode.
@@ -3128,13 +3137,16 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
   // Real probed sports-TV channel streams as fallback when no match feed.
   const CHANNEL_PREF=/bein|super ?sport|sky sports|tnt sports|espn|fox sports|dazn|canal\+? ?sport|sport ?tv|arena sport|premier sports|eurosport|astro|star sports|sony.*sport|nbc sports|cbs sports/i;
   async function channelFallback(cap){
-   return cached('channel-fallback',600000,async()=>{
+   return cached('channel-fallback',180000,async()=>{
     try{const list=await sportsChannels();
      const score=c=>{const n=c.name.toLowerCase();
       if(/super ?sport/.test(n))return 0;if(/bein/.test(n))return 1;if(/sky sports|tnt sports/.test(n))return 2;
       if(/espn|fox sports|dazn/.test(n))return 3;if(CHANNEL_PREF.test(c.name))return 4;return 5};
-     const pool=[...list].sort((a,b)=>score(a)-score(b)).slice(0,80);
-     const probed=await probedChannels(pool.map(c=>({name:c.name,stream:c.stream,format:c.format,headers:{},alive:null,channelId:c.id,country:c.country,logo:c.logo})),cap||40);
+     // https only: http channels are mixed-content blocked in browsers and
+     // fail in many players. Pluto/jmp2 direct links 403 outside their app.
+     const pool=[...list].filter(c=>/^https:\/\//i.test(c.stream)&&!/jmp2\.uk|pluto\.tv/i.test(c.stream))
+      .sort((a,b)=>score(a)-score(b)).slice(0,80);
+     const probed=await probedChannels(pool.map(c=>({name:c.name,stream:c.stream,format:c.format,headers:{},alive:null,channelId:c.id,country:c.country,logo:c.logo,kind:'channel'})),cap||40);
      return probed.filter(c=>c.alive===true).slice(0,10);
     }catch(e){return[]}
    });
@@ -3165,6 +3177,7 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
     if(rule){const[,terms,cc]=rule;
      pool=list.filter(c=>terms.some(t=>c.name.toLowerCase().includes(t))||c.country===cc);}
     if(!pool.length&&country)pool=list.filter(c=>String(c.country||'').toLowerCase()===String(country).toLowerCase());
+    pool=pool.filter(c=>/^https:\/\//i.test(c.stream)&&!/jmp2\.uk|pluto\.tv/i.test(c.stream));
     const probed=await probedChannels(pool.slice(0,20).map(c=>({name:c.name,stream:c.stream,url:c.stream,format:c.format,headers:{},alive:null,kind:'league-channel',channelId:c.id,country:c.country,logo:c.logo})),20);
     return probed.filter(c=>c.alive===true).slice(0,8);
    }catch(e){return[]}
@@ -3586,16 +3599,16 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
      const ev=await findStreamEvent(home,away,u.searchParams.get('date')||match.date);
      let channels=[];if(ev)channels=await eventStreams(ev);
      const alive=channels.filter(c=>c.alive===true&&!c.drm);
-     if(alive.length)return json(res,200,{source:'bera-sports',matchId:match.id,available:true,event:publicEvent(ev),streams:channels,
+     if(alive.length)return json(res,200,{source:'bera-sports',matchId:match.id,available:true,matchStream:true,event:publicEvent(ev),streams:channels,
       note:'Ordered health-probed alive first; try next stream if one fails'});
-     let leagueCh=await leagueChannels(match.league,match.country);
-     if(!leagueCh.length){const fb=await channelFallback();leagueCh=fb.map(c=>({...c,url:c.stream,kind:'channel'}))}
-     if(leagueCh.length)return json(res,200,{source:'bera-sports',matchId:match.id,available:true,streams:leagueCh,
+     const leagueCh=await leagueChannels(match.league,match.country);
+     if(leagueCh.length)return json(res,200,{source:'bera-sports',matchId:match.id,available:true,matchStream:false,
+      streams:leagueCh.map(c=>({...c,url:c.stream,kind:'league-channel'})),
       channelStreams:await channelFallback(),channels:'/api/sports/channels',
-      note:'Live league channel HLS (match feed source empty); channel carries this league live.'});
-     return json(res,200,{source:'bera-sports',matchId:match.id,available:false,streams:channels,
+      note:'No exact match feed. Live league channel HLS only — it may carry this league, it is not a guaranteed stream of this match.'});
+     return json(res,200,{source:'bera-sports',matchId:match.id,available:false,matchStream:false,streams:[],
       channelStreams:await channelFallback(),channels:'/api/sports/channels',
-      note:'No live match stream for this match right now (streams appear at kickoff). Probed sports channel streams included as fallback.'})}
+      note:'No live match stream for this match right now (streams appear at kickoff). channelStreams are generic sports TV channels, NOT this match — do not autoplay them as the match.'})}
     if(kind==='events'){
      const inc=await lsGet('incidents/soccer/'+eid);
      const rows=inc?.Incs||inc?.Incidents||inc?.incidents||[];
@@ -3667,10 +3680,10 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
      }
      let channels=[];if(ev)channels=await eventStreams(ev);
      const alive=channels.filter(c=>c.alive===true&&!c.drm);
-     if(alive.length)return json(res,200,{source:'bera-sports',matchId:id,available:true,event:publicEvent(ev),streams:channels,
+     if(alive.length)return json(res,200,{source:'bera-sports',matchId:id,available:true,matchStream:true,event:publicEvent(ev),streams:channels,
       note:'Ordered health-probed alive first; try next stream if one fails'});
      const fallback=await channelFallback();
-     return json(res,200,{source:'bera-sports',matchId:id,available:false,streams:channels,
+     return json(res,200,{source:'bera-sports',matchId:id,available:false,matchStream:false,streams:[],
       channelStreams:fallback,channels:'/api/sports/channels',
       note:'No live match stream for this match right now (streams appear at kickoff). Probed sports channel streams included as fallback.'})}
     const d=await espn(`soccer/${league}/summary?event=${id}`,60000);
@@ -3707,9 +3720,12 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
      events,lineups,stats,headToHead:h2h,
      lastFive:(d.lastFiveGames||[]).map(g=>({team:g.team?.displayName,events:(g.events||[]).map(e=>({date:e.gameDate,opponent:e.opponent?.displayName,result:e.gameResult,score:e.score}))}))})}
    if(sub==='centre/live'){
-    const d=await goalnivo('live/match-list-v3',30000);
-    const groups=(d.list||[]).map(g=>({league:g.league,matches:(g.matchList||[]).map(m=>gnMatch(m,g.league))}));
-    return json(res,200,{source:'bera-sports',count:groups.reduce((a,g)=>a+g.matches.length,0),groups})}
+    const now=Date.now();
+    const d=await goalnivo(`live/match-list-v3?status=0&matchType=football&startTime=${now-12*3600e3}&endTime=${now+36*3600e3}`,30000);
+    const groups=(d.list||[]).map(g=>({league:g.league,matches:(g.matchList||[]).map(m=>gnMatch(m,g.league)).filter(m=>m.live)}))
+     .filter(g=>g.matches.length);
+    return json(res,200,{source:'bera-sports',count:groups.reduce((a,g)=>a+g.matches.length,0),groups,
+     note:'Live matches only. Empty means no centre match is live right now.'})}
    const centreM=sub.match(/^centre\/match\/(\d+)(?:\/(events|lineups|stats|h2h|streams))?$/);
    if(centreM){
     const[,id,kind]=centreM;
@@ -3717,8 +3733,8 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
      let ev=null;try{ev=await centreMatchDetail(id)}catch(e){}
      let channels=[];if(ev)channels=await eventStreams(ev);
      const alive=channels.filter(c=>c.alive===true&&!c.drm);
-     if(alive.length)return json(res,200,{source:'bera-sports',matchId:id,available:true,event:publicEvent(ev),streams:channels});
-     return json(res,200,{source:'bera-sports',matchId:id,available:false,streams:channels,
+     if(alive.length)return json(res,200,{source:'bera-sports',matchId:id,available:true,matchStream:true,event:publicEvent(ev),streams:channels});
+     return json(res,200,{source:'bera-sports',matchId:id,available:false,matchStream:false,streams:[],
       channelStreams:await channelFallback(),channels:'/api/sports/channels',
       note:'No live stream for this match right now (streams appear at kickoff). Probed sports channel streams included as fallback.'})}
     if(kind){const path={events:'live/match-events',lineups:'live/match-lineup',stats:'live/match-stats',h2h:'live/match-h2h'}[kind];
@@ -3760,14 +3776,14 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
     const pool=[...(await centreMatches().catch(()=>[])),...(await feedEvents().catch(()=>[]))];
     ev=pool.find(e=>e.id===id)||null;
     if(!ev&&/^\d{6,}$/.test(id)){try{ev=await centreMatchDetail(id)}catch(e){}}
-    if(!ev)return json(res,200,{source:'bera-sports',available:false,streams:[],
+    if(!ev)return json(res,200,{source:'bera-sports',available:false,matchStream:false,streams:[],
      channelStreams:await channelFallback(),channels:'/api/sports/channels',
      note:'Event not found in stream sources right now. Probed sports channel streams included as fallback.'});
     const channels=await eventStreams(ev);
     const alive=channels.filter(c=>c.alive===true&&!c.drm);
-    if(alive.length)return json(res,200,{source:'bera-sports',available:true,event:publicEvent(ev),streams:channels,
+    if(alive.length)return json(res,200,{source:'bera-sports',available:true,matchStream:true,event:publicEvent(ev),streams:channels,
      note:'Ordered health-probed alive first; try next stream if one fails'});
-    return json(res,200,{source:'bera-sports',available:false,event:publicEvent(ev),streams:channels,
+    return json(res,200,{source:'bera-sports',available:false,matchStream:false,event:publicEvent(ev),streams:[],
      channelStreams:await channelFallback(),channels:'/api/sports/channels',
      note:'No live stream for this match right now (streams appear at kickoff). Probed sports channel streams included as fallback.'})}
    const generic=sub.match(/^([a-z-]+)\/([a-z0-9.-]+)\/(live|fixtures|results)$/);
