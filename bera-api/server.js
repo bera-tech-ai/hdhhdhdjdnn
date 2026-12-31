@@ -465,38 +465,48 @@ async function cloudflareSummary(){
   zoneId=zd.result[0].id}
  const now=new Date(),since=new Date(now-24*3600*1000);
  const iso=d=>d.toISOString().replace(/\.\d+Z$/,'Z');
- const query=`query($zone:String!,$since:Time!,$until:Time!){viewer{zones(filter:{zoneTag:$zone}){
-  httpRequestsAdaptiveGroups(limit:1000,filter:{datetime_geq:$since,datetime_lt:$until},orderBy:[count_DESC]){
-   count sum{visits edgeResponseBytes} dimensions{clientCountryName cacheStatus}}
-  firewallEventsAdaptiveGroups(limit:500,filter:{datetime_geq:$since,datetime_lt:$until},orderBy:[count_DESC]){
-   count dimensions{action source clientIP clientCountryName userAgent}}}}}`;
- const r=await fetch('https://api.cloudflare.com/client/v4/graphql',{method:'POST',headers:H,
+ // NOTE: firewallEventsAdaptiveGroups is Pro/Business/Enterprise only — on a
+ // Free zone it returns "does not have access to the path" and poisons the
+ // whole GraphQL response. firewallEventsAdaptive (per-event) is available
+ // on all plans. Queries are separate so one dataset failing cannot kill
+ // the whole card.
+ const gql=async query=>{const r=await fetch('https://api.cloudflare.com/client/v4/graphql',{method:'POST',headers:H,
   body:JSON.stringify({query,variables:{zone:zoneId,since:iso(since),until:iso(now)}}),signal:AbortSignal.timeout(30000)});
- const d=await r.json().catch(()=>({}));
- const zone=d?.data?.viewer?.zones?.[0];
- if(!r.ok||d.errors?.length||!zone)throw new Error('Cloudflare analytics failed: '+((d.errors||[]).map(e=>e.message).join('; ')||('HTTP '+r.status)).slice(0,240));
+  const d=await r.json().catch(()=>({}));
+  return{ok:r.ok,status:r.status,zone:d?.data?.viewer?.zones?.[0]||null,
+   error:(d.errors||[]).map(e=>e.message).join('; ')||(!r.ok?'HTTP '+r.status:'')}};
+ const traffic=await gql(`query($zone:String!,$since:Time!,$until:Time!){viewer{zones(filter:{zoneTag:$zone}){
+  httpRequestsAdaptiveGroups(limit:1000,filter:{datetime_geq:$since,datetime_lt:$until},orderBy:[count_DESC]){
+   count sum{visits edgeResponseBytes} dimensions{clientCountryName cacheStatus}}}}}`);
+ if(!traffic.zone)throw new Error('Cloudflare analytics failed: '+(traffic.error||'no zone data').slice(0,240));
+ const zone=traffic.zone;
+ const fw=await gql(`query($zone:String!,$since:Time!,$until:Time!){viewer{zones(filter:{zoneTag:$zone}){
+  firewallEventsAdaptive(limit:1000,filter:{datetime_geq:$since,datetime_lt:$until},orderBy:[datetime_DESC]){
+   datetime action source clientIP clientCountryName userAgent sampleInterval}}}}`);
+ const fwEvents=fw.zone?.firewallEventsAdaptive||[];
+ const fwError=fw.zone?'':fw.error;
  let requests=0,visits=0,bytes=0,cacheHit=0,cacheable=0;const countries={};
  for(const g of zone.httpRequestsAdaptiveGroups||[]){const c=g.count||0;requests+=c;visits+=g.sum?.visits||0;bytes+=g.sum?.edgeResponseBytes||0;
   const cn=g.dimensions?.clientCountryName||'Unknown';countries[cn]=(countries[cn]||0)+c;
   const cs=String(g.dimensions?.cacheStatus||'').toLowerCase();
   if(['hit','miss','expired','stale','revalidated','updating'].includes(cs)){cacheable+=c;if(cs==='hit')cacheHit+=c}}
  const actions={},sources={},ips={},uas={},fwCountries={};let fwTotal=0,blocked=0,challenged=0,allowed=0;
- for(const g of zone.firewallEventsAdaptiveGroups||[]){const c=g.count||0;fwTotal+=c;
-  const a=String(g.dimensions?.action||'unknown').toLowerCase();actions[a]=(actions[a]||0)+c;
+ for(const g of fwEvents){const c=Math.max(1,Math.round(g.sampleInterval||1));fwTotal+=c;
+  const a=String(g.action||'unknown').toLowerCase();actions[a]=(actions[a]||0)+c;
   if(a==='block'||a==='drop')blocked+=c;
   else if(a.includes('challenge'))challenged+=c;
   else if(a==='allow'||a==='skip'||a==='log')allowed+=c;
-  const src=g.dimensions?.source||'unknown';sources[src]=(sources[src]||0)+c;
-  const ip=g.dimensions?.clientIP;if(ip)ips[ip]=(ips[ip]||0)+c;
-  const ua=g.dimensions?.userAgent;if(ua)uas[String(ua).slice(0,120)]=(uas[String(ua).slice(0,120)]||0)+c;
-  const cn=g.dimensions?.clientCountryName;if(cn)fwCountries[cn]=(fwCountries[cn]||0)+c}
+  const src=g.source||'unknown';sources[src]=(sources[src]||0)+c;
+  const ip=g.clientIP;if(ip)ips[ip]=(ips[ip]||0)+c;
+  const ua=g.userAgent;if(ua)uas[String(ua).slice(0,120)]=(uas[String(ua).slice(0,120)]||0)+c;
+  const cn=g.clientCountryName;if(cn)fwCountries[cn]=(fwCountries[cn]||0)+c}
  const top=(o,n)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,n).map(([name,count])=>({name,count}));
  cfCache={configured:true,zone:'beratech.loc.cc',turnstile:{...(await turnstileStats()),configured:(await turnstileConfig()).enabled},windowHours:24,since:iso(since),until:iso(now),
   requests,visits,bytes,cacheHitPercent:cacheable?+(100*cacheHit/cacheable).toFixed(1):null,
   topCountries:top(countries,8),
   botChecking:{totalEvents:fwTotal,blocked,challenged,allowed,actions,sources:top(sources,8),
    suspiciousIps:top(ips,8),suspiciousCountries:top(fwCountries,8),suspiciousUserAgents:top(uas,5)},
-  note:fwTotal?'Bot checking = Cloudflare firewall/security events (Bot Fight Mode, challenges, WAF) in the last 24 hours.':'No Cloudflare firewall/bot events in the last 24 hours — either no bots were challenged/blocked, or Bot Fight Mode is off in Cloudflare → Security → Bots.'};
+  note:fwError?('Traffic loaded, but bot events could not be read: '+fwError.slice(0,180)):fwTotal?('Bot checking = Cloudflare firewall/security events (Bot Fight Mode, challenges, WAF) in the last 24 hours'+(fwEvents.length>=1000?', sampled from the latest 1,000 events.':'.')):'No Cloudflare firewall/bot events in the last 24 hours — either no bots were challenged/blocked, or Bot Fight Mode is off in Cloudflare → Security → Bots.'};
  cfCacheAt=Date.now();return cfCache}
 
 let darajaTokenCache=null;
