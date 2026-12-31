@@ -315,6 +315,7 @@ html,body{overflow-x:hidden!important;max-width:100vw}.wrap,.pagewrap{max-width:
 <label id="phoneLabel">M-Pesa phone</label><input id="phone" inputmode="tel" autocomplete="tel" placeholder="0712345678">
 </div>
 <label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="At least 8 characters">
+<div id="tsBox" style="display:none;margin:14px 0"><p class="sub" style="margin:0 0 8px">Confirm you are human:</p><div id="tsWidget"></div></div>
 <button class="btn" id="authBtn">Log in</button>
 <div id="otpBox" style="display:none;margin-top:14px">
 <label>Verification code sent to your email</label>
@@ -518,24 +519,33 @@ async function loadMe(){
   me.payments.map(p=>'<tr><td>'+p.plan+'</td><td>KES '+p.amount+'</td><td>'+String(p.paidAt).slice(0,10)+'</td><td class="mono">'+(p.invoiceNumber||p.ref)+(p.receipt?'<br>'+p.receipt:'')+'</td><td><a href="'+p.invoicePdf+'"><button class="ghost small">PDF invoice</button></a></td></tr>').join('')+'</table>'
   :'No M-Pesa payments yet on this account.';
 }
-let otpEmail='';
+let otpEmail='',tsToken='',tsWidgetId=null;
+async function initTurnstile(){try{const d=await api('/api/account/turnstile');
+ if(!d.enabled||!d.siteKey)return;
+ $('tsBox').style.display='block';
+ const sc=document.createElement('script');sc.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';sc.async=true;
+ sc.onload=()=>{tsWidgetId=window.turnstile.render('#tsWidget',{sitekey:d.siteKey,theme:'dark',
+  callback:t=>{tsToken=t},'expired-callback':()=>{tsToken=''},'error-callback':()=>{tsToken=''}})};
+ document.head.appendChild(sc)}catch(e){}}
+function tsReset(){tsToken='';try{if(window.turnstile&&tsWidgetId!==null)window.turnstile.reset(tsWidgetId)}catch(e){}}
+initTurnstile();
 async function startRegister(){
- const body={email:$('email').value.trim(),password:$('password').value,phone:$('phone').value.trim()};
+ const body={email:$('email').value.trim(),password:$('password').value,phone:$('phone').value.trim(),turnstileToken:tsToken};
  if(refCode)body.ref=refCode;
  const d=await api('/api/account/register',{method:'POST',body:JSON.stringify(body)});
  otpEmail=d.email||body.email;
  $('otpBox').style.display='block';$('otpCode').focus();
  $('authMsg').textContent=d.message||'We emailed you a 6-digit code.';
- $('authBtn').textContent='Resend code';
+ $('authBtn').textContent='Resend code';tsReset();
 }
 $('authBtn').onclick=async()=>{
  try{
   if(mode==='register'){await startRegister();return}
-  const body={email:$('email').value.trim(),password:$('password').value};
+  const body={email:$('email').value.trim(),password:$('password').value,turnstileToken:tsToken};
   await api('/api/account/login',{method:'POST',body:JSON.stringify(body)});
   if(nextUrl){location.href=nextUrl;return}
   loadMe();
- }catch(e){$('authMsg').innerHTML='<span class="err">'+e.message+'</span>'}
+ }catch(e){tsReset();$('authMsg').innerHTML='<span class="err">'+e.message+'</span>'}
 };
 $('otpPaste').onclick=async()=>{try{const txt=(await navigator.clipboard.readText()).replace(/\D/g,'').slice(0,6);if(txt){$('otpCode').value=txt;$('otpCode').focus()}else $('authMsg').innerHTML='<span class="err">No code on clipboard — copy it from the email first.</span>'}catch(e){$('otpCode').focus();$('authMsg').innerHTML='<span class="err">Paste manually: long-press the code box.</span>'}};
 $('otpResend').onclick=async e=>{e.preventDefault();try{await startRegister()}catch(err){$('authMsg').innerHTML='<span class="err">'+err.message+'</span>'}};

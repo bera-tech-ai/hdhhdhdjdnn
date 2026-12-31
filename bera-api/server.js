@@ -384,7 +384,8 @@ const CRED_FIELDS={googleClientId:'GOOGLE_CLIENT_ID',googleClientSecret:'GOOGLE_
  resendApiKey:'RESEND_API_KEY',emailFrom:'EMAIL_FROM',emailFromName:'EMAIL_FROM_NAME',
  tmdbApiKey:'TMDB_API_KEY',payheroUsername:'PAYHERO_USERNAME',payheroPassword:'PAYHERO_PASSWORD',
  payheroChannelId:'PAYHERO_CHANNEL_ID',paystackPublicKey:'PAYSTACK_PUBLIC_KEY',paystackSecretKey:'PAYSTACK_SECRET_KEY',
- cloudflareApiToken:'CLOUDFLARE_API_TOKEN',cloudflareZoneId:'CLOUDFLARE_ZONE_ID'};
+ cloudflareApiToken:'CLOUDFLARE_API_TOKEN',cloudflareZoneId:'CLOUDFLARE_ZONE_ID',
+ turnstileSiteKey:'TURNSTILE_SITE_KEY',turnstileSecretKey:'TURNSTILE_SECRET_KEY'};
 let credCache=null,credCacheAt=0;
 async function loadCredSettings(force){
  if(!force&&credCache&&Date.now()-credCacheAt<15000)return credCache;
@@ -412,7 +413,33 @@ function credPublic(c){const o={updatedAt:c.updatedAt||null,fields:{}};
  o.payheroConfigured=!!(c.payheroUsername&&c.payheroPassword&&c.payheroChannelId);
  o.paystackConfigured=!!c.paystackSecretKey;
  o.cloudflareConfigured=!!c.cloudflareApiToken;
+ o.turnstileConfigured=!!(c.turnstileSiteKey&&c.turnstileSecretKey);
  return o}
+
+
+// ---- Cloudflare Turnstile human check (register + login) ----
+// Site key + secret entered by Bera in Admin > Credentials (secret DB
+// encrypted). Disabled honestly until both are saved; OTP/Google untouched.
+async function turnstileConfig(){await loadCredSettings();
+ const siteKey=cleanEnv(cred('turnstileSiteKey')),secret=cleanEnv(cred('turnstileSecretKey'));
+ return{enabled:!!(siteKey&&secret),siteKey:siteKey||null,secret}}
+async function turnstileStats(){try{return await blobGetJson('admin/turnstile-stats.json')||{pass:0,fail:0,registerPass:0,registerFail:0,loginPass:0,loginFail:0,lastAt:null}}catch(e){return{pass:0,fail:0}}}
+async function recordTurnstile(action,ok){try{if(!storageReady())return;const st=await turnstileStats();
+ st[ok?'pass':'fail']=(st[ok?'pass':'fail']||0)+1;
+ const k=action+(ok?'Pass':'Fail');st[k]=(st[k]||0)+1;st.lastAt=new Date().toISOString();
+ await blobPutJson('admin/turnstile-stats.json',st)}catch(e){}}
+async function verifyTurnstile(req,token,action){
+ const cfg=await turnstileConfig();
+ if(!cfg.enabled)return{ok:true,disabled:true};
+ if(!token){await recordTurnstile(action,false);return{ok:false,error:'Please confirm you are human — tick the verification box and try again.'}}
+ try{
+  const body=new URLSearchParams({secret:cfg.secret,response:String(token),remoteip:ipOf(req)||''});
+  const r=await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{method:'POST',body,signal:AbortSignal.timeout(15000)});
+  const d=await r.json().catch(()=>({}));
+  const ok=!!d.success;await recordTurnstile(action,ok);
+  return ok?{ok:true}:{ok:false,error:'Human verification failed — tick the box again and retry.'};
+ }catch(e){await recordTurnstile(action,false);
+  return{ok:false,error:'Human verification could not be checked right now — try again in a moment.'}}}
 
 // ---- Cloudflare bot/traffic summary (Admin card) ----
 // Token is entered by Bera in Admin > Credentials (DB encrypted). Read-only:
@@ -423,7 +450,7 @@ async function cloudflareSummary(){
  if(cfCache&&Date.now()-cfCacheAt<300000)return cfCache;
  await loadCredSettings();
  const token=cleanEnv(cred('cloudflareApiToken'));
- if(!token)return{configured:false,zone:'beratech.loc.cc',
+ if(!token)return{configured:false,zone:'beratech.loc.cc',turnstile:{...(await turnstileStats()),configured:(await turnstileConfig()).enabled},
   setup:['Cloudflare dashboard → My Profile → API Tokens → Create Token → Create Custom Token',
    'Permissions: Zone → Analytics → Read, and Zone → Zone → Read',
    'Zone Resources: Include → Specific zone → beratech.loc.cc',
@@ -464,7 +491,7 @@ async function cloudflareSummary(){
   const ua=g.dimensions?.userAgent;if(ua)uas[String(ua).slice(0,120)]=(uas[String(ua).slice(0,120)]||0)+c;
   const cn=g.dimensions?.clientCountryName;if(cn)fwCountries[cn]=(fwCountries[cn]||0)+c}
  const top=(o,n)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,n).map(([name,count])=>({name,count}));
- cfCache={configured:true,zone:'beratech.loc.cc',windowHours:24,since:iso(since),until:iso(now),
+ cfCache={configured:true,zone:'beratech.loc.cc',turnstile:{...(await turnstileStats()),configured:(await turnstileConfig()).enabled},windowHours:24,since:iso(since),until:iso(now),
   requests,visits,bytes,cacheHitPercent:cacheable?+(100*cacheHit/cacheable).toFixed(1):null,
   topCountries:top(countries,8),
   botChecking:{totalEvents:fwTotal,blocked,challenged,allowed,actions,sources:top(sources,8),
@@ -1862,10 +1889,13 @@ async function accountRoute(req,res,u,p){
   const u0=await sessionUser(req);
   if(u0)setSession(res,u0.id,u0.sessionVersion||0,req); // sliding 30-day refresh
   return json(res,200,u0?{loggedIn:true,user:{email:u0.email,initial:String(u0.email||'?').charAt(0).toUpperCase()},subscription:await subscriptionSummary(u0)}:{loggedIn:false})}
+ if(p==='/api/account/turnstile'){const c=await turnstileConfig();return json(res,200,{enabled:c.enabled,siteKey:c.enabled?c.siteKey:null})}
  if(p==='/api/account/register'&&req.method==='POST'){
   // Email OTP required: step 1 sends the code, step 2 creates the account.
   if(rateHit(registerHits,ipHash(ipOf(req)),10,3600000))return json(res,429,{error:'too many registrations — wait an hour'});
   const b=await readBody(req),email=String(b.email||'').trim().toLowerCase(),phone=normPhone(b.phone);
+  const tsReg=await verifyTurnstile(req,b.turnstileToken,'register');
+  if(!tsReg.ok)return json(res,400,{error:tsReg.error,turnstile:true});
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))return json(res,400,{error:'valid email required'});
   if(String(b.password||'').length<8)return json(res,400,{error:'password must be at least 8 characters'});
   if(!phone)return json(res,400,{error:'valid Kenyan M-Pesa phone required, e.g. 0712345678'});
@@ -1909,6 +1939,8 @@ async function accountRoute(req,res,u,p){
   return json(res,200,{user:publicUser(user),referral:referral?{status:referral.status,code:referral.code||null}:null,referralCode:user.referralCode})}
  if(p==='/api/account/login'&&req.method==='POST'){
   const b=await readBody(req),email=String(b.email||'').trim().toLowerCase();
+  const tsLogin=await verifyTurnstile(req,b.turnstileToken,'login');
+  if(!tsLogin.ok)return json(res,400,{error:tsLogin.error,turnstile:true});
   const lockKey=email+'|'+ipHash(ipOf(req)),now=Date.now();
   const fails=(loginFailsUser.get(lockKey)||[]).filter(t=>now-t<900000);
   if(fails.length>=5)return json(res,429,{error:'too many failed logins — wait 15 minutes'});
