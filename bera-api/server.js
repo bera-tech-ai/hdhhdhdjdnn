@@ -3404,7 +3404,7 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
       if(/espn|fox sports|dazn/.test(n))return 3;if(CHANNEL_PREF.test(c.name))return 4;return 5};
      // https only: http channels are mixed-content blocked in browsers and
      // fail in many players. Pluto/jmp2 direct links 403 outside their app.
-     const pool=[...list].filter(c=>/^https:\/\//i.test(c.stream)&&!/jmp2\.uk|pluto\.tv/i.test(c.stream))
+     const pool=[...list].filter(c=>/^https:\/\//i.test(c.stream)&&!/jmp2\.uk|pluto\.tv/i.test(c.stream)&&!/geo[- ]?blocked/i.test(c.name))
       .sort((a,b)=>score(a)-score(b)).slice(0,80);
      const probed=await probedChannels(pool.map(c=>({name:c.name,stream:c.stream,format:c.format,headers:{},alive:null,channelId:c.id,country:c.country,logo:c.logo,kind:'channel'})),cap||40);
      return probed.filter(c=>c.alive===true).slice(0,10);
@@ -3441,7 +3441,7 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
      const byCountry=list.filter(c=>c.country===cc&&!exact.includes(c));
      pool=[...exact,...byCountry];}
     if(!pool.length&&country)pool=list.filter(c=>String(c.country||'').toLowerCase()===String(country).toLowerCase());
-    pool=pool.filter(c=>/^https:\/\//i.test(c.stream)&&!/jmp2\.uk|pluto\.tv/i.test(c.stream));
+    pool=pool.filter(c=>/^https:\/\//i.test(c.stream)&&!/jmp2\.uk|pluto\.tv/i.test(c.stream)&&!/geo[- ]?blocked/i.test(c.name));
     const probed=await probedChannels(pool.slice(0,30).map(c=>({name:c.name,stream:c.stream,url:c.stream,format:c.format,headers:{},alive:null,kind:'league-channel',channelId:c.id,country:c.country,logo:c.logo})),30);
     return probed.filter(c=>c.alive===true).slice(0,8);
    }catch(e){return[]}
@@ -3866,10 +3866,10 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
      if(alive.length)return json(res,200,{source:'bera-sports',matchId:match.id,available:true,matchStream:true,event:publicEvent(ev),streams:channels,
       note:'Ordered health-probed alive first; try next stream if one fails'});
      const leagueCh=await leagueChannels(match.league,match.country);
-     if(leagueCh.length)return json(res,200,{source:'bera-sports',matchId:match.id,available:true,matchStream:false,
-      streams:leagueCh.map(c=>({...c,url:c.stream,kind:'league-channel'})),
+     if(leagueCh.length)return json(res,200,{source:'bera-sports',matchId:match.id,available:false,matchStream:false,streams:[],
+      leagueChannels:leagueCh.map(c=>({...c,url:c.stream,kind:'league-channel',matchStream:false})),
       channelStreams:await channelFallback(),channels:'/api/sports/channels',
-      note:'No exact match feed. Live league channel HLS only — it may carry this league, it is not a guaranteed stream of this match.'});
+      note:'No exact match feed. leagueChannels are optional Live TV channels only — NOT this match, do not autoplay or label as live match stream.'});
      return json(res,200,{source:'bera-sports',matchId:match.id,available:false,matchStream:false,streams:[],
       channelStreams:await channelFallback(),channels:'/api/sports/channels',
       note:'No live match stream for this match right now (streams appear at kickoff). channelStreams are generic sports TV channels, NOT this match — do not autoplay them as the match.'})}
@@ -3947,10 +3947,10 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
      if(alive.length)return json(res,200,{source:'bera-sports',matchId:id,available:true,matchStream:true,event:publicEvent(ev),streams:channels,
       note:'Ordered health-probed alive first; try next stream if one fails'});
      const leagueCh=await leagueChannels(ev?.league||LEAGUES[league]||league,LEAGUE_COUNTRY[league]?.name||'');
-     if(leagueCh.length)return json(res,200,{source:'bera-sports',matchId:id,available:true,matchStream:false,
-      streams:leagueCh.map(c=>({...c,url:c.stream,kind:'league-channel'})),
+     if(leagueCh.length)return json(res,200,{source:'bera-sports',matchId:id,available:false,matchStream:false,streams:[],
+      leagueChannels:leagueCh.map(c=>({...c,url:c.stream,kind:'league-channel',matchStream:false})),
       channelStreams:await channelFallback(),channels:'/api/sports/channels',
-      note:'No exact match feed. Live league channel HLS only — it may carry this league, it is not a guaranteed stream of this match. Do not autoplay as the match.'});
+      note:'No exact match feed. leagueChannels are optional Live TV channels only — NOT this match, do not autoplay or label as live match stream.'});
      return json(res,200,{source:'bera-sports',matchId:id,available:false,matchStream:false,streams:[],
       channelStreams:await channelFallback(),channels:'/api/sports/channels',
       note:'No live match stream for this match right now (streams appear at kickoff). channelStreams are generic sports TV channels, NOT this match — do not autoplay them as the match.'})}
@@ -4003,10 +4003,10 @@ async function handler(req,res){try{await loadCredSettings()}catch(e){}
      const alive=channels.filter(c=>c.alive===true&&!c.drm);
      if(alive.length)return json(res,200,{source:'bera-sports',matchId:id,available:true,matchStream:true,event:publicEvent(ev),streams:channels});
      const leagueCh=await leagueChannels(ev?.league||LEAGUES[league]||league,LEAGUE_COUNTRY[league]?.name||'');
-     if(leagueCh.length)return json(res,200,{source:'bera-sports',matchId:id,available:true,matchStream:false,
-      streams:leagueCh.map(c=>({...c,url:c.stream,kind:'league-channel'})),
+     if(leagueCh.length)return json(res,200,{source:'bera-sports',matchId:id,available:false,matchStream:false,streams:[],
+      leagueChannels:leagueCh.map(c=>({...c,url:c.stream,kind:'league-channel',matchStream:false})),
       channelStreams:await channelFallback(),channels:'/api/sports/channels',
-      note:'No exact match feed. Live league channel HLS only — it may carry this league, it is not a guaranteed stream of this match. Do not autoplay as the match.'});
+      note:'No exact match feed. leagueChannels are optional Live TV channels only — NOT this match, do not autoplay or label as live match stream.'});
      return json(res,200,{source:'bera-sports',matchId:id,available:false,matchStream:false,streams:[],
       channelStreams:await channelFallback(),channels:'/api/sports/channels',
       note:'No live stream for this match right now (streams appear at kickoff). channelStreams are generic sports TV channels, NOT this match — do not autoplay them as the match.'})}
